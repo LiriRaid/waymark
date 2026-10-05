@@ -1820,6 +1820,30 @@ test('incidents: a testigo ✘ stays open until it passes in a later task; 3 fai
   assert.equal(incidentsLine(incidents([])), '');
 });
 
+test('3e-4 sizes: the block, the reminder and the card stay short, and no department rule says MUST (a testigo checks the process)', async () => {
+  const { sizes } = await import(`file://${SCRIPTS}/size.mjs`);
+  const rows = Object.fromEntries(sizes(process.cwd()).map((r) => [r.name, r]));
+  assert.ok(rows['instructions block'].chars <= 6500, `instructions block: ${rows['instructions block'].chars} chars`);
+  assert.ok(rows['reminder (full)'].chars <= 800 && rows['reminder (short)'].chars <= 300, 'reminder');
+  assert.ok(rows['context card'].chars > 0 && rows['context card'].chars <= 2700, 'context card');
+  const SKILLS = path.join(SCRIPTS, '..', '..');
+  for (const d of fs.readdirSync(SKILLS).filter((x) => x.startsWith('dept-'))) {
+    const text = fs.readFileSync(path.join(SKILLS, d, 'SKILL.md'), 'utf8');
+    assert.ok(rows[d].group === 'department' && text.length <= 8000, `${d}: ${text.length} chars`);
+    assert.doesNotMatch(text, /\*\*(MUST|SHOULD)\b|\bExit protocol\b|protocol → Entry/, `${d} keeps a MUST or a stale protocol pointer`);
+  }
+});
+
+test('incidents by window: a suggested rule counts only the failures within the last 10 evaluated tasks', async () => {
+  const { incidents } = await import(`file://${SCRIPTS}/incidents.mjs`);
+  const r = (id, steps) => ({ id, evaluation: { steps } });
+  const old = ['T1', 'T2', 'T3', 'T4'].map((id) => r(id, { Commit: false }));
+  const later = Array.from({ length: 9 }, (_, i) => r(`T${i + 5}`, { Commit: true }));
+  assert.deepEqual(incidents([...old, ...later]).rules, [], 'T1–T3 fell out of the window; only T4 is inside');
+  assert.deepEqual(incidents([...old, ...later.slice(0, 7)]).rules, [{ label: 'Commit', failures: 3, ids: ['T2', 'T3', 'T4'] }]);
+  assert.deepEqual(incidents([...old, { id: 'Q' }, { kind: 'confirm' }, ...later.slice(0, 6)]).rules[0].failures, 4, 'records without an evaluation do not take a place in the window');
+});
+
 test('new session notice: past 200k tokens of context the end-of-turn line says the next task goes in a new session', () => {
   const ev = { steps: { Decision: true }, score: '1/1', tokens: 1000000, quotaPct: null };
   assert.match(summaryLine('2026-10-05 · T2', ev, 420000), /· contexto ~420k: la próxima tarea, en una sesión nueva \(la tarjeta la retoma\)/);

@@ -101,3 +101,12 @@ test('23: a design link written in two tasks and a term with its own meaning sai
   const many = terms([rec(1, 'cuando digo "franjas", quiero decir las tabs'), rec(2, 'when i say franjas i mean las tabs'), rec(3, 'cuando te digo plantillas significa los layouts de página'), rec(4, 'cuando digo plantillas me refiero a los layouts')]);
   assert.deepEqual(many.map((x) => x.term).sort(), ['franjas', 'plantillas'], 'a quoted term, an English cue and the connectors significa / me refiero a / quiero decir each count');
 });
+
+test('23: the Placement line proposed as to confirm is confirmed with the Architecture the user confirmed, and not before', async () => {
+  const { learnPlacement } = await import(`file://${SCRIPTS}/learn.mjs`);
+  const open = '- Architecture: screaming — features — evidence: census (to confirm)\n- Placement (to confirm, detected 2026-10-20): features/<f>/{components,services}\n';
+  assert.equal(learnPlacement(open, '2026-10-30'), open, 'counter-example: the Architecture still waits for the user, so does the Placement');
+  const done = open.replace(' (to confirm)\n- Placement', ' (confirmed 2026-10-30)\n- Placement');
+  assert.match(learnPlacement(done, '2026-10-31'), /- Placement \(confirmed 2026-10-31, detected 2026-10-20\): features/);
+  assert.equal(learnPlacement('## Conventions\n- Placement (to confirm, detected x): y\n', '2026-10-31'), '## Conventions\n- Placement (to confirm, detected x): y\n', 'no Architecture line: nothing to confirm against');
+});

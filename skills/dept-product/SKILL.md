@@ -8,7 +8,7 @@ description: "Product. FIRST when an idea must become scoped work: \"quiero un f
 ## Quick ref
 **Mission:** Turn a request into verifiable requirements, acceptance criteria and a scoped breakdown before code is written.
 **Rules:** Given/When/Then criteria for every L2+ change · explicit out-of-scope · smallest scope that delivers the value · plan before coding at L3
-**Skills by default:** `Explore` · `Plan` · `library-docs`
+**Skills by default:** `library-docs`
 **DoD:** Requirements unambiguous and testable, criteria mapped to tests, scope and out-of-scope written.
 
 ## Entry
@@ -24,7 +24,7 @@ The brief must answer:
 4. **What is out of scope** for this iteration?
 5. **Which unknowns** block the outcome (ask) and which are assumed (state them)?
 6. **How is it verified** — the acceptance criteria and the test or manual step for each?
-7. **How** — procedure from this skill, level, and the skills/agents used (`Explore`, `Plan`, `library-docs`)?
+7. **How** — procedure from this skill, level, and the skills used (`library-docs`)?
 8. **Done** when — the DoD items that apply, including preserved behavior for change requests?
 
 ## Scope
@@ -45,7 +45,7 @@ In `procedures.md` (same folder), one section per task:
 - Have written acceptance criteria in Given/When/Then for every L2+ task before the first edit.
 - Write an explicit out-of-scope list for every L2+ task.
 - Convert relative dates ("next sprint", "tomorrow") to absolute dates when writing plans or saving memory.
-- Use the `Plan` agent or plan mode before coding at L3 and for any change touching shared/core layers.
+- Plan in the session (plan mode when the user must approve) before coding at L3 and for any change touching shared/core layers.
 - Escalate the level as soon as the breakdown exceeds the current level's scope.
 - Prefer: express requirements in the domain language used by the codebase (entity and feature names).
 - Prefer: include the non-functional constraints the stack profile flags (rendering mode, platform targets).
@@ -57,8 +57,8 @@ In `procedures.md` (same folder), one section per task:
 | Capability | Skill / MCP / Agent | When | Level |
 |---|---|---|---|
 | `memory` | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
-| `search.codebase` | `Explore` agent | Scoping needs more than 3 locations | L1 |
-| `plan.implementation` | `Plan` agent (or plan mode when approval is needed) | Multi-layer features, shared/core changes, L3 breakdowns | L3 |
+| `search.codebase` | Grep/Glob/Read in the session | Scoping needs more than 3 locations | L1 |
+| `plan.implementation` | a plan in the session (plan mode when approval is needed) | Multi-layer features, shared/core changes, L3 breakdowns | L3 |
 | `docs.library` | `library-docs` (→ the docs MCP servers the user has) | Feasibility depends on an unverified library/framework API | Q |
 | `app.run` | `run` | Observe current behavior before a change request | L2 |
 | `requirements.authoring` | none yet → waymark `references/skills.md` | Story mapping / backlog tooling | — |

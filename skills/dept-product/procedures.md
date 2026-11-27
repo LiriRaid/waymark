@@ -11,9 +11,9 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 6. Write the non-functional constraints that apply: performance budget, accessibility (WCAG 2.2 AA for UI), security/privacy, i18n, offline/SSR behavior, supported platforms.
 7. Write **Out of scope** explicitly; anything not listed in scope is out.
 8. Verify feasibility against the stack: any library or framework API not verified this session → `library-docs`.
-9. More than 3 locations to search → `Explore` to find existing code that already covers part of the requirement; prefer extending it.
+9. More than 3 locations to search → Grep across the repo to find existing code that already covers part of the requirement; prefer extending it.
 10. Break down into tasks of one deliverable each, ordered by dependency. Tag each task with its department skill and level.
-11. At L3, or when the change touches shared/core layers, hand the breakdown to the `Plan` agent; use plan mode when the user must approve before coding.
+11. At L3, or when the change touches shared/core layers, plan the breakdown in the session; use plan mode when the user must approve before coding.
 12. Map each acceptance criterion to a test (unit, integration or browser) and hand off to `dept-qa`.
 
 ### Bug report

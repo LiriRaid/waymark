@@ -49,7 +49,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 ### Refactor
 1. Snapshot current behavior with tests (query results, store outputs).
 2. Change structure only; data shape at the API and UI boundary stays identical.
-3. Schema refactors follow expand/contract. L3: `Plan` agent first.
+3. Schema refactors follow expand/contract. L3: plan first, in the session.
 
 ## Anti-patterns
 - Editing an old migration to "fix" it.

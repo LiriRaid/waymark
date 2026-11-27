@@ -8,7 +8,7 @@ description: "Security. FIRST for auth, secrets, risk: \"login\", \"permisos\", 
 ## Quick ref
 **Mission:** Prevent exploitable defects and secret leaks in every change, and make security checks part of the normal flow.
 **Rules:** no secrets or PII in logs · authorize on the server for every protected resource · validate input at every boundary · run the stack's dependency audit · threat-model at L3
-**Skills by default:** security-review · code-review · library-docs · Explore
+**Skills by default:** security-review · code-review · library-docs
 **DoD:** `security-review` clean or findings resolved · authz tests for 401/403 · audit has no high/critical
 
 ## Entry
@@ -67,11 +67,11 @@ Mapped to OWASP Top 10 (2021) and ASVS chapters.
 |---|---|---|---|
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | Framework security APIs (auth, CSRF, CSP, sanitization) not verified this session | Q |
 | memory | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
-| search.codebase | `Explore` (agent) | Find every instance of a vulnerable pattern | L1 |
+| search.codebase | Grep/Glob/Read in the session | Find every instance of a vulnerable pattern | L1 |
 | config.claude | `update-config` | Adjust agent permissions (allow/deny lists) | L1 |
 | review.security | `security-review` | Changes touch auth, input, secrets, config, dependencies, uploads, webhooks (L3 always) | L2 |
 | review.diff | `code-review` | Correctness bugs that are also security bugs | L2 |
-| plan.implementation | `Plan` (agent) | Threat model and mitigation plan | L3 |
+| plan.implementation | a plan in the session | Threat model and mitigation plan | L3 |
 | secret.scan / dependency.audit tooling | none yet → waymark `references/skills.md` | Automated secret scanning or SCA beyond the stack audit command | L2 |
 
 ## Definition of Done

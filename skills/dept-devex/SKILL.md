@@ -8,7 +8,7 @@ description: "DevEx. FIRST for agent tooling and Waymark itself: \"crea una skil
 ## Quick ref
 **Mission:** Maintain the skills-based Waymark and its tooling so every session triggers the right department and tools with minimal context.
 **Rules:** tool names live only in `skill-map.json` (registry is generated) · run `sync.mjs` after any skill/MCP change · install skills only with an explicit yes · new stacks/architectures/departments/project skills start from `templates/` · ask before writing to `~/.claude` or a repository from a project task
-**Skills by default:** `skill-creator` · `update-config` · `init` · agent `claude-code-guide` · `library-docs`
+**Skills by default:** `skill-creator` · `update-config` · `init` · `library-docs`
 **DoD:** templates followed, sizes within limits, registry regenerated, trigger descriptions concrete, no contradictory instructions.
 
 ## Entry
@@ -60,11 +60,11 @@ In `procedures.md` (same folder), one section per task:
 | skills.author | `skill-creator` | Create or improve a skill, including project skills | L1 |
 | config.claude | `update-config` | settings.json, permissions, env vars, MCP config | L1 |
 | docs.project | `init` | Create a project CLAUDE.md | L1 |
-| claude.docs | `claude-code-guide` agent | Skills, plugins, MCP, settings or SDK behavior not verified this session | Q |
+| claude.docs | the Claude Code docs (`library-docs` or the installed package source) | Skills, plugins, MCP, settings or SDK behavior not verified this session | Q |
 | claude.api | `claude-api` | Tooling that calls the Claude API | L1 |
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | Docs for tooling libraries (script runners, doc generators) | Q |
 | memory | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
-| search.codebase | `Explore` agent | Auditing names or contradictions across files | L1 |
+| search.codebase | Grep/Glob/Read in the session | Auditing names or contradictions across files | L1 |
 | skills.discovery | none yet → waymark `references/skills.md` | Finding new skills (`npx skills find`) | L1 |
 
 ## Definition of Done

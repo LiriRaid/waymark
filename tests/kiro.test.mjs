@@ -105,10 +105,10 @@ test('kiro hooks end to end: the card and the reminder as plain text, the record
   fs.writeFileSync(path.join(repo, 'svc.mjs'), 'export const retry = 3;\n');
   hookRun('tool-hook.mjs', 'PostToolUse', { ...base, hook_event_name: 'PostToolUse', tool_name: 'fs_write', tool_input: { path: path.join(repo, 'svc.mjs') }, tool_response: { success: true } });
   const blocked = hookRun('stop-hook.mjs', 'Stop', { ...base, hook_event_name: 'Stop' });
-  assert.equal(json(blocked.stdout)?.decision, 'block', `a gap blocks the stop once, as Stop's JSON (${blocked.stdout})`);
+  assert.notEqual(json(blocked.stdout)?.decision, 'block', `a gap never blocks the stop (ADR 0067) (${blocked.stdout})`);
   const stop = hookRun('stop-hook.mjs', 'Stop', { ...base, hook_event_name: 'Stop' });
   assert.equal(stop.status, 0, stop.stderr);
-  assert.equal(stop.stdout, '', 'the second stop goes through: the journal shows a stop already answered');
+  assert.notEqual(json(stop.stdout)?.decision, 'block', 'the second stop goes through');
   const rec = P.readRecords(P.projectHome(repo).log).pop();
   assert.equal(rec?.agent, 'kiro', JSON.stringify(rec));
 });

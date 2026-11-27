@@ -187,7 +187,7 @@ test('cursor adapter: the hooks\' journal becomes core lines (prompt, routing, s
   assert.equal(res?.is_error, true, 'a long output keeps its exit code (read before the clip)');
 });
 
-test('cursor hooks end to end: the card brings Rule 0, the reminder rides on the first tool, a missing Cierre is a followup, the record says cursor; Claude\'s imported hooks step aside', () => {
+test('cursor hooks end to end: the card brings Rule 0, the reminder rides on the first tool, a missing Cierre is recorded and suggested, the record says cursor; Claude\'s imported hooks step aside', () => {
   const repo = withMemory(repoAt('cursor'));
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const ev = (event, extra = {}) => cur(event, { conversation_id: 'cv2', root: repo, ...extra });
@@ -204,7 +204,7 @@ test('cursor hooks end to end: the card brings Rule 0, the reminder rides on the
   assert.ok(!/Task ID/.test(second), 'once per prompt');
   fs.writeFileSync(path.join(repo, 'svc.mjs'), 'export const retry = 3;'); // the turn changes a project file: only a change needs the Cierre
   const blocked = json(node('stop-hook.mjs', ['--agent', 'cursor'], ev('stop', { status: 'completed', loop_count: 0 })).stdout);
-  assert.ok(blocked?.followup_message, `no Cierre: a followup_message (${JSON.stringify(blocked)})`);
+  assert.ok(!blocked?.followup_message, `no Cierre: never a followup that re-enters the loop (ADR 0067) (${JSON.stringify(blocked)})`);
   node('tool-hook.mjs', ['--agent', 'cursor'], ev('afterAgentResponse', { text: `## Cierre · ${id}\nResultado: hecho\nEvidencia: observada el servicio responde\nAprendido: "backoff ← timeouts"` }));
   node('stop-hook.mjs', ['--agent', 'cursor'], ev('stop', { status: 'completed', loop_count: 1 }));
   const rec = P.readRecords(P.projectHome(repo).log).pop();

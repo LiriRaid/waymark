@@ -97,7 +97,7 @@ const programOf = (cmd) => {
 export const onPath = (program, env) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [program], { encoding: 'utf8', timeout: 5000, windowsHide: true, ...(env ? { env } : {}) }).status === 0;
 
 // How `W testigos` shows the re-run, and whether it fails the command: a gate that ran out of time is not judged, never a failure.
-export const gateLine = (run) => (run ? `${run.timedOut ? '—' : run.ok ? '✔' : '✘'} typecheck now (${run.from}): ${run.cmd} · ${run.skipped ? `takes about ${run.s} s (skipped: too slow for the hook; not judged)` : run.timedOut ? `over ${GATE_MS / 1000} s (not judged: the time is no failure)` : `${run.s} s`}` : '— typecheck: none found (memory.md Quality gates, package.json, tsconfig)');
+export const gateLine = (run) => (run ? `${run.timedOut ? '—' : run.ok ? '✔' : '✘'} typecheck now (${run.from}): ${run.cmd} · ${run.timedOut ? `over ${GATE_MS / 1000} s (not judged: the time is no failure)` : `${run.s} s`}` : '— typecheck: none found (memory.md Quality gates, package.json, tsconfig)');
 export const gateFails = (run) => !!run && run.ok === false;
 export function runGate(gate, cwd, ms = GATE_MS) {
   const t0 = Date.now();
@@ -134,33 +134,13 @@ function treeKey(root, cmd) {
   const installs = ['.package-lock.json', '.modules.yaml', '.yarn-integrity'].map((m) => { try { return `${m}:${fs.statSync(path.join(root, 'node_modules', m)).mtimeMs}`; } catch { return `${m}:none`; } });
   return crypto.createHash('sha1').update([cmd, String(head.stdout || '').trim(), ...stats, ...installs].join('\n')).digest('hex');
 }
-// A typecheck that took longer than SLOW_S the last time is not run again by the Stop hook (an 8 to 60 s wait on every close, the dominant cost of the hook, docs/adr/0065):
-// the run is skipped with the time it takes and the agent is asked to run its own gate. The time is kept per repo and command for a day, then measured again.
-const SLOW_TTL = 86400000; // a day: a slow first run (a cold cache) does not keep the gate skipped for long
-const slowLimit = () => Number(process.env.WAYMARK_SLOW_GATE_S ?? 10);
-const gateTimeFile = () => path.join(waymarkHome(), '.gate-time.json');
-const timeKey = (root, cmd) => `${root}|${cmd}`;
-function knownTime(root, cmd) {
-  try { const e = JSON.parse(read(gateTimeFile()) || '{}')[timeKey(root, cmd)]; return e && Date.now() - e.at < SLOW_TTL ? e.s : null; } catch { return null; }
-}
-function keepTime(root, cmd, s) {
-  try {
-    const all = JSON.parse(read(gateTimeFile()) || '{}');
-    for (const [k, v] of Object.entries(all)) if (Date.now() - v.at > SLOW_TTL) delete all[k];
-    all[timeKey(root, cmd)] = { s, at: Date.now() };
-    fs.mkdirSync(path.dirname(gateTimeFile()), { recursive: true }); fs.writeFileSync(gateTimeFile(), JSON.stringify(all));
-  } catch {}
-}
 function cachedGate(gate, root) {
   let cache = {}, before = null;
   try { cache = JSON.parse(read(gateCacheFile()) || '{}'); } catch {}
   try { before = treeKey(root, gate.cmd); } catch {}
   const hit = cache[root];
   if (before && hit && hit.keys.includes(before) && Date.now() - hit.at < GATE_TTL) return { ...hit.run, cached: true };
-  const slow = slowLimit() > 0 ? knownTime(root, gate.cmd) : null;
-  if (slow !== null && slow >= slowLimit()) return { cmd: gate.cmd, from: gate.from, ok: null, s: slow, timedOut: true, skipped: true };
   const run = runGate(gate, root);
-  if (!run.unavailable) keepTime(root, gate.cmd, run.timedOut ? GATE_MS / 1000 : run.s);
   if (before && run.ok) { // only a pass is kept: a red may have been a transient, and running it again is what clears it
     let after = null;
     try { after = treeKey(root, gate.cmd); } catch {}

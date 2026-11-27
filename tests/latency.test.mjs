@@ -121,7 +121,7 @@ const project = (name) => {
 };
 const lines = (file) => [{ type: 'user', uuid: 'p1', message: { role: 'user', content: 'cambia el color del botón' } }, { type: 'assistant', message: { content: [{ type: 'text', text: 'Waymark → L1 · dept-frontend' }] } }, { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: file } }] } }];
 // The most git processes each event may start on this small project; a new caller that reads the same refs again shows here first.
-const BUDGET = { SessionStart: 21, UserPromptSubmit: 21, PreToolUse: 1, Stop: 19 };
+const BUDGET = { SessionStart: 21, UserPromptSubmit: 21, PreToolUse: 1, Stop: 21 };
 function spawnsOf(event, hook, input, { d, home }) {
   const count = path.join(home, `${event}.count`), t = path.join(home, 't.jsonl');
   fs.writeFileSync(t, lines(path.join(d, 'app.css')).map((l) => JSON.stringify(l)).join('\n') + '\n');

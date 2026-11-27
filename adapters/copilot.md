@@ -19,7 +19,7 @@ Copilot CLI was not installed when the adapter was written. The first time it ru
 2. `PreToolUse` reports `tool_name` as `Bash`/`Edit`/`Write`, and the matcher catches the shell and edit tools (on Windows, `powershell`).
 3. `events.jsonl` holds `user.message`, `assistant.message` (`data.content`), `tool.execution_start` (`toolCallId`, `toolName`, `arguments`) and `tool.execution_complete` (`success`, `result.content`). Run `node <skills-dir>/waymark/scripts/W tasks` after a task: the record must show the routing line and the files.
 4. `ask_user`'s arguments (`question`, `choices`) and its result name the chosen option.
-5. A turn with a change and no Cierre is blocked once, and the next one closes it.
+5. A turn with a change and no Cierre is never blocked (ADR 0067): the task is recorded with the Cierre missing and the notice says how to close it.
 
 Anything that differs: fix `agents/copilot.mjs` and its spec (`tests/copilot.test.mjs`) with the real payload.
 

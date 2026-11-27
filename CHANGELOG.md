@@ -2,6 +2,24 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
+### 2.0.22 (in the making) — Waymark whose hooks consult instead of block, and that works by level
+The 2.0.21 real use (277 Stop runs in two projects: 34 % a close, 45 % a deferral, 21 % a block; 121 turns left "not evaluated") showed what the supply chain itself got wrong. This release changes how a task is routed, tested, committed and closed; design/UI and the machine learning moved to 2.0.23. The version files (VERSION, plugin.json, BUILD_START) and the manifest signature are the release's, done by the user.
+
+**Improvements**
+- **The hooks never block with an error (ADR 0067).** Every testigo records; what a close lacks is recorded in red with its cause and handed back as a suggestion in the notice, with `W done`. An L1 reply with no Cierre is recorded and an L2+ one keeps the task open for its Cierre; a Q with a Cierre gets a notice; a commit without its trailer is told how to write it. Only a real permission stops a run (a sensitive path, a repository the task does not name, a push). The checklist (`owedAtClose`) says the review and the tests run in the foreground and that the review's findings are asked in the choice window before the Cierre.
+- **Testigos that tell the truth (ADR 0068).** ✔ the real proof passed, ✘ it failed, ⚠ it was not finished; the Stop hook runs no typecheck of its own (a close takes about 750 ms on a 9.5 MB transcript instead of 8 to 40 s) and the skip by time of ADR 0065 is gone. A testigo that does not apply does not appear.
+- **Evaluate and close, always (ADR 0069).** `W evaluate [<ID> | --all]` and `W done <ID>` close the turns left not evaluated and the tasks left open (a chained `resolved` record); a turn not evaluated is covered by itself when its session, or another one holding its files, closes later; a deferral for a background run is silent.
+- **The eyes without an error (ADR 0070).** A tab already open (a URL used to find it is no navigation), the design link of Conventions and the links of the request pass by themselves; a new host is asked with `Eyes allow: <host>` (this task / this session / always, the exact host, never a wildcard).
+- **The way of working by level (ADR 0071).** L1 one task with its related tests; L2 and L3 a parent task whose subtasks (`T2.1`, with a dot; a follow-up keeps its letter) run one at a time; the whole suite only at the end of an L3 and of a large L2; commits suggested by function in the Cierre (`Commits sugeridos:`) and made on the user's yes, never a push or a pull request. New testigos `Suite` and `Subtareas`.
+- **The model alone (ADR 0072).** The departments no longer name `Explore`, `Plan` or `claude-code-guide` as default tools; sub-agents are the user's rule (`Subagents: yes`), and a launch without it is a finding, never a block.
+- **Cost, measured (ADR 0073).** The saving is what the hooks no longer do; nothing else changed without a measure.
+
+**Changes**
+- `routine.json`: `enforce` is `record` everywhere and the testigos that used to block carry `owed`; the Stop's budget of git processes is 21.
+- The instructions block says the hook never blocks; 1,500 specs, the conformance cases of the Stop and the trailer now describe the new behavior (`stop.no-cierre-is-recorded-and-suggested`, `stop.second-stop-never-blocks`, `trailer.commit-without-it-is-told-how-and-goes-through`).
+- A subtask is a field of its parent's record (`subtasks`), not a record of its own.
+- Not in this release: design/UI and the machine learning (2.0.23), the proof on other agents, and the check of the card for "tasks closed with no block after the Cierre".
+
 ## 2.0.21 — Waymark that fixes what three weeks of real use of 2.0.20 showed
 The user's three weeks of work in one project (247 tasks, 212 in Claude Code, 33 in Codex, 2 in OpenCode) were read against the records and the transcripts; every failure that is a defect of the hooks is fixed here, with its spec first (ADR 0056 to 0065). Design, UI and the machine learning are in 2.0.22.
 - **A task is judged whole (ADR 0060).** A turn deferred for a background run keeps its start, and a question asked while a deferral with files is open is judged as part of that task for up to a day; a background build counts from its notice, and a notice whose output file is gone leaves a finding (ADR 0064).

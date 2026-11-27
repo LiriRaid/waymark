@@ -9,7 +9,13 @@ export const ownedCell = (owned) => {
 // A turn the hook deferred (a review or an agent still running in the background) or could not judge (kind "unevaluated") that no later close of its session covers:
 // it is listed, the newest `limit`, so it is not left blank when its evaluation never comes.
 export function unjudgedRows(all, { cell, clip, limit = 4 }) {
-  const closes = (all || []).filter((r) => r.id && r.session);
-  return (all || []).filter((r) => r.kind === 'unevaluated' && r.prompt && !closes.some((c) => c.session === r.session && Date.parse(c.at) > Date.parse(r.at)))
+  // covered (ADR 0069) by a later close of its session, a later close that holds one of its files (another session finished the work), or a later "resolved" record (`W evaluate`)
+  const norm = (p) => String(p || '').replaceAll('\\', '/').toLowerCase();
+  const closes = (all || []).filter((r) => r.id && r.session), resolved = (all || []).filter((r) => r.kind === 'resolved');
+  const covered = (r) => {
+    const at = Date.parse(r.at), mine = new Set((r.files || []).map(norm));
+    return resolved.some((x) => Date.parse(x.at) > at) || closes.some((c) => Date.parse(c.at) > at && (c.session === r.session || (c.files || []).some((f) => mine.has(norm(f)))));
+  };
+  return (all || []).filter((r) => r.kind === 'unevaluated' && r.prompt && !covered(r))
     .slice(-limit).map((r) => clip(`- not evaluated · ${r.agent ? `${cell(r.agent)} ` : ''}${new Date(r.at).toLocaleString('sv').slice(0, 16)} · "${clip(cell(r.prompt), 80)}" · ${cell(String(r.cause || '').replace(/^unevaluated:/, ''))}`, 200));
 }

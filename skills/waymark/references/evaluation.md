@@ -23,7 +23,7 @@ Every closed task is already evaluated automatically: the end-of-turn hook judge
 ## 3b. What the gates read as of 2.0.21
 
 - A spec written after the code it tests is recorded ("written after the code") and asks no clean copy; it must pass after it. The clean copy (`W copy HEAD`) is asked only when the spec cannot run before the code in the working tree.
-- The Stop hook re-runs the repo's typecheck only when the agent ran none; one that took 10 s or more last time is skipped for a day (`WAYMARK_SLOW_GATE_S`) and the agent is asked to run it. A gate's time is never a failure (`W testigos` shows it as not judged).
+- The Stop hook runs no typecheck of its own (ADR 0068): the task runs its gate and its related tests, and a gate that never ran is ⚠ (not finished), never skipped for its time. `W testigos` re-runs the typecheck by hand; a gate's time is never a failure.
 - Ojos (the eyes) is judged only when the request asked for the screen, a browser or ego, or carried a screenshot or a design link.
 - The record keeps the level the routing line declared (`declared`) next to the measured one, and what the hook handed of each procedure (`observed.procedure.deliveries`).
 

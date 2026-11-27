@@ -408,7 +408,7 @@ test('3i: a background notification gets a short note, not the full reminder and
   const normal = await hookRun('rule0-hook.mjs', { hook_event_name: 'UserPromptSubmit', prompt: 'agrega reintentos', cwd: dir, session_id: 's-note-2' });
   assert.ok(!/background task's result/.test(normal.out) && /Waymark/.test(normal.out), 'counter-example');
 });
-test('3i: a question that prints a Cierre with an ID is sent back once; a plain answer, and the retry, are not', async () => {
+test('3i: a question that prints a Cierre with an ID gets a notice, never a block; a plain answer does not', async () => {
   const dir = tmpRepo();
   const file = path.join(dir, 't.jsonl');
   const line = (o) => JSON.stringify(o);
@@ -416,9 +416,10 @@ test('3i: a question that prints a Cierre with an ID is sent back once; a plain 
   const write = (text) => fs.writeFileSync(file, [line({ type: 'user', message: { role: 'user', content: '¿qué hace el guard?' }, uuid: 'p1', timestamp: new Date().toISOString() }), line(reply(text))].join('\n') + '\n');
   const stop = (text, more = {}) => { write(text); return hookRun('stop-hook.mjs', { transcript_path: file, cwd: dir, session_id: 's-q', last_assistant_message: text, ...more }); };
   const withCierre = 'Waymark → Q · dept-qa\nEl guard lee cada comando.\n\n## Cierre · 2026-10-24 · T6\nResultado: hecho';
-  assert.match((await stop(withCierre)).out, /routed as a question \(Q\)/, 'blocked once');
-  assert.ok(!/routed as a question/.test((await stop(withCierre, { stop_hook_active: true })).out), 'counter-example: the retry is not blocked again');
-  assert.ok(!/routed as a question/.test((await stop('Waymark → Q · dept-qa\nEl guard lee cada comando.')).out), 'counter-example: a plain answer');
+  const noted = (await stop(withCierre)).out;
+  assert.match(noted, /se enrutó como pregunta \(Q\)/, 'a notice');
+  assert.ok(!/"decision":"block"/.test(noted), 'never a block');
+  assert.ok(!/se enrutó como pregunta/.test((await stop('Waymark → Q · dept-qa\nEl guard lee cada comando.')).out), 'counter-example: a plain answer');
 });
 test('3i: a corrected heading inherits the fields of the Cierre it corrects', () => {
   const full = '## Cierre · 2026-10-21 · T6c\nResultado: hecho\nEvidencia: observada el build\nAprendido: x ← y';

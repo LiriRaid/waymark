@@ -185,28 +185,7 @@ test('review: a steering file the user edited is backed up before Waymark rewrit
   assert.equal(fs.readFileSync(`${steer}.waymark-bak`, 'utf8'), '# my own edit\n', 'the edit kept');
 });
 
-// ---- failure 8 (ADR 0065): the Stop hook's own typecheck is not run again where it was too slow the last time ----
-test('8: a typecheck that took longer than the slow limit is not re-run by the hook next time: it is skipped with the time it takes, and the agent is asked to run it', async () => {
-  const { rerunGate } = await import(`file://${SCRIPTS}/testigos.mjs`);
-  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wm-slow-'))); temps.push(dir); gitK(dir, 'init', '-q');
-  fs.mkdirSync(path.join(dir, '.waymark'));
-  const memory = path.join(dir, '.waymark', 'memory.md');
-  fs.writeFileSync(memory, '# P\n\n## Quality gates (verified commands)\n| Gate | Command | Verified |\n|---|---|---|\n| typecheck | `node -e "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1500)"` | 2026-11-18 |\n');
-  fs.writeFileSync(path.join(dir, 'a.mjs'), 'a\n'); gitK(dir, 'add', '-A'); gitK(dir, 'commit', '-q', '-m', 'base');
-  process.env.WAYMARK_SLOW_GATE_S = '1';
-  try {
-    const h = { root: dir, memory };
-    const first = rerunGate([path.join(dir, 'a.mjs')], h);
-    assert.equal(first.ok, true); assert.ok(first.s >= 1 && !first.skipped, 'the first run is made and measured');
-    fs.writeFileSync(path.join(dir, 'a.mjs'), 'b\n'); // another tree: the pass is not cached
-    const t0 = Date.now(), second = rerunGate([path.join(dir, 'a.mjs')], h);
-    assert.equal(second.skipped, true); assert.equal(second.ok, null); assert.equal(second.timedOut, true);
-    assert.ok(second.s >= 1, 'it says how long the gate takes'); assert.ok(Date.now() - t0 < 1000, 'and does not run it');
-    process.env.WAYMARK_SLOW_GATE_S = '60'; // a limit above what it takes: it runs again
-    assert.equal(rerunGate([path.join(dir, 'a.mjs')], h).skipped, undefined);
-  } finally { delete process.env.WAYMARK_SLOW_GATE_S; }
-});
-
+// ---- failure 8 (ADR 0065): the skip of a slow typecheck was removed in 2.0.22 (ADR 0068; tests/honest-testigos.test.mjs) ----
 // ---- check 10.3 (ADR 0065): a short ask continues the session's recent work, not only its last task ----
 test('10.3: a short ask is searched with the session\'s last three tasks beside it, never a longer ask, and never another session\'s tasks', async () => {
   const { queryOf } = await import(`file://${SCRIPTS}/precedent.mjs`);
@@ -220,26 +199,3 @@ test('10.3: a short ask is searched with the session\'s last three tasks beside 
   assert.equal(queryOf(long, records, 's'), long, 'a long ask names enough by itself');
 });
 
-test('8: a slow time older than a day is measured again, so a cold-cache first run does not keep a gate skipped for a week', async () => {
-  const { rerunGate } = await import(`file://${SCRIPTS}/testigos.mjs`);
-  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wm-slow2-'))); temps.push(dir); gitK(dir, 'init', '-q');
-  fs.mkdirSync(path.join(dir, '.waymark'));
-  const memory = path.join(dir, '.waymark', 'memory.md'), cmd = 'node -e "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,200)"';
-  fs.writeFileSync(memory, `# P\n\n## Quality gates (verified commands)\n| Gate | Command | Verified |\n|---|---|---|\n| typecheck | \`${cmd}\` | 2026-11-18 |\n`);
-  fs.writeFileSync(path.join(dir, 'a.mjs'), 'a\n'); gitK(dir, 'add', '-A'); gitK(dir, 'commit', '-q', '-m', 'base');
-  const file = path.join(home, '.gate-time.json');
-  process.env.WAYMARK_SLOW_GATE_S = '1';
-  try {
-    const h = { root: dir, memory };
-    const probe = rerunGate([path.join(dir, 'a.mjs')], h); // measured: fast, so kept as fast
-    assert.ok(!probe.skipped);
-    const all = JSON.parse(fs.readFileSync(file, 'utf8')), k = Object.keys(all).find((x) => x.endsWith(`|${cmd}`));
-    assert.ok(k, 'the time is kept');
-    all[k] = { s: 99, at: Date.now() - 2 * 86400000 }; fs.writeFileSync(file, JSON.stringify(all));
-    fs.writeFileSync(path.join(dir, 'a.mjs'), 'b\n');
-    assert.equal(rerunGate([path.join(dir, 'a.mjs')], h).skipped, undefined, 'two days old: measured again');
-    all[k] = { s: 99, at: Date.now() - 3600000 }; fs.writeFileSync(file, JSON.stringify(all));
-    fs.writeFileSync(path.join(dir, 'a.mjs'), 'c\n');
-    assert.equal(rerunGate([path.join(dir, 'a.mjs')], h).skipped, true, 'an hour old: still skipped');
-  } finally { delete process.env.WAYMARK_SLOW_GATE_S; }
-});

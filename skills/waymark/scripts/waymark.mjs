@@ -40,6 +40,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readTail, sessionState } from './transcript.mjs';
 import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, LOCAL_DIRS, ID } from './provenance.mjs';
+import { resolveOpen } from './provenance/resolve.mjs';
 import { incidentsAt, incidents } from './incidents.mjs';
 import { proposals, ownerOf } from './learn.mjs';
 import { openIds } from './session-hook.mjs';
@@ -549,10 +550,28 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     const at = rest.indexOf('--note'), note = at >= 0 ? rest.slice(at + 1).join(' ') : '';
     const ids = (at >= 0 ? rest.slice(0, at) : rest).join(' ').match(new RegExp(ID.source, 'g')) || [];
     const home = projectHome(process.cwd());
-    const done = ids.length ? confirmTasks(home, ids, { note }) : [];
+    let done = ids.length ? confirmTasks(home, ids, { note }) : [];
+    // a task that was started and never closed has no Work in progress line: the user's word closes it anyway (ADR 0069)
+    if (!done.length && ids.length) { const r = resolveOpen(home, { ids, note }); done = r.open.map((o) => o.next); }
     if (done.length) refreshTasks(home, true);
     console.log(done.length ? `confirmed by the user: ${done.join(', ')} (removed from Work in progress in ${home.memory}; record kind "confirm")` : `Usage: ${W} done "<task ID>" ["<task ID>"…] [--note "<the user's words>"] (no matching Work in progress line)`);
     process.exitCode = done.length ? 0 : 1;
+  } else if (sub === 'evaluate') {
+    // ADR 0069: evaluates and closes what was never closed: the checks of the task (testigos.mjs: chain, commit, secrets, the typecheck of memory.md) and then the turns left not
+    // evaluated and the tasks left open. It never fails: the hook never blocks it, and the user's word is what closes.
+    const at = rest.indexOf('--note'), note = at >= 0 ? rest.slice(at + 1).join(' ') : '';
+    const args = at >= 0 ? rest.slice(0, at) : rest, ids = args.join(' ').match(new RegExp(ID.source, 'g')) || [], all = args.includes('--all');
+    const home = projectHome(process.cwd());
+    if (!ids.length && !args.includes('--all')) { console.log(`Usage: ${W} evaluate <task ID>… | --all [--note "<the user's words>"]   (closes what was never closed: the open tasks and the turns not evaluated; nothing without an ID or --all)`); } else {
+    const r = resolveOpen(home, { ids, all, note });
+    if (!r.open.length && !r.unevaluated) console.log('evaluate: nothing open or not evaluated in this project');
+    else {
+      for (const id of [...new Set(r.open.map((o) => o.next))].slice(0, 1)) { const t = spawnSync(process.execPath, [script('testigos.mjs'), id], { cwd: process.cwd(), encoding: 'utf8', timeout: 90000 }); console.log(String(t.stdout || '').trim()); } // the checks of testigos.mjs run once: its typecheck can take a while
+      refreshTasks(home, true);
+      console.log(`evaluated and closed: ${r.open.length} open task(s)${r.open.length ? ` (${r.open.map((o) => o.next).join(', ')})` : ''}, ${r.unevaluated} turn(s) not evaluated; record kind "resolved"`);
+    }
+    }
+    process.exitCode = 0;
   } else if (sub === 'forget') {
     const opt = (name) => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] : null; };
     const apply = rest.includes('--apply'), session = opt('--session'), reason = opt('--reason') || '';

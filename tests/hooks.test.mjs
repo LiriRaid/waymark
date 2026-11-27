@@ -593,10 +593,10 @@ test('evaluation: one ✔/✘ per routine step, a score, tokens and the estimate
   const noSearch = currentTurn([prompt('agrega reintentos'), say('Waymark → L2 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'),
     call('Edit', { file_path: FILE }), call('Bash', { command: 'node --check src/orders.service.mjs && npm run build' }), call('Skill', { skill: 'code-review' }), MEM()]);
   const ev = evaluate(cierreGaps(noSearch, cierre(id), undefined, undefined, ctx), { total: 2700000 });
-  assert.deepEqual(ev.steps, { Decision: true, Verificar: true, Cierre: true, Evidencia: true, Secretos: true, Recordar: false, Review: true, Build: true, Enrutar: true, Cadena: true });
-  assert.equal(ev.score, '9/10');
+  assert.deepEqual(ev.steps, { Decision: true, Verificar: true, Cierre: true, Evidencia: true, Secretos: true, Recordar: 'exception', Review: true, Build: true, Enrutar: true, Cadena: true }); // not searched = not finished: ⚠ (ADR 0068)
+  assert.equal(ev.score, '9/10 · 1 ⚠');
   assert.deepEqual([ev.quotaPct, ev.quotaBy], [null, 'none'], 'a model without calibration pairs: no %');
-  assert.match(summaryLine(id, ev), /Recordar ✘ .* 9\/10 · 2\.70M tokens · ¿qué % marcó tu cuota/);
+  assert.match(summaryLine(id, ev), /Recordar ⚠ .* 9\/10 · 1 ⚠ · 2\.70M tokens · ¿qué % marcó tu cuota/);
   assert.match(checkCierre(noSearch, cierre(id), undefined, undefined, ctx), /the project memory was neither handed nor searched before the first change[^]*node ".*waymark\.mjs" memory/, 'one memory: Waymark\'s, with or without engram; the message agrees with the claim (the hook hands it)');
   assert.equal(checkCierre(l2(), cierre(id), undefined, undefined, ctx), null, 'waymark.mjs pack is the search');
   const viaEngram = currentTurn([prompt('x'), say('Waymark → L2 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('mcp__engram__mem_search', { query: 'retries' }), call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'),
@@ -689,15 +689,13 @@ test('stop hook: a backed Cierre is recorded and not blocked', () => {
   assert.equal(records[0].outcome.result, 'hecho', 'the result as a label, not only inside the Cierre text');
 });
 
-test('stop hook: an unbacked Cierre is blocked once, then recorded with what stayed unbacked', () => {
+test('stop hook: an unbacked Cierre is recorded at once with what stayed unbacked, never blocked (ADR 0067)', () => {
   const first = runStop(l2Lines, '## Cierre\nGates: ✔');
-  assert.equal(JSON.parse(first.out).decision, 'block');
-  assert.equal(first.records.length, 0);
-  const second = runStop(l2Lines, '## Cierre\nGates: ✔', { stop_hook_active: true });
-  assert.match(JSON.parse(second.out).systemMessage, /Cierre ✘/);
-  assert.equal(second.records.length, 1);
-  assert.equal(second.records[0].idBy, 'hook');
-  assert.ok(second.records[0].unresolved.some((m) => /Resultado/.test(m)));
+  assert.notEqual(JSON.parse(first.out).decision, 'block');
+  assert.match(JSON.parse(first.out).systemMessage, /Cierre ⚠/);
+  assert.equal(first.records.length, 1);
+  assert.equal(first.records[0].idBy, 'hook');
+  assert.ok(first.records[0].unresolved.some((m) => /Resultado/.test(m)));
 });
 
 test('stop hook: the block reason fed back as a user line does not split the turn', () => {
@@ -1505,7 +1503,7 @@ test('T2o stop hook: no block and no task record while the background review run
   fs.writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: transcript, cwd, session_id: `bg-${n}`, last_assistant_message: 'Espero el code-review.' }), env: { ...process.env, WAYMARK_HOME: home }, encoding: 'utf8' });
   assert.doesNotMatch(r.stdout, /"decision":"block"/, 'not blocked');
-  assert.match(r.stdout, /se evaluará cuando termine la tarea en segundo plano/);
+  assert.equal(String(r.stdout).trim(), '', 'a deferral says nothing (ADR 0069): the record keeps it');
   assert.ok(!fs.existsSync(log) || readLog(cwd).every((x) => x.kind === 'unevaluated' && /deferred/.test(x.cause)), 'no task recorded yet');
 });
 
@@ -2265,7 +2263,7 @@ test('OpenCode plugin: context into the system prompt, a deny throws, a stop blo
   assert.equal(calls.length, 5, 'its own block reason is not a new prompt');
 });
 
-test('stop hook --agent gemini: prompt_response is the reply, the record says gemini, a block is a deny', () => {
+test('stop hook --agent gemini: prompt_response is the reply, the record says gemini, a gap is never a deny (ADR 0067)', () => {
   const { cwd } = fresh();
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const rows = [gm('u1', 'user', { content: 'agrega reintentos al servicio de pedidos' }),
@@ -2280,10 +2278,10 @@ test('stop hook --agent gemini: prompt_response is the reply, the record says ge
   fs.mkdirSync(home, { recursive: true });
   fs.writeFileSync(transcript, rows.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const run = (reply) => spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs'), '--agent', 'gemini'], { input: JSON.stringify({ transcript_path: transcript, cwd, session_id: 'gm1', prompt_response: reply }), env: { ...process.env, WAYMARK_HOME: home }, encoding: 'utf8' });
-  const blocked = JSON.parse(run('listo').stdout);
-  assert.equal(blocked.decision, 'deny', 'no Cierre: AfterAgent denies, so Gemini continues');
-  const ok = JSON.parse(run(cierre(id)).stdout);
-  assert.ok(ok.systemMessage && !ok.decision, ok.decision);
+  const blocked = JSON.parse(run('listo').stdout || '{}');
+  assert.notEqual(blocked.decision, 'deny', 'no Cierre: AfterAgent never denies (ADR 0067)');
+  const ok = JSON.parse(run(cierre(id)).stdout || '{}');
+  assert.ok(!ok.decision, ok.decision);
   const rec = readLog(cwd).pop();
   assert.deepEqual([rec.agent, rec.department.declared, rec.evaluation.model, rec.evaluation.steps.Decision], ['gemini', 'dept-backend', 'gemini-3-pro', true]);
 });
@@ -2363,26 +2361,26 @@ const stopRun = (name, lines, input) => {
 };
 const bareRemote = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-remote-')); temps.push(d); gitT(d, 'init', '-q', '--bare'); return d; };
 
-test('2.0.14 notes the hook cannot push: the close blocks once naming notes push in the repo; the next stop says they reached the remote', () => notesYes(() => {
+test('2.0.14 notes the hook cannot push: the close says so with a notice naming notes push in the repo, never a block; the next stop says they reached the remote', () => notesYes(() => {
   const routine = JSON.parse(fs.readFileSync(path.join(SCRIPTS, '..', 'routine.json'), 'utf8'));
   const t = routine.testigos.find((x) => x.id === 'notes');
-  assert.ok(t && t.enforce === 'block' && t.when === 'push', 'a testigo of the catalog that blocks');
+  assert.ok(t && t.when === 'push', 'a testigo of the catalog');
   const remote = bareRemote(), repo = memRepo('notes-fail'), id = `${new Date().toLocaleDateString('sv')} · T1`;
   gitT(repo, 'remote', 'add', 'origin', remote);
   commitTask(repo, id);
   gitT(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
   gitT(repo, 'remote', 'set-url', '--push', 'origin', path.join(remote, 'no-access.git')); // the hook's process cannot push
   const out = stopRun('notes-fail', [...l2Lines, ...ran('push1', 'git push origin HEAD:main')], { cwd: repo, session_id: 's-nf', last_assistant_message: cierre(id) });
-  assert.equal(out.decision, 'block', JSON.stringify(out));
-  assert.match(out.reason, /waymark\.mjs" notes push/);
-  assert.ok(out.reason.includes(path.basename(repo)), 'it names the repo');
-  assert.ok(readRecords(path.join(repo, '.waymark', 'provenance.jsonl'))[0].note, 'the record is written before the block');
-  // the agent pushes them from its own shell; the next stop (after the block) checks the remote
+  assert.notEqual(out.decision, 'block', JSON.stringify(out));
+  assert.match(out.systemMessage, /waymark\.mjs" notes push/);
+  assert.ok(out.systemMessage.includes(path.basename(repo)), 'it names the repo');
+  assert.ok(readRecords(path.join(repo, '.waymark', 'provenance.jsonl'))[0].note, 'the record is written first');
+  // the agent pushes them from its own shell; the next stop (after the notice) checks the remote
   gitT(repo, 'remote', 'set-url', '--push', 'origin', remote);
   const p = spawnSync(process.execPath, [path.join(SCRIPTS, 'waymark.mjs'), 'notes', 'push'], { cwd: repo, encoding: 'utf8', env: { ...process.env, WAYMARK_HOME: home } });
   assert.equal(p.status, 0, p.stdout + p.stderr);
   const again = stopRun('notes-fail-2', [say('Subí los notes.'), ...ran('np', 'node waymark.mjs notes push')], { cwd: repo, session_id: 's-nf', stop_hook_active: true, last_assistant_message: 'Subí los notes.' });
-  assert.equal(again.decision, undefined, 'blocked once');
+  assert.equal(again.decision, undefined, 'never blocked');
   assert.match(again.systemMessage || '', /notas .*en origin/);
 }));
 

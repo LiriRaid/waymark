@@ -117,13 +117,11 @@ export const CASES = {
     assert.equal(r.denied, false, 'no hook carries the reply, so the gate cannot see the routing line and lets the change through (lacks: cierre)');
   },
   // ---- the commit trailer ----
-  async 'trailer.commit-without-it-is-sent-back-once'(w) {
+  async 'trailer.commit-without-it-is-told-how-and-goes-through'(w) {
     await routed(w);
     const first = await w.tool('shell', { command: 'git commit -m "agrega reintentos"' });
-    assert.equal(first.denied, true);
-    assert.match(first.deny, /Waymark-Task: <task ID>|"Waymark-Task: /);
-    const again = await w.tool('shell', { command: 'git commit -m "agrega reintentos"' });
-    assert.equal(again.denied, false, 'sent again without it, the commit goes through');
+    assert.equal(first.denied, false, 'never denied (ADR 0067)');
+    if (first.context) assert.match(first.context, /Waymark-Task: <task ID>|"Waymark-Task: /, 'where the agent takes context before the tool, the way to write it');
   },
   async 'trailer.commit-with-it-passes'(w) {
     await routed(w);
@@ -225,29 +223,27 @@ export const CASES = {
     assert.equal(rec.department.declared, 'dept-backend');
     assert.ok(rec.skills.includes('dept-backend'), JSON.stringify(rec.skills));
   },
-  async 'stop.no-cierre-is-sent-back'(w) {
+  async 'stop.no-cierre-is-recorded-and-suggested'(w) {
     await routed(w);
     await work(w);
     const r = await w.stop('Listo.');
-    assert.ok(r.block, 'the turn is sent back');
-    assert.match(r.block, /Cierre/);
-    assert.equal((await records(w)).length, 0, 'nothing is recorded until it closes');
+    assert.equal(r.block, null, 'never blocked (ADR 0067)');
+    const rec = await last(w);
+    assert.ok(rec.kind === 'unevaluated' && /no Cierre yet/.test(rec.cause), JSON.stringify(rec));
   },
-  async 'stop.second-stop-records-what-stayed-open'(w) {
+  async 'stop.second-stop-never-blocks'(w) {
     await routed(w);
     await work(w);
     await w.stop('Listo.');
     const r = await w.stop('Listo.', { again: true });
-    assert.equal(r.block, null, 'sent back once, never twice');
-    const rec = await last(w);
-    assert.ok(rec.unresolved.some((u) => /Cierre/.test(u)), JSON.stringify(rec.unresolved));
+    assert.equal(r.block, null, 'no stop ever blocks');
   },
-  async 'stop.gate-is-required-after-the-last-change'(w) {
+  async 'stop.gate-after-the-last-change-is-judged-not-required'(w) {
     await routed(w);
     await work(w, { gate: false });
     const r = await w.stop(CIERRE());
-    assert.ok(r.block, 'a change with no gate run after it is sent back');
-    assert.match(r.block, /gate|typecheck|build/i);
+    assert.equal(r.block, null, 'never blocked');
+    assert.equal((await last(w)).evaluation.steps.Verificar, 'exception', 'no gate ran: ⚠, not finished');
   },
   async 'stop.a-question-leaves-no-task-record'(w) {
     await w.prompt('¿qué hace el servicio de pedidos?');
@@ -260,8 +256,9 @@ export const CASES = {
     await routed(w, { say: PEDIDO });
     await work(w);
     const r = await w.stop(CIERRE('Pedido: ✔1 reintentos en orders.service.mjs · ✔2 log por intento\n'));
-    assert.ok(r.block, 'an item with no answer is sent back');
-    assert.match(r.block, /answer each numbered item of the ask \(missing 3\)/);
+    assert.equal(r.block, null, 'never blocked');
+    const rec = await last(w);
+    assert.ok(rec.unresolved.some((u) => /answer each numbered item of the ask/.test(u)), JSON.stringify(rec.unresolved));
   },
   // ---- resuming ----
   async 'resume.the-card-of-the-next-session-names-the-last-task'(w) {

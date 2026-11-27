@@ -24,7 +24,7 @@ Written from the documentation (docs/adr/0041, checked 2026-10-19). Nothing here
 2. The names and inputs of `Edit`, `ApplyPatch` and `Read` (`file_path`? `patch`?: documented only for `Create` and `Execute`) and `PostToolUse`'s `tool_response` (a result, a failed command). `agents/droid.mjs` takes `file_path`, `filePath`, `path` and, for `ApplyPatch`, `patch`, `input`, `patchText` or `diff`.
 3. Whether the hook's shell and Windows are the ones the command needs (`node "<path>" "<path>"` with forward slashes) — the docs say nothing about Windows hooks.
 4. `UserPromptSubmit`'s `additionalContext` arrives once, not twice, and `decision: block` stops a prompt.
-5. `PreToolUse` with `permissionDecision: deny` stops the tool; exit 2 stderr reaches the agent; `Stop` with `decision: block` makes it continue once.
+5. `PreToolUse` with `permissionDecision: deny` stops the tool; exit 2 stderr reaches the agent; `Stop` with `decision: block` makes it continue (the adapter can; Waymark's Stop hook no longer uses it, ADR 0067).
 6. `node "<skills-dir>/waymark/scripts/waymark.mjs" tasks` after a task: the record must show the agent `droid` and the files.
 
 Anything that differs: fix `agents/droid.mjs`, its driver `tests/conformance/agents/droid.mjs` and the spec `tests/new-adapters.test.mjs` with the real payload.

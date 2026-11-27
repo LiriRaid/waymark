@@ -67,7 +67,7 @@ A software supply chain tracks how an artifact was built: its inputs, the steps 
 
 How good is it, in numbers: `node "<skills-dir>/waymark/scripts/waymark.mjs" scorecard` (from this repository's root) scores Waymark against 13 weighted criteria, from the provenance and tamper evidence of the chain to token cost, agnosticism, reuse of earlier evidence and tasks done as asked. Every check is a file, a pattern, a command's exit or a number measured from the records; what is not built scores 0 and names the plan point that adds it, and the total is never rounded up. The weights, checks and thresholds are locked by a hash in [`docs/adr/0028-scorecard.md`](docs/adr/0028-scorecard.md), so the target cannot move without a new decision record.
 
-Where it stands for 2.0.21 (2026-11-18, measured on this repository): **99.7 %**. Red check: 8.7 (the routine share of the last five L1 tasks, 0.076 against 0.065), a rolling window over the tasks of the release that moves with the tasks that follow; 9.9, 8.6 and 10.3 are green. The total is never rounded up.
+Where it stands for the 2.0.22 build (2026-11-27, measured on this repository): **99 %**. Red checks: 8.9 (the median task of this repository, 18.7 M tokens against ≤ 15 M: its own tasks are L3) and 9.9 (every recorded task was closed by one agent); the rest are green. The total is never rounded up.
 
 What it is not: an SBOM or a dependency audit. Dependencies are `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
 
@@ -401,6 +401,13 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0064 · A gate's time is no failure, a lost notice file is a finding, and the small seen failures are read against the code](docs/adr/0064-a-gates-time-is-no-failure-a-lost-notice-file-is-a-finding-and-the-small-seen-failures-are-read-against-the-code.md)
 - [0065 · The Stop hook skips a typecheck that is too slow, the record keeps what was handed, and a short ask reads three tasks](docs/adr/0065-the-stop-hook-skips-a-typecheck-that-is-too-slow-the-record-keeps-what-was-handed-and-a-short-ask-reads-three-tasks.md)
 - [0066 · A newer Waymark is said in every session from a cached version, and updating is the clean reinstall](docs/adr/0066-a-newer-waymark-is-said-in-every-session-from-a-cached-version-and-updating-is-the-clean-reinstall.md)
+- [0067 · The hooks never block with an error: they record, suggest and ask](docs/adr/0067-the-hooks-never-block-with-an-error-they-record-suggest-and-ask.md)
+- [0068 · Every testigo judges for real: ✔ passed, ✘ failed, ⚠ not finished, and the hook runs no typecheck of its own](docs/adr/0068-every-testigo-judges-for-real-a-proof-not-finished-is-a-warning-and-the-hook-runs-no-typecheck-of-its-own.md)
+- [0069 · A turn or task not evaluated can always be evaluated and closed, and a deferral is silent](docs/adr/0069-a-turn-or-task-not-evaluated-can-always-be-evaluated-and-closed-and-a-deferral-is-silent.md)
+- [0070 · The eyes open a tab or a URL without an error, and a new host is asked with `Eyes allow:`](docs/adr/0070-the-eyes-open-a-tab-or-a-url-without-an-error-and-a-new-host-is-asked-with-eyes-allow.md)
+- [0071 · The way of working by level: subtasks by dot, the whole suite only at the end, and commits suggested by function](docs/adr/0071-the-way-of-working-by-level-subtasks-by-dot-the-whole-suite-only-at-the-end-and-commits-suggested.md)
+- [0072 · The model alone does the work, and sub-agents are the user's rule](docs/adr/0072-the-model-alone-does-the-work-and-sub-agents-are-the-users-rule.md)
+- [0073 · Cost is measured before it is changed, and the saving is what the hooks no longer do](docs/adr/0073-cost-is-measured-before-it-is-changed-and-the-saving-is-what-the-hooks-no-longer-do.md)
 <!-- adr-index:end -->
 
 ## Contributing back

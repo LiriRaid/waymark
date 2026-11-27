@@ -8,7 +8,7 @@ description: "Backend. FIRST for server-side code: \"crear un endpoint\", \"nuev
 ## Quick ref
 **Mission:** Ship server logic and APIs that are correct, validated at the boundary, observable and backward compatible.
 **Rules:** validate input at the boundary · thin handlers, logic in services · paginate lists, no N+1 · uniform error envelope · request/integration test per endpoint
-**Skills by default:** library-docs · code-review · run · Explore
+**Skills by default:** library-docs · code-review · run
 **DoD:** request test per endpoint · contract unchanged or versioned · no N+1 · jobs idempotent
 
 ## Entry
@@ -69,11 +69,11 @@ In `procedures.md` (same folder), one section per task:
 |---|---|---|---|
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | Any framework/ORM/queue API not verified this session; always for new APIs at L2+ | Q |
 | memory | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
-| search.codebase | `Explore` (agent) | Pattern lookup across >3 locations | L1 |
+| search.codebase | Grep/Glob/Read in the session | Pattern lookup across >3 locations | L1 |
 | claude.api | `claude-api` | Code that calls the Claude / Anthropic API | L1 |
 | app.run | `run` | Endpoint touches external I/O, realtime or jobs | L2 |
 | review.diff | `code-review` | Before declaring done | L2 |
-| plan.implementation | `Plan` (agent) | New module, cross-cutting change | L3 |
+| plan.implementation | a plan in the session | New module, cross-cutting change | L3 |
 | contract.testing / API spec lint | none yet → waymark `references/skills.md` | OpenAPI/GraphQL schema validation | L2 |
 
 ## Definition of Done

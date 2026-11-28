@@ -25,3 +25,23 @@ export function resolveOpen(home, { ids = [], all = false, note = '', now = new 
   appendRecord(home.root, { kind: 'resolved', agent, at: now.toISOString(), tasks: hit.map(([, o]) => o.next), sessions: hit.map(([k]) => k), unevaluated: covered, ...(say ? { said: say.slice(0, 300) } : {}) });
   return { open: hit.map(([, o]) => o), unevaluated: covered };
 }
+
+// ADR 0075: a task that exists only as a commit with its `Waymark-Task` trailer (a merge, a change made by hand: `fromCommit`) has no turn to judge. `W evaluate` judges what a commit can prove:
+// the secrets in what its commits added (the value is never kept) and the trailer's ID. One chained {kind: "commit-evaluated", task} record each, once; it is no task (it carries no `id`).
+// `ids`: only those tasks; `all`: every one not yet evaluated. → [{ task, secrets }]
+export async function evaluateCommitOnly(home, { ids = [], all = false, now = new Date(), agent = null } = {}) {
+  if (!home?.dir || home.legacy || !fs.existsSync(home.memory)) return [];
+  const { secretSources, secretHits } = await import('../testigos.mjs');
+  const wanted = new Set((ids || []).map(base).filter(Boolean)), records = readTaskRecords(home);
+  const seen = new Map(); // task → the commits already scanned (a later commit with the same trailer is scanned too)
+  for (const r of records.filter((x) => x.kind === 'commit-evaluated')) seen.set(r.task, new Set([...(seen.get(r.task) || []), ...(r.commits || [])]));
+  const fresh = (r) => (r.commits || [r.fromCommit]).filter((h) => ![...(seen.get(r.id) || [])].some((s) => String(h).startsWith(s)));
+  const todo = records.filter((r) => r.fromCommit && r.id && fresh(r).length && (all || wanted.has(base(r.id))));
+  const out = [];
+  for (const r of todo) {
+    const shas = fresh(r), hits = secretHits(secretSources([], shas.map((h) => ({ h, dir: home.root })), home.root, null));
+    appendRecord(home.root, { kind: 'commit-evaluated', agent, at: now.toISOString(), task: r.id, commits: shas.map((h) => String(h).slice(0, 12)), secrets: hits.length, ...(hits.length ? { where: [...new Set(hits.map((h) => `${h.where} (${h.kind})`))].slice(0, 5) } : {}) });
+    out.push({ task: r.id, secrets: hits.length });
+  }
+  return out;
+}

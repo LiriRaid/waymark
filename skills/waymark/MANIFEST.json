@@ -1,6 +1,6 @@
 {
  "schema": "waymark.manifest/v1",
- "version": "2.0.21",
+ "version": "2.0.22",
  "algorithm": "sha256",
  "files": {
   "browser-verify/SKILL.md": "1a22a1ec538433cdc8cae1b9dcabeebdedf31b2e37a6e1b346b3a0f413bed6e7",
@@ -86,9 +86,9 @@
   "ui-system/references/stack-adapters.md": "989be669fe84051873f16432774587a241277ceb941b5809b49c7d706fa0996b",
   "ui-system/references/type-scale.md": "6b70142a9f1214b07956987e5c3b22bf27e5d7b0ad1c3b88be1dd1cde9477d0c",
   "waymark/ALLOWED_SIGNERS": "7bd3258a705cd9061727e743eb455de2d2a7d31a03a72444964d8b38cf40293b",
-  "waymark/BUILD_START": "1779b34f990929f5cbd88c625397f9b95a4a103268d75f7e8410b47e6598b489",
+  "waymark/BUILD_START": "23667ae4c5d9f1b5c8ddb469cc83a58e3e73f48b8732e33a781aed78a1ab9d33",
   "waymark/SKILL.md": "560213c95953452b41e1ae7caa65ca776a4ea2d89347fe7b464ea1511e88421f",
-  "waymark/VERSION": "e9695c02f142c993abdf169657c3de3f478e6d10574b48747d3ab50e477d6941",
+  "waymark/VERSION": "aecad87c4455a02936492f60d9abef3e18fdf7175ba08ad037f83dedc62d7e41",
   "waymark/architectures/clean.md": "5b95b060efc5e894da76d28a6f307aa67cdcd7c7689f6ba7eca2f4f26bfed87f",
   "waymark/architectures/feature-sliced.md": "b0bdaca10ad4cd5390f4b9f1c2c74fdbc7ecce243f6792a2c7a16ac7152e6b4e",
   "waymark/architectures/hexagonal.md": "bc360422487278765b6218bc1854783a2ffc3f965683ffdb0e8ff7c481e14c49",

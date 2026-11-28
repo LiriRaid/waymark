@@ -2,7 +2,7 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
-### 2.0.22 (in the making) — Waymark whose hooks consult instead of block, and that works by level
+## 2.0.22 — Waymark whose hooks consult instead of block, and that works by level
 The 2.0.21 real use (277 Stop runs in two projects: 34 % a close, 45 % a deferral, 21 % a block; 121 turns left "not evaluated") showed what the supply chain itself got wrong. This release changes how a task is routed, tested, committed and closed; design/UI and the machine learning moved to 2.0.23. The version files (VERSION, plugin.json, BUILD_START) and the manifest signature are the release's, done by the user.
 
 **Improvements**

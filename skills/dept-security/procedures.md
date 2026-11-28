@@ -38,7 +38,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 ### Security bug fix
 1. Reproduce with a failing test demonstrating the exploit (no real secrets or production data).
 2. Fix the root cause at the boundary, not only the reported payload.
-3. Search for the same pattern across the codebase (`Explore`).
+3. Search for the same pattern across the codebase (Grep).
 4. Keep the test as a regression guard.
 
 ## Anti-patterns

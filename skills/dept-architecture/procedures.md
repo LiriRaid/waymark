@@ -29,7 +29,7 @@ Moving files between layers, splitting or merging files, a new kind of folder.
 4. Run `simplify` on the result.
 
 ### Migration, new module or new project (L3)
-1. Produce a staged plan with the `Plan` agent (plan mode if the user must approve).
+1. Produce a staged plan in the session (plan mode if the user must approve).
 2. New project: choose the architecture with the user from the available profiles, record it in project memory.
 3. Define the module's public contract (exported interface, events, DTOs) before its internals.
 4. Prefer strangler-style incremental migration over big-bang rewrites; keep old and new paths working until cut-over.

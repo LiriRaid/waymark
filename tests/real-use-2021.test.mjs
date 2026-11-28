@@ -51,7 +51,7 @@ const blocked = (r) => /"decision":"block"/.test(r.out);
 const recordsOf = (dir) => P.readRecords(P.projectHome(dir).log);
 
 // ---- failure 7: a task whose turn was deferred for a background run is judged whole when it closes, even if what follows is a short reply ----
-test('7: the turn deferred for a background agent keeps its start: the reply that follows the notification is not a question, the task is judged and blocked for its Cierre', async () => {
+test('7: the turn deferred for a background agent keeps its start: the reply that follows the notification is not a question, the task is judged and stays open for its Cierre, never blocked', async () => {
   const FILE = 'src/orders.service.mjs', dir = tmpRepo({ [FILE]: 'x\n' }), transcript = path.join(dir, 'defer.jsonl'), session = 'defer-then-reply';
   fs.writeFileSync(path.join(dir, FILE), 'y\n');
   const bg = call('Agent', { run_in_background: true });
@@ -59,12 +59,12 @@ test('7: the turn deferred for a background agent keeps its start: the reply tha
   const first = [prompt('ajusta el servicio'), say('Waymark → L2 · dept-backend'), ...call('Edit', { file_path: path.join(dir, FILE) }), ...bg, say('Espero la revisión.')];
   fs.writeFileSync(transcript, first.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const waiting = await hookRun('stop-hook.mjs', { transcript_path: transcript, cwd: dir, session_id: session, last_assistant_message: 'Espero la revisión.', stop_hook_active: false });
-  assert.match(waiting.out, /se evaluará cuando termine la tarea en segundo plano/, 'the first turn is deferred');
+  assert.equal(waiting.out.trim(), '', 'the first turn is deferred, silently');
   assert.ok(recordsOf(dir).some((r) => r.kind === 'unevaluated' && r.files?.length), 'and the deferral keeps the files');
   const later = [...first, notice('bg1', bg[0].message.content[0].id, '/tmp/none.output', 'Agent "review" finished'), say('Listo.')];
   fs.writeFileSync(transcript, later.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const closing = await hookRun('stop-hook.mjs', { transcript_path: transcript, cwd: dir, session_id: session, last_assistant_message: 'Listo.', stop_hook_active: false });
-  assert.ok(blocked(closing), 'the files of the deferred turn are judged: a reply with no Cierre is blocked, not read as a question: ' + closing.out.slice(0, 300));
+  assert.ok(!blocked(closing) && recordsOf(dir).some((r) => r.kind === 'unevaluated' && /no Cierre yet/.test(r.cause)), 'the files of the deferred turn are judged: a reply with no Cierre is recorded with it missing, not read as a question: ' + closing.out.slice(0, 300));
   const done = [...later, say(CIERRE)];
   fs.writeFileSync(transcript, done.map((l) => JSON.stringify(l)).join('\n') + '\n');
   await hookRun('stop-hook.mjs', { transcript_path: transcript, cwd: dir, session_id: session, last_assistant_message: CIERRE, stop_hook_active: true });
@@ -320,7 +320,7 @@ test('7b: unclosedDeferral finds the deferral of this session that changed files
   assert.equal(unclosedDeferral([defer({ cause: 'unevaluated:boom' })], 's', now), null, 'a crash is not a deferral');
 });
 
-test('7b: a question asked while a deferred turn is open does not end the task: the stretch is judged and its Cierre asked', async () => {
+test('7b: a question asked while a deferred turn is open does not end the task: the stretch is judged and stays open for its Cierre', async () => {
   const FILE = 'src/orders.service.mjs', dir = tmpRepo({ [FILE]: 'x\n' }), transcript = path.join(dir, 'defer7b.jsonl'), session = 'defer-then-question';
   fs.writeFileSync(path.join(dir, FILE), 'y\n');
   // the agent launched 40 minutes ago and its notice never came (the real case: the session was closed meanwhile): it is no longer waited for, the deferral stays
@@ -335,7 +335,7 @@ test('7b: a question asked while a deferred turn is open does not end the task: 
   const asked = [...first, prompt('una duda: ¿qué hace el servicio?'), say('Waymark → Q · dept-backend'), say('El servicio reintenta tres veces.')];
   write(asked);
   const answer = await hookRun('stop-hook.mjs', { transcript_path: transcript, cwd: dir, session_id: session, last_assistant_message: 'El servicio reintenta tres veces.', stop_hook_active: false });
-  assert.ok(blocked(answer), 'the work of the first ask is judged, not recorded as a question: ' + answer.out.slice(0, 300));
+  assert.ok(!blocked(answer) && recordsOf(dir).some((r) => r.kind === 'unevaluated' && r.files?.some((f) => /orders\.service/.test(f))), 'the work of the first ask is judged, not recorded as a question: ' + answer.out.slice(0, 300));
   assert.ok(!recordsOf(dir).some((r) => r.kind === 'Q'), 'no question record closes the stretch');
   const closed = [...asked, say(CIERRE)];
   write(closed);

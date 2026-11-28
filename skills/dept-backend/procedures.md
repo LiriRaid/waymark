@@ -42,12 +42,12 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 1. Reproduce with a failing test at the lowest level that shows the bug (request test for contract bugs, unit test for logic).
 2. State the root cause in one line before editing.
 3. Apply the smallest fix; keep the regression test.
-4. Search for the same pattern elsewhere (`Explore` if >3 locations).
+4. Search for the same pattern elsewhere (Grep across the repo if >3 locations).
 
 ### Refactor
 1. Confirm request/integration tests cover the behavior; add characterization tests if not.
 2. Change structure only; responses, status codes and side effects stay identical.
-3. L3: `Plan` agent first, follow `dept-architecture` dependency rules.
+3. L3: plan first, in the session, follow `dept-architecture` dependency rules.
 
 ## Anti-patterns
 - Business logic in handlers or ORM callbacks with hidden side effects.

@@ -192,7 +192,9 @@ test('Evidencia: cited facts are looked up in the turn\'s tool calls; an unbacke
   assert.ok(unbacked.findings.some((f) => /99\/99/.test(f)), 'kept in the record');
   const ev = evaluate(unbacked, null);
   assert.equal(ev.steps[step(unbacked, 'evidence').label], 'warn');
-  assert.equal(ev.score, `${evaluate(backed, null).score} · 1 ⚠`, 'counted as passed, as when the fact is backed; shown as ⚠');
+  const marks = (x) => Number(String(x).match(/(\d+) ⚠/)?.[1] || 0), frac = (x) => String(x).split(' ·')[0], base = evaluate(backed, null).score;
+  assert.equal(frac(ev.score), frac(base), 'counted as passed, as when the fact is backed');
+  assert.equal(marks(ev.score), marks(base) + 1, 'and shown as one ⚠ more');
   assert.match(summaryLine('2026-10-14 · T1', ev), new RegExp(`${step(unbacked, 'evidence').label} ⚠`));
 });
 

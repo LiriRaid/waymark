@@ -120,15 +120,13 @@ const runStop = (cwd, lines, reply, extra = {}) => {
 };
 const cwdOf = (name) => { const d = path.join(tmp(name), 'proj'); fs.mkdirSync(d, { recursive: true }); return d; };
 
-test('stop hook: an L2 whose ask has three items and whose Cierre answers two is sent back once, then recorded parcial with what stayed open', () => {
+test('stop hook: an L2 whose ask has three items and whose Cierre answers two is recorded parcial with what stayed open and never blocked', () => {
   const cwd = cwdOf('missing'), id = `${day} · T1`;
   const reply = cierre(id, 'Resultado: hecho\nPedido: ✔1 reintentos en orders.service.mjs · ✔2 log por intento');
   const first = runStop(cwd, turn(PEDIDO), reply);
-  assert.equal(first.decision, 'block');
-  assert.match(first.reason, /answer each numbered item of the ask \(missing 3\) documentar el límite\)/);
-  assert.equal(P.readLog(cwd).length, 0, 'not recorded yet');
-  const second = runStop(cwd, turn(PEDIDO), reply, { stop_hook_active: true });
-  assert.ok(second.systemMessage, 'the second time it is recorded, not blocked again');
+  assert.notEqual(first.decision, 'block');
+  assert.match(first.systemMessage, /answer each numbered item of the ask/);
+  assert.equal(P.readLog(cwd).length, 1, 'recorded at once');
   const rec = P.readLog(cwd).pop();
   assert.deepEqual(rec.asked, ['agregar reintentos', 'registrar cada intento', 'documentar el límite']);
   assert.deepEqual(rec.answered.map((a) => [a.n, a.ok]), [[1, true], [2, true]]);
@@ -140,9 +138,9 @@ test('stop hook: an L2 whose ask has three items and whose Cierre answers two is
 test('stop hook: every item answered, the last one ✘ under parcial, is recorded as it says', () => {
   const cwd = cwdOf('answered'), id = `${day} · T1`;
   const reply = cierre(id, 'Resultado: parcial (falta documentar el límite)\nPedido: ✔1 reintentos · ✔2 log por intento · ✘3 sin documentar: no hay sección de límites');
-  assert.match(runStop(cwd, turn(PEDIDO), reply).reason, /Resultado: parcial leaves work undone/, 'no task closes parcial: the work is finished or the Cierre says bloqueado, asked once');
-  const out = runStop(cwd, turn(PEDIDO), reply, { stop_hook_active: true }); // the reply after the block keeps parcial: the record says what the agent said
+  const out = runStop(cwd, turn(PEDIDO), reply); // parcial is suggested against, never blocked: the record says what the agent said
   assert.ok(out.systemMessage && !out.decision, JSON.stringify(out));
+  assert.match(out.systemMessage, /Resultado: parcial/);
   const rec = P.readLog(cwd).pop();
   assert.deepEqual(rec.answered.map((a) => [a.n, a.ok]), [[1, true], [2, true], [3, false]]);
   assert.equal(rec.outcome.result, 'parcial');

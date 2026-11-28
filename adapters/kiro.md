@@ -23,7 +23,7 @@ Kiro had not run with Waymark when the adapter was written. The first time it do
 2. The card arrives at the start and the reminder with each prompt (exit 0 → stdout in the context), and `prompt` comes in the payload (the IDE documents `USER_PROMPT`).
 3. The tool names and inputs: `execute_bash`/`shell` with `command`, `fs_write` with `path` (V2 names), and what the V3 engine and the IDE send. `call()` and the regexes in `agents/kiro.mjs` take those.
 4. `PostToolUse`'s field for the result (`tool_response` is assumed) and how a failed command shows (`exit_status`).
-5. Exit 2 from `PreToolUse` blocks the call and the agent reads stderr; a `Stop` blocked once asks for one more turn, and the next stop goes through.
+5. Exit 2 from `PreToolUse` blocks the call and the agent reads stderr; a `Stop` that Waymark would have blocked is a recorded close with a suggestion (ADR 0067: the Stop hook never blocks with an error), so the journal only keeps what was answered.
 6. Run `node <skills-dir>/waymark/scripts/W tasks` after a task: the record must show the agent `kiro` and the files.
 
 Anything that differs: fix `agents/kiro.mjs` and its spec (`tests/kiro.test.mjs`) with the real payload.

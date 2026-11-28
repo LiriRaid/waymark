@@ -598,7 +598,8 @@ function observeTurn(S) {
   });
   const retried = [...failedRuns].filter(([, at]) => at.length >= 2).map(([cmd, at]) => {
     const next = turn.tools.findIndex((t, i) => i > at[1] && shell(t) && cmdKey(t) === cmd);
-    return { cmd, docs: turn.tools.some((t, i) => i > at[1] && (next < 0 || i < next) && DOCS(t)), late: next >= 0 };
+    const lastAt = turn.tools.reduce((m, t, i) => (i > at[1] && shell(t) && cmdKey(t) === cmd ? i : m), -1); // ADR 0074: the run that ends it: passing means the task worked it out
+    return { cmd, docs: turn.tools.some((t, i) => i > at[1] && (next < 0 || i < next) && DOCS(t)), late: next >= 0, fixed: lastAt >= 0 && !!result(turn.tools[lastAt]) && !result(turn.tools[lastAt]).error };
   });
   const gatesAfter = turn.tools.slice(Math.max(lastChange, lastCode) + 1).filter((t) => runsOf(t).some((p) => p.gate || p.test));
   // the first project gate that passed after the last change: a look before it counts for nothing (the typecheck goes before the eyes). A gate the machine could not run
@@ -1128,7 +1129,8 @@ function composeSteps(S) {
   const docsStep = steps.find((s) => s.id === 'docs'), blind = retried.filter((r) => !r.docs && r.late);
   if (docsStep?.applies && blind.length) { // already retried without docs: too late to undo, so recorded, not blocked
     const why = blind.map((r) => `the same command failed twice and ran again without docs (${r.cmd.slice(0, 80)})`);
-    docsStep.pass = false; docsStep.why = [...docsStep.why, ...why]; findings.push(...why);
+    findings.push(...why);
+    if (!blind.every((r) => r.fixed)) { docsStep.pass = false; docsStep.unfinished = true; docsStep.why = [...docsStep.why, ...why]; } // ADR 0074: ✔ when the task got it passing, ⚠ when it ended without passing, never ✘
   }
   const mem = steps.find((s) => s.id === 'memory');
   if (mem?.applies && mem.pass && !observed.memory.searched && observed.memory.late) { // too late to inform the change: recorded, not blocked

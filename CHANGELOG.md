@@ -12,13 +12,18 @@ The 2.0.21 real use (277 Stop runs in two projects: 34 % a close, 45 % a deferra
 - **The eyes without an error (ADR 0070).** A tab already open (a URL used to find it is no navigation), the design link of Conventions and the links of the request pass by themselves; a new host is asked with `Eyes allow: <host>` (this task / this session / always, the exact host, never a wildcard).
 - **The way of working by level (ADR 0071).** L1 one task with its related tests; L2 and L3 a parent task whose subtasks (`T2.1`, with a dot; a follow-up keeps its letter) run one at a time; the whole suite only at the end of an L3 and of a large L2; commits suggested by function in the Cierre (`Commits sugeridos:`) and made on the user's yes, never a push or a pull request. New testigos `Suite` and `Subtareas`.
 - **The model alone (ADR 0072).** The departments no longer name `Explore`, `Plan` or `claude-code-guide` as default tools; sub-agents are the user's rule (`Subagents: yes`), and a launch without it is a finding, never a block.
-- **Cost, measured (ADR 0073).** The saving is what the hooks no longer do; nothing else changed without a measure.
+- **Cost, measured (ADR 0073, 0078).** The saving is what the hooks no longer do; the prompt hook's read of the notes was measured again (54 ms of a 340 to 740 ms run, the rest git processes) and left as it is.
+- **The Docs testigo judges the end (ADR 0074).** A command that failed twice and ran again without the docs is ✔ when the task got it passing, ⚠ when it ended without passing, never ✘.
+- **Commit-only tasks are evaluated (ADR 0075).** `W evaluate --all` / `<ID>` scan what a `Waymark-Task` commit added for secrets and record it once (`commit-evaluated`); `tasks.md` shows `solo commit ✔` or `✘`.
+- **Closed clean, per level (ADR 0076).** `scorecard.mjs --projects` prints the share of tasks that closed with nothing owed, for L1, L2 and L3; a measure, not a check: the lock of ADR 0049 does not move.
+- **The Stop notice in Cursor and Copilot (ADR 0077).** No documented field shows it, so it stays in the record and `adapters/cursor.md` and `adapters/copilot.md` say so.
 
 **Changes**
 - `routine.json`: `enforce` is `record` everywhere and the testigos that used to block carry `owed`; the Stop's budget of git processes is 21.
-- The instructions block says the hook never blocks; 1,500 specs, the conformance cases of the Stop and the trailer now describe the new behavior (`stop.no-cierre-is-recorded-and-suggested`, `stop.second-stop-never-blocks`, `trailer.commit-without-it-is-told-how-and-goes-through`).
+- The instructions block says the hook never blocks; 1,518 specs, the conformance cases of the Stop and the trailer now describe the new behavior (`stop.no-cierre-is-recorded-and-suggested`, `stop.second-stop-never-blocks`, `trailer.commit-without-it-is-told-how-and-goes-through`).
 - A subtask is a field of its parent's record (`subtasks`), not a record of its own.
-- Not in this release: design/UI and the machine learning (2.0.23), the proof on other agents, and the check of the card for "tasks closed with no block after the Cierre".
+- The text that said the end-of-turn hook stops a turn (the capability matrix in README and INSTALL, the department guide) now says it never blocks with an error.
+- Not in this release: design/UI and the machine learning (2.0.23), the proof on other agents, and a check of the card with a threshold for "closed clean" (measured first, ADR 0076).
 
 ## 2.0.21 — Waymark that fixes what three weeks of real use of 2.0.20 showed
 The user's three weeks of work in one project (247 tasks, 212 in Claude Code, 33 in Codex, 2 in OpenCode) were read against the records and the transcripts; every failure that is a defect of the hooks is fixed here, with its spec first (ADR 0056 to 0065). Design, UI and the machine learning are in 2.0.22.

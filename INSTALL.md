@@ -96,7 +96,7 @@ Generated from `agents/agents.json` and the adapters (`node skills/waymark/scrip
 | Droid | yes | yes | yes | yes | yes |
 | Amp | yes | yes | yes | yes | yes |
 
-**What each agent enforces.** *enforced*: a hook runs and can stop the turn or hand the agent the text. *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.
+**What each agent enforces.** *enforced*: a hook runs and can refuse a call that needs a permission (a sensitive path, a push) or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.
 
 | Agent | End-of-turn checks | Decision gate and commit trailer | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |
 |---|---|---|---|---|---|---|---|

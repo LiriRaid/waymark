@@ -50,7 +50,7 @@ In `procedures.md` (same folder), one section per task:
 - Install skills or MCP servers only after an explicit yes.
 - Ask before modifying the agent config folder or a repository from within a project task.
 - Keep the `waymark` core skill as the single protocol; others reference it, never redefine levels.
-- Prefer: keep department `SKILL.md` ≤ ~8,000 characters (procedures in `procedures.md`), tool skills ≤ ~11,000, and the instructions block ≤ ~6,500 (it quotes every testigo that blocks).
+- Prefer: keep department `SKILL.md` ≤ ~8,000 characters (procedures in `procedures.md`), tool skills ≤ ~11,000, and the instructions block ≤ ~6,500 (it quotes every testigo the routine owes).
 - Never write contradictory instructions across CLAUDE.md, the core skill and departments.
 - Never put stack-specific commands in department skills; they belong in `stacks/`.
 

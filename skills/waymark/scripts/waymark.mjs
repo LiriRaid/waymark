@@ -40,7 +40,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readTail, sessionState } from './transcript.mjs';
 import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, LOCAL_DIRS, ID } from './provenance.mjs';
-import { resolveOpen } from './provenance/resolve.mjs';
+import { resolveOpen, evaluateCommitOnly } from './provenance/resolve.mjs';
 import { incidentsAt, incidents } from './incidents.mjs';
 import { proposals, ownerOf } from './learn.mjs';
 import { openIds } from './session-hook.mjs';
@@ -563,8 +563,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     const args = at >= 0 ? rest.slice(0, at) : rest, ids = args.join(' ').match(new RegExp(ID.source, 'g')) || [], all = args.includes('--all');
     const home = projectHome(process.cwd());
     if (!ids.length && !args.includes('--all')) { console.log(`Usage: ${W} evaluate <task ID>… | --all [--note "<the user's words>"]   (closes what was never closed: the open tasks and the turns not evaluated; nothing without an ID or --all)`); } else {
-    const r = resolveOpen(home, { ids, all, note });
-    if (!r.open.length && !r.unevaluated) console.log('evaluate: nothing open or not evaluated in this project');
+    const r = resolveOpen(home, { ids, all, note }), c = await evaluateCommitOnly(home, { ids, all });
+    if (c.length) { console.log(`evaluated ${c.length} commit-only task(s): ${c.map((x) => `${x.task} ${x.secrets ? '✘ secrets in the commit' : '✔'}`).join(' · ')}; record kind "commit-evaluated"`); refreshTasks(home, true); }
+    if (!r.open.length && !r.unevaluated) { if (!c.length) console.log('evaluate: nothing open or not evaluated in this project'); }
     else {
       for (const id of [...new Set(r.open.map((o) => o.next))].slice(0, 1)) { const t = spawnSync(process.execPath, [script('testigos.mjs'), id], { cwd: process.cwd(), encoding: 'utf8', timeout: 90000 }); console.log(String(t.stdout || '').trim()); } // the checks of testigos.mjs run once: its typecheck can take a while
       refreshTasks(home, true);

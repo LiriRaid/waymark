@@ -352,10 +352,12 @@ test('pre-existing and docs by action: a failing gate asks for a clean copy; the
   assert.deepEqual([docs(waiting).applies, docs(waiting).pass], [true, false]);
   assert.ok(waiting.missing.some((m) => /the same command failed twice \(npx tsc --noEmit\): consult the docs/.test(m)), 'not retried yet: blocks, docs first');
   const blind = judge([...twice, ...ran('t3', 'npx tsc --noEmit')]);
-  assert.deepEqual([docs(blind).pass, blind.missing.some((m) => /consult the docs/.test(m))], [false, false], 'retried blind: too late to undo, recorded not blocked');
+  assert.deepEqual([docs(blind).pass, blind.missing.some((m) => /consult the docs/.test(m))], [true, false], 'retried blind and it passed (ADR 0074): the task worked it out, recorded as a note, nothing asked');
+  assert.equal(docs(judge([...twice, ...ran('t3', 'npx tsc --noEmit', true)])).pass, false, 'retried blind and still failing: not finished');
   assert.ok(blind.findings.some((m) => /failed twice and ran again without docs/.test(m)));
   assert.equal(docs(judge([...twice, call('Skill', { skill: 'library-docs' }), ...ran('t3', 'npx tsc --noEmit')])).pass, true, 'docs between the second failure and the next run');
-  assert.equal(docs(judge([...twice, ...ran('t3', 'npx tsc --noEmit'), call('Skill', { skill: 'library-docs' })])).pass, false, 'docs after the retry is too late');
+  assert.equal(docs(judge([...twice, ...ran('t3', 'npx tsc --noEmit'), call('Skill', { skill: 'library-docs' })])).pass, true, 'docs after a retry that passed: the task worked it out (ADR 0074)');
+  assert.equal(docs(judge([...twice, ...ran('t3', 'npx tsc --noEmit', true), call('Skill', { skill: 'library-docs' })])).pass, false, 'docs after a retry that still fails is too late');
   assert.equal(docs(judge([...head, ...ran('t1', 'npx tsc --noEmit', true), call('Edit', { file_path: FILE }), ...ran('t2', 'npx tsc --noEmit')])).applies, false, 'one failure: no docs needed');
   assert.equal(docs(judge(failing, cierre(id).replace('observada timeouts en el log de pedidos', 'inferida de la doc de Meta Cloud API (check: x)'))).applies, false, '"inferida de docs" alone triggers nothing');
 });

@@ -27,6 +27,10 @@ Anything that differs: fix `agents/copilot.mjs` and its spec (`tests/copilot.tes
 
 `~/.copilot/mcp-config.json` (verify: merge, never overwrite other servers).
 
+## Stop notice (ADR 0077)
+
+Copilot CLI's hooks document `additionalContext` for `sessionStart`, `postToolUse` and similar events, and no field that shows a text to the user when a turn ends. Waymark never blocks (ADR 0067), so the notice of the Stop stays in the record: what is missing, the commits suggested and `W done` are read with `W tasks`, in `.waymark/tasks.md` and with `W testigos`; the next session's card carries the last close.
+
 ## Capability mapping
 
 Claude-only agents (`Explore`, `Plan`) and review skills have no direct equivalent: do the step yourself (search with your tools, write the plan in the chat) and use `W review <files>` for the review.

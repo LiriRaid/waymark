@@ -71,10 +71,10 @@ for (const [kind, file, label] of [['logic', 'src/orders.service.mjs', 'a .mjs c
     const stop = async (last, session) => { fs.writeFileSync(transcript, lines(last).map((l) => JSON.stringify(l)).join('\n') + '\n'); return hookRun('stop-hook.mjs', { transcript_path: transcript, cwd: dir, session_id: session, last_assistant_message: last }); };
     const waiting = (await stop('Espero el review.', `rec-wait-${kind}`)).out;
     assert.doesNotMatch(waiting, /"decision":"block"/, 'waiting: no block');
-    assert.match(waiting, /se evaluará cuando termine la tarea en segundo plano/, 'and a notice that says so (docs/adr/0044)');
+    assert.equal(waiting.trim(), '', 'and says nothing: the record keeps it (ADR 0069)');
     const closing = (await stop(CIERRE(), `rec-cierre-${kind}`)).out;
     assert.doesNotMatch(closing, /"decision":"block"/, '2.0.20 point 31: a Cierre written over a review that still runs is no close: no block');
-    assert.match(closing, /se evaluará cuando termine la tarea en segundo plano/, 'it is deferred to the turn the review brings the agent back to');
+    assert.equal(closing.trim(), '', 'it is deferred, silently, to the turn the review brings the agent back to');
   });
 }
 

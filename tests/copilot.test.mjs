@@ -93,7 +93,7 @@ test('copilot adapter: payload, tool calls and answers', async () => {
   assert.equal(co.preContext, false);
 });
 
-test('copilot hooks end to end: the card brings the context, a missing Cierre blocks the stop, the record says copilot', () => {
+test('copilot hooks end to end: the card brings the context, a missing Cierre never blocks the stop, the record says copilot', () => {
   const repo = withMemory(repoAt('e2e'));
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const base = { session_id: 'c2', cwd: repo, timestamp: new Date().toISOString() };
@@ -105,7 +105,7 @@ test('copilot hooks end to end: the card brings the context, a missing Cierre bl
   ev('c2', 'assistant.message', { content: 'Waymark → L1 · dept-backend', toolRequests: [] });
   fs.writeFileSync(path.join(repo, 'svc.mjs'), 'export const retry = 3;\n');
   const blocked = json(node('stop-hook.mjs', ['--agent', 'copilot'], { ...base, hook_event_name: 'Stop', stop_reason: 'end_turn', stop_hook_active: false }).stdout);
-  assert.equal(blocked?.decision, 'block', `no Cierre: the stop is blocked (${JSON.stringify(blocked)})`);
+  assert.notEqual(blocked?.decision, 'block', `no Cierre: the stop is never blocked (ADR 0067) (${JSON.stringify(blocked)})`);
   ev('c2', 'assistant.message', { content: `## Cierre · ${id}\nResultado: hecho\nEvidencia: observada el servicio responde\nAprendido: "backoff ← timeouts"`, toolRequests: [] });
   node('stop-hook.mjs', ['--agent', 'copilot'], { ...base, hook_event_name: 'Stop', stop_reason: 'end_turn', stop_hook_active: true });
   const rec = P.readRecords(P.projectHome(repo).log).pop();

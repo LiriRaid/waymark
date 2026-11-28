@@ -58,7 +58,7 @@ In `procedures.md` (same folder), one section per task; a reported bug → **Qui
 | review.simplify | `simplify` | Clean-up after green, behavior-preserving | L3 |
 | ui.audit | `ui-audit` | Significant UI change; WCAG 2.2 AA check | L2 |
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | Test runner, assertion or mocking API not verified this session | Q |
-| search.codebase | `Explore` agent | Finding existing tests, fixtures, helpers across >3 locations | L1 |
+| search.codebase | Grep/Glob/Read in the session | Finding existing tests, fixtures, helpers across >3 locations | L1 |
 | memory | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
 | mutation / load testing | none yet → waymark `references/skills.md` | Critical logic or performance budgets | L3 |
 

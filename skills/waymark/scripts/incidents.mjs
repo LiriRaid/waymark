@@ -43,10 +43,11 @@ export function incidents(records, { now = Date.now(), version = VERSION, start 
     const steps = r.evaluation.steps;
     for (const [label, ok] of Object.entries(steps)) {
       if (LABELS && !LABELS.has(label)) continue;
-      if (ok === 'exception' || ok === 'na') continue; // declared, not proven, or a cut turn that judged nothing: it neither opens nor closes an incident
-      if (ok) { open.delete(label); continue; }
+      const unfinished = ok === 'exception' && !!r.causes?.[label]; // a proof not finished (ADR 0068) keeps its cause in the record: it counts as a failure to learn from; a declared exception has none
+      if ((ok === 'exception' && !unfinished) || ok === 'na') continue; // declared, not proven, or a cut turn that judged nothing: it neither opens nor closes an incident
+      if (ok && !unfinished) { open.delete(label); continue; }
       // the reason of its own testigo: the record's `causes`, or, when it is the only one that failed, the first reason; never another testigo's
-      const failed = Object.values(steps).filter((v) => v === false).length;
+      const failed = Object.entries(steps).filter(([k, v]) => v === false || (v === 'exception' && r.causes?.[k])).length;
       const own = r.causes?.[label] || (failed === 1 ? [...(r.unresolved || []), ...(r.findings || [])][0] : '');
       const cause = clip(String(own || '').replace(/\s+/g, ' '), 120);
       const o = open.get(label) || { label, since: r.id, count: 0 };

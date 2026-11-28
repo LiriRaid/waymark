@@ -140,9 +140,10 @@ test('12: the grace notice and a Cierre that misses a testigo: judged and record
   assert.notEqual(rec.outcome?.cause, 'external', 'its Cierre is judged, not excused');
 });
 
-test('12: counter-example — a real red spec after the change with no notice still blocks the close', async () => {
+test('12: counter-example — a real red spec after the change with no notice is still judged: recorded in red, never blocked', async () => {
   const { out, records } = await session('src/a.ts', [say('## Cierre · 2026-10-26 · T1\nResultado: hecho\nEvidencia: observada la spec\nAprendido: x ← y')], { spec: 'red' });
-  assert.match(out, /"decision":"block"/, 'the red spec is judged');
+  assert.doesNotMatch(out, /"decision":"block"/, 'never blocked');
+  assert.ok(records.some((r) => r.id && r.unresolved?.length), 'the red spec is judged and recorded');
   assert.ok(!records.some((r) => r.outcome?.cause === 'external'));
 });
 
@@ -152,10 +153,10 @@ test('12: a dropped provider is the same: parcial(provider), no block', async ()
   assert.match(records.find((r) => r.id).outcome.why, /provider/);
 });
 
-test('12: counter-example — a real red test with no notice still blocks the close', async () => {
+test('12: counter-example — a reply with no Cierre and no notice keeps the task open (an unevaluated record), never blocked', async () => {
   const { out, records } = await session('src/a.ts', [say('terminé')]);
-  assert.match(out, /"decision":"block"/, 'no Cierre and no notice: the testigos still demand it');
-  assert.ok(!records.some((r) => r.id), 'nothing recorded yet');
+  assert.doesNotMatch(out, /"decision":"block"/, 'never blocked');
+  assert.ok(records.some((r) => r.kind === 'unevaluated' && /no Cierre yet/.test(r.cause)), 'the task stays open: an unevaluated record, no task record');
 });
 
 test('12: counter-example — a notice that comes after a close is no new task', async () => {
@@ -173,7 +174,7 @@ test('2b: logic — a turn deferred for a background task leaves an unevaluated 
   assert.ok(rec, JSON.stringify(records).slice(0, 200));
   assert.match(rec.cause, /deferred/);
   assert.ok((rec.files || []).some((f) => /orders\.service\.ts$/.test(f)), `its files: ${JSON.stringify(rec.files)}`);
-  assert.match(out, /se evaluará cuando termine/);
+  assert.equal(String(out).trim(), '', 'a deferral says nothing (ADR 0069): the record keeps it');
   assert.ok(!records.some((r) => r.id), 'counter-example: no task closed by it');
 });
 test('2b: CSS/HTML — the record of a turn that crashed carries the files it changed', async () => {

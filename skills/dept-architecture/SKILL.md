@@ -8,7 +8,7 @@ description: "Architecture. FIRST for structure and design: \"refactoriza\", \"d
 ## Quick ref
 **Mission:** Keep every change inside the project's declared architecture and apply design principles that keep code changeable.
 **Rules:** identify the architecture before placing code · follow the architecture profile's dependency rules (a violation is a bug) · cross-module access only through public contracts · plan + ADR for every L3 decision · no speculative abstraction
-**Skills by default:** `Explore` · `Plan` · `library-docs` · `simplify`
+**Skills by default:** `library-docs` · `simplify`
 **DoD:** Conformance checklist passed with file:line evidence, ADR written at L3.
 
 ## Entry
@@ -23,7 +23,7 @@ The brief must answer:
 3. **Which architecture** applies (from project memory or detected), with confidence if detected?
 4. **Where** does each new or moved piece live per *Placement rules*, and which public contract does it expose or consume?
 5. **Which invariants** must hold — current behavior, public APIs, dependency direction?
-6. **How** — staged plan, level, and the skills/agents used (`Plan`, `Explore`, `library-docs`, CLI MCP)?
+6. **How** — staged plan, level, and the skills used (`library-docs`, CLI MCP)?
 7. **Which decision record** is needed (ADR at L3) and which alternatives were considered?
 8. **Done** when — conformance checklist items and gates that prove it?
 
@@ -71,8 +71,8 @@ In `procedures.md` (same folder), one section per task:
 | Capability | Skill / MCP / Agent | When | Level |
 |---|---|---|---|
 | `memory` | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
-| `search.codebase` | `Explore` agent | Mapping imports/consumers across more than 3 locations | L1 |
-| `plan.implementation` | `Plan` agent (or plan mode when approval is needed) | Refactors, migrations, new modules, shared/core changes | L3 |
+| `search.codebase` | Grep/Glob/Read in the session | Mapping imports/consumers across more than 3 locations | L1 |
+| `plan.implementation` | a plan in the session (plan mode when approval is needed) | Refactors, migrations, new modules, shared/core changes | L3 |
 | `docs.library` | `library-docs` (→ the docs MCP servers the user has) | Framework patterns, module systems, migration guides not verified this session | Q |
 | `framework.cli` | the stack's framework CLI/docs MCP, if the user has one (e.g. `angular-cli` for Angular); none → `library-docs` | Generators, migrations, project structure | L1 |
 | `review.simplify` | `simplify` | After a refactor, to remove accidental complexity | L3 |

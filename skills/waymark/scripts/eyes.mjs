@@ -116,6 +116,12 @@ export function memoryHosts(memory) {
   for (const u of section.match(URL_RE) || []) { const h = hostOf(u); if (h && whereTo(u) !== 'local') hosts.add(h); }
   return [...hosts];
 }
+// The URLs of a script that it opens: one used to FIND a tab the user already has open (includes, startsWith, endsWith, indexOf, match, test or a comparison) is no navigation (ADR 0070).
+const COMPARES = /(?:\b(?:includes|startsWith|endsWith|indexOf|match|test|equals)\s*\(\s*|[=!]==?\s*|\burl\(\)\s*[=!]==?\s*)[`'"]?$/i;
+export function urlsOf(script) {
+  const s = String(script || '');
+  return [...s.matchAll(URL_RE)].filter((m) => !COMPARES.test(s.slice(Math.max(0, m.index - 40), m.index))).map((m) => m[0]);
+}
 // ego's own reference (references/clearing-state.md): three commands empty the whole profile's cookies or cache and cannot be undone.
 const PROFILE_WIPE = /Network\.clearBrowserCookies|Network\.clearBrowserCache|Storage\.clearCookies["'`]\s*(?:\)|,\s*\{(?![^}]*browserContextId))/;
 const SITE_CLEAR = /Storage\.clearDataForOrigin|Network\.deleteCookies/;
@@ -126,7 +132,7 @@ export function eyesRefusal(script, allowed = []) {
   const s = String(script || '');
   if (PROFILE_WIPE.test(s)) return 'it clears the cookies or the cache of the whole browser profile (every site the user is signed in to): never run it; clear one local origin with Storage.clearDataForOrigin if a test needs it';
   if (PASSWORD.test(s)) return 'it types into a password field: Waymark signs in nowhere; look at the app as the user, already signed in';
-  const urls = s.match(URL_RE) || [];
+  const urls = urlsOf(s);
   const off = urls.filter((u) => whereTo(u, allowed) === 'off');
   if (SITE_CLEAR.test(s) && urls.some((u) => whereTo(u, allowed) !== 'local')) return 'it clears a site that is not the local dev server';
   if (off.length) return `it opens ${hostOf(off[0]) || 'a host'}, which is neither the local dev server nor a design link the user wrote in the request`;
@@ -230,7 +236,7 @@ export function observeEyes(tools, { from = -1, gateAt = -1, isChange = null, pr
     } else if (t.name === 'Bash' || t.name === 'PowerShell' || t.name === 'shell') {
       if (RUNS_EGO.test(text(t))) {
         kind = 'ego';
-        const s = scriptAt(t, i), places = (s.match(URL_RE) || []).map((u) => whereTo(u, allowed));
+        const s = scriptAt(t, i), places = urlsOf(s).map((u) => whereTo(u, allowed));
         measuring = MEASURES.test(s);
         where = places.includes('off') ? 'off' : places.includes('local') || !places.length ? 'local' : 'design'; // a script that compares the design with the local build looks at the build
       } else if (RUNS_PLAYWRIGHT.test(text(t))) { kind = 'playwright'; measuring = true; where = (text(t).match(URL_RE) || []).some((u) => whereTo(u, allowed) === 'off') ? 'off' : 'local'; }

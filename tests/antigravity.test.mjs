@@ -99,7 +99,7 @@ test('antigravity hooks end to end: the card as an injected step, the record say
   fs.writeFileSync(path.join(repo, 'svc.mjs'), 'export const retry = 3;\n');
   hookRun('tool-hook.mjs', 'PostToolUse', { ...base, toolCall: { name: 'write_to_file', args: {} }, stepIdx: 1 });
   const blocked = json(hookRun('stop-hook.mjs', 'Stop', { ...base, executionNum: 1, terminationReason: 'done', fullyIdle: true }).stdout);
-  assert.equal(blocked?.decision, 'continue', `a gap re-enters the loop once (${JSON.stringify(blocked)})`);
+  assert.notEqual(blocked?.decision, 'continue', `a gap never re-enters the loop (ADR 0067) (${JSON.stringify(blocked)})`);
   const stop = hookRun('stop-hook.mjs', 'Stop', { ...base, executionNum: 1, terminationReason: 'done', fullyIdle: true });
   assert.equal(stop.status, 0, stop.stderr);
   assert.notEqual(json(stop.stdout)?.decision, 'continue', 'the second stop goes through');

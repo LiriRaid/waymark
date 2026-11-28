@@ -56,25 +56,19 @@ const stopper = (dir, session) => {
 };
 const recordsOf = (dir) => P.readRecords(P.projectHome(dir).log);
 
-test('31: a task is blocked once; the next turn that still lacks proofs is recorded in red, not blocked', async () => {
+test('31: a close that lacks proofs is recorded in red with what is missing and never blocked (ADR 0067)', async () => {
   const dir = tmpRepo({ [FILE]: 'x\n' }), stop = stopper(dir, 'one-block');
-  assert.ok(blocked(await stop(CIERRE())), 'the first close lacks the review and the build: blocked');
-  const again = await stop(CIERRE());
-  assert.ok(!blocked(again), 'a second chain of the same task is not blocked');
+  assert.ok(!blocked(await stop(CIERRE())), 'the first close lacks the review and the build: recorded, not blocked');
   const rec = recordsOf(dir).find((r) => r.id);
   assert.ok(rec, 'the task is recorded');
-  assert.ok(Object.values(rec.evaluation.steps).includes(false), 'what is still missing is red in the record: ' + JSON.stringify(rec.evaluation.steps));
-  assert.ok((rec.findings || []).some((f) => /already blocked once/.test(f)), JSON.stringify(rec.findings));
+  assert.ok(Object.values(rec.evaluation.steps).includes('exception'), 'what is missing is ⚠ in the record: ' + JSON.stringify(rec.evaluation.steps));
   assert.ok((rec.unresolved || []).some((m) => /review|build/.test(m)), 'the record keeps what was left unresolved: ' + JSON.stringify(rec.unresolved));
 });
 
-test('31: counter-example — a reply with no Cierre is still blocked after the task used its block, and a new task has its block again', async () => {
+test('31: counter-example — a reply with no Cierre keeps the task open, never blocked', async () => {
   const dir = tmpRepo({ [FILE]: 'x\n' }), stop = stopper(dir, 'one-no-cierre');
-  assert.ok(blocked(await stop(CIERRE())), 'first block');
-  assert.ok(blocked(await stop('Listo, terminé el cambio.')), 'no Cierre: the task cannot end without one');
-  const later = stopper(dir, 'one-no-cierre');
-  await later(CIERRE()); // closes the task: its record is written and its block count ends with it
-  assert.ok(blocked(await later(CIERRE('2026-10-30 · T2'))), 'a new task in the session starts with its block unspent');
+  assert.ok(!blocked(await stop('Listo, terminé el cambio.')), 'no Cierre: a notice with the way out, no block');
+  assert.ok(recordsOf(dir).some((r) => r.kind === 'unevaluated' && /no Cierre yet/.test(r.cause)), 'the task stays open');
 });
 
 test('31: a Cierre written while a review still runs in the background is deferred, not judged and not blocked; the closing turn judges it', async () => {
@@ -83,15 +77,15 @@ test('31: a Cierre written while a review still runs in the background is deferr
   bg[1] = launch(bg[0].message.content[0].id, 'bg1');
   const waiting = await stop(CIERRE().replace('hecho', 'parcial (la revisión sigue corriendo)'), { extra: bg });
   assert.ok(!blocked(waiting), 'no block while the review runs, even with a Cierre in the reply');
-  assert.match(waiting.out, /se evaluará cuando termine la tarea en segundo plano/);
+  assert.equal(String(waiting.out).trim(), '', 'a deferral says nothing (ADR 0069): the record keeps it');
   assert.ok(!recordsOf(dir).some((r) => r.id), 'and no task is closed by it');
 });
 
 // ---- 2.0.20 point 32: more than 4 decisions or review findings are all asked, in calls of 4; the rule lives where the agent reads it before its first window ----
-test('32: the instructions block says it, stays within its size, and says the block is once per task; the L2 protocol carries the review rule', () => {
+test('32: the instructions block says it, stays within its size, and says the hook never blocks; the L2 protocol carries the review rule', () => {
   const block = fs.readFileSync(path.join(SCRIPTS, '..', 'templates', 'instructions.md'), 'utf8');
   assert.match(block, /Over 4 items \(decisions, review findings\): list all, ask in calls of 4, drop none/);
-  assert.match(block, /blocks once per task naming the way out/);
+  assert.match(block, /never blocks: it records each testigo/);
   assert.ok(block.length <= 6500, `the block stays within its size (${block.length})`);
   const l2 = fs.readFileSync(path.join(SCRIPTS, '..', 'references', 'protocol', 'l2.md'), 'utf8');
   assert.match(l2, /Its findings are the user's to decide, all of them/);
@@ -129,9 +123,9 @@ test('31 (review of level 3): a Cierre over background work that started a long 
   const dir = tmpRepo({ [FILE]: 'x\n' }), stop = stopper(dir, 'one-old');
   const old = (minutes) => { const when = at(-minutes * 60000), c = call('Agent', { run_in_background: true }, when); return [c[0], launch(c[0].message.content[0].id, 'bgold', when)]; };
   const recent = await stop(CIERRE(), { extra: old(2) });
-  assert.match(recent.out, /se evaluará cuando termine/, 'two minutes: the review is still expected');
+  assert.equal(recent.out.trim(), '', 'two minutes: the review is still expected, the turn says nothing');
   const stale = await stop(CIERRE(), { extra: old(20) });
-  assert.doesNotMatch(stale.out, /se evaluará cuando termine/, 'twenty minutes: judged now');
+  assert.notEqual(stale.out.trim(), '', 'twenty minutes: judged now');
 });
 
 // ---- 2.0.20 point 32: the Decision testigo compares the findings the review reported (foreseen) with the ones the windows put to the user (offered) ----
@@ -140,17 +134,18 @@ const windowOf = (items) => call('AskUserQuestion', { questions: items.map((f) =
 const callsOf4 = (items) => { const out = []; for (let i = 0; i < items.length; i += 4) out.push(...windowOf(items.slice(i, i + 4))); return out; };
 const reply = async (n, offered) => {
   const dir = tmpRepo({ [FILE]: 'x\n' }), stop = stopper(dir, `p32-${n}-${offered}`), all = Array.from({ length: n }, (_, i) => finding(i + 1));
-  return stop(CIERRE(), { extra: [...call('ReportFindings', { level: 'high', findings: all }), ...callsOf4(all.slice(0, offered))] });
+  return { ...(await stop(CIERRE(), { extra: [...call('ReportFindings', { level: 'high', findings: all }), ...callsOf4(all.slice(0, offered))] })), dir };
 };
 test('32: 10 findings all put to the user in calls of 4 (4, 4, 2) leave the Decision testigo quiet about them', async () => {
   const r = await reply(10, 10);
   assert.doesNotMatch(r.out, /never reached the user/);
 });
-test('32: 13 findings, 8 asked in two calls: the testigo names the 5 that never reached the user and asks for them in calls of 4', async () => {
+test('32: 13 findings, 8 asked in two calls: the testigo names the 5 that never reached the user and the record keeps the ask in calls of 4', async () => {
   const r = await reply(13, 8);
   assert.match(r.out, /the review reported 13 finding\(s\) and 5 never reached the user/);
-  assert.match(r.out, /mod9\.mjs:19/, 'it names the first one left, with its line');
-  assert.match(r.out, /4 per call, none dropped/);
+  assert.doesNotMatch(r.out, /"decision":"block"/);
+  const rec = recordsOf(r.dir).find((x) => x.id);
+  assert.ok(rec.unresolved.some((m) => /mod9\.mjs:19/.test(m) && /4 per call, none dropped/.test(m)), JSON.stringify(rec.unresolved));
 });
 test('32: 10 findings of which the agent asked only 4 (the real run: 6 left on its own) are caught', async () => {
   const r = await reply(10, 4);

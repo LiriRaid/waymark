@@ -265,7 +265,7 @@ test('owed at the end: the first change of a task hands what the close asks, onc
   assert.match(first || '', /one Cierre last/);
   assert.match(first || '', /code-review once/);
   // 2.0.20 point 31: the order that stops the proofs going stale (a finding of the review changes the code) and the Cierre being written over a running review
-  assert.match(first || '', /code-review \(wait for its result: never write a Cierre while it runs[^)]*\), apply its findings, then the final gate, the build of every repo you changed, and write the one Cierre last/);
+  assert.match(first || '', /code-review \(its findings are listed to the user and asked in the choice window in the same turn, all of them, before the Cierre[^)]*\), apply what the user chose, then the final gate, the build of every repo you changed, and write the one Cierre last/);
   assert.doesNotMatch(first || '', /eyes/, 'a logic file owes no look at the screen');
   const second = await packContext(call('b.mjs', 's-owed'), claude, path.join(home, 'packed-owed.json'));
   assert.doesNotMatch(second || '', /At L2 and above/, 'once per task, with the first change');

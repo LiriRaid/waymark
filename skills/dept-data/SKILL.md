@@ -8,7 +8,7 @@ description: "Data & State. FIRST for schema, queries, state: \"migración\", \"
 ## Quick ref
 **Mission:** Keep data correct, consistent and fast, from the database schema to the client-side store.
 **Rules:** migrations reversible and zero-downtime · index foreign keys and filtered columns · every cache has a key scheme, TTL and invalidation · single source of truth for client state · no secrets in client storage
-**Skills by default:** library-docs · code-review · Explore
+**Skills by default:** library-docs · code-review
 **DoD:** migration rollback tested · query plan checked · cache invalidation defined · state derived, not duplicated
 
 ## Entry
@@ -65,9 +65,9 @@ In `procedures.md` (same folder), one section per task:
 |---|---|---|---|
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | ORM, migration DSL, DB engine, cache client, store/reactivity API not verified this session | Q |
 | memory | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
-| search.codebase | `Explore` (agent) | Find all readers/writers of a table, cache key or store (mandatory for destructive changes) | L1 |
+| search.codebase | Grep/Glob/Read in the session | Find all readers/writers of a table, cache key or store (mandatory for destructive changes) | L1 |
 | review.diff | `code-review` | Before declaring done | L2 |
-| plan.implementation | `Plan` (agent) | Destructive migration, new store architecture | L3 |
+| plan.implementation | a plan in the session | Destructive migration, new store architecture | L3 |
 | db.inspect (live schema, EXPLAIN) | none yet → waymark `references/skills.md` | Inspect the real database or query plan | L2 |
 
 ## Definition of Done

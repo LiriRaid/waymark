@@ -143,6 +143,8 @@ const judged = (rs) => rs.filter((r) => r.outcome?.result && r.outcome.cause !==
 const parcialOf = (rs) => share(judged(rs), (r) => r.outcome.result === 'parcial');
 // The share that closed with testigos still unresolved: shown beside parcial in the real-use report, not a check (no lock of its own).
 const unresolvedOf = (rs) => share(judged(rs), (r) => (r.unresolved || []).length > 0);
+// ADR 0076: per level (1, 2, 3), the share of the judged tasks that closed with nothing left unresolved (nothing owed after the Cierre). A measure shown beside parcial; not a check of the card (its lock does not move).
+export const closedCleanByLevel = (rs) => Object.fromEntries([1, 2, 3].map((l) => { const own = judged(rs).filter((r) => Number(r.level) === l), clean = own.filter((r) => !(r.unresolved || []).length).length; return [l, { tasks: own.length, clean, share: own.length ? clean / own.length : null }]; }));
 const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // A check's score from its value: ge scores value over threshold, le scores 1 within it and threshold over value above it.
 const scoreOf = (op, value, threshold) => (op === 'ge' ? Math.min(1, value / threshold) : value <= threshold ? 1 : Math.min(1, threshold / value));
@@ -310,10 +312,10 @@ export async function projectsReport(roots = namedProjects()) {
     for (const r of await versionTasks(root)) if (r.agent) release.add(r.agent);
     const rs = await recent(root, 30, false);
     pooled.push(...rs); full.push(...await recent(root, 30, true));
-    projects.push({ name, tasks: rs.length, parcialShare: parcialOf(rs), unresolvedShare: unresolvedOf(rs), agents: countBy(rs.filter((r) => r.agent), (r) => r.agent), egoReturns: egoReturnsOf(rs) });
+    projects.push({ name, tasks: rs.length, parcialShare: parcialOf(rs), unresolvedShare: unresolvedOf(rs), cleanByLevel: closedCleanByLevel(rs), agents: countBy(rs.filter((r) => r.agent), (r) => r.agent), egoReturns: egoReturnsOf(rs) });
   }
   const agents = countBy(pooled.filter((r) => r.agent), (r) => r.agent);
-  const total = { tasks: pooled.length, parcialShare: parcialOf(pooled), unresolvedShare: unresolvedOf(pooled), agents, oneAgent: Object.keys(agents).length === 1, medianTokens: median(full.map((r) => r.evaluation?.tokens).filter((t) => t > 0)) };
+  const total = { tasks: pooled.length, parcialShare: parcialOf(pooled), unresolvedShare: unresolvedOf(pooled), cleanByLevel: closedCleanByLevel(pooled), agents, oneAgent: Object.keys(agents).length === 1, medianTokens: median(full.map((r) => r.evaluation?.tokens).filter((t) => t > 0)) };
   const values = { '13.6': total.parcialShare, '9.9': release.size || null, '8.9': total.medianTokens };
   const checks = Object.entries(DIR_CHECKS).map(([id, m]) => {
     const c = checkOf(id), value = values[id];
@@ -329,6 +331,8 @@ export function renderProjects(r) {
   const out = ['Waymark real use · the last 30 tasks of each project named', ''];
   for (const p of r.projects) out.push(p.missing ? `  ${p.name}: path not found` : `  ${p.name}: ${p.tasks} tasks · parcial ${pc(p.parcialShare)} · unresolved ${pc(p.unresolvedShare)} · agents ${Object.entries(p.agents).map(([a, n]) => `${a} ${n}`).join(', ') || '—'}${p.egoReturns ? ` · ego returns ${p.egoReturns.keptUp} of ${p.egoReturns.tasks}` : ''}`);
   out.push('', `  Together: ${r.total.tasks} tasks · parcial ${pc(r.total.parcialShare)} · unresolved ${pc(r.total.unresolvedShare)} · median ${r.total.medianTokens === null ? '—' : `${Math.round(r.total.medianTokens / 1000)}k`} tokens per task · ${r.total.oneAgent ? `one agent (${Object.keys(r.total.agents)[0]}): nothing here shows the other agents work` : `agents ${Object.entries(r.total.agents).map(([a, n]) => `${a} ${n}`).join(', ') || '—'}`}`);
+  const lv = (c) => [1, 2, 3].map((l) => `L${l} ${pc(c?.[l]?.share)} (${c?.[l]?.tasks ?? 0})`).join(' · ');
+  out.push(`  closed clean (nothing owed after the Cierre): ${lv(r.total.cleanByLevel)}`);
   for (const c of r.checks) out.push(`  ${c.id} ${c.measure}: ${c.status}${c.value === null || c.value === undefined ? '' : ` (${Number.isInteger(c.value) ? c.value : c.value.toFixed(3)})`}`);
   return out.join('\n');
 }

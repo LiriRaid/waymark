@@ -27,6 +27,10 @@ Cursor also runs Claude Code's hooks from `~/.claude/settings.json` (Settings â†
 }
 ```
 
+## Stop notice (ADR 0077)
+
+Cursor's `stop` hook has one documented output, `followup_message`, which Cursor sends as the next prompt (an automatic follow-up, in effect a block); no documented field shows a text to the user at the end of a turn. Waymark never blocks (ADR 0067), so it does not use it: what the Stop would say (what is missing, the commits suggested, `W done`) stays in the record. Read it with `W tasks`, in `.waymark/tasks.md` and with `W testigos`; the session card of the next chat carries the last close.
+
 ## Capability mapping
 
 Claude-only agents (`Explore`, `Plan`) and review skills have no direct equivalent: do the step yourself (search with your tools, write the plan in the chat) and use `W review <files>` for the review.

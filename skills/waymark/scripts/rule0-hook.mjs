@@ -11,6 +11,7 @@
 // starts from (statusline.mjs), so the end-of-turn hook measures its %. Update checks, session size and offers live in
 // `waymark.mjs check` (docs/adr/0008). Remove it from the agent's settings to disable it.
 import fs from 'node:fs';
+import { updateNotice, refreshDue, startRefresh } from './lib/latest.mjs';
 import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -37,7 +38,7 @@ try { mode = fs.readFileSync(path.join(HOME, 'coexistence.md'), 'utf8').match(/^
 // guest / skills-only (and 1.5.0's other-leads): the orchestrator owns the turn, so no reminder at all.
 // The rules themselves live in the instructions block; this only points at the steps a new session skips most.
 // The rules live once, in the block; the reminder points at the steps a turn skips most (docs/adr/0015, C3).
-const full = 'Waymark Rule 0: routing line, dept-*, choice window before changes, "## Cierre · <ID>" after.';
+const full = 'Waymark Rule 0: routing line, dept-*, "Decidí: <what> ← <why>", "## Cierre · <ID>" after.';
 const short = 'Waymark Rule 0 as in your last reply.';
 // The repo's state now, so the agent does not spend a response on `git status` (docs/adr/0015, C2). → '' outside git.
 export function gitLine(root, max = 2) {
@@ -393,7 +394,10 @@ export function reminder(hook, agent) {
   try { if (!started) change = changeLine(hook.prompt); } catch {} // a task in progress is routed already: only its first prompt is told
   const text = (st.openedWithWaymark ? short : full) + ids + change + refuted + other + repo + (held?.line || '') + cap + owned + prec + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
   // an agent whose prompt hook cannot add context (Cursor) keeps it for the turn's first tool result
-  return agent.deferPrompt ? agent.deferPrompt(hook, text) : agent.out.context('UserPromptSubmit', text);
+  // a version published while the session was open: refreshed here too, and said to the user once (docs/adr/0082)
+  let tell = '';
+  try { if (!process.env.WAYMARK_NO_REFRESH && refreshDue()) startRefresh(); if (agent.tells) tell = updateNotice(session); } catch {}
+  return agent.deferPrompt ? agent.deferPrompt(hook, text) : { ...agent.out.context('UserPromptSubmit', text), ...(tell ? agent.out.notice(tell) : {}) };
 }
 
 // Real paths on both sides: Node runs a script reached through a link (~/.claude/skills → ~/.agents/skills) from its

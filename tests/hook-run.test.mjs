@@ -149,12 +149,12 @@ const noticeFor = async (url) => { process.env.WAYMARK_UPDATE_URL = url; try { r
 const INSTALLED = fs.readFileSync(path.join(ROOT, 'skills', 'waymark', 'VERSION'), 'utf8').trim();
 const bump = (v, by) => { const [a, b, c] = release(v).split('.').map(Number); return `${a}.${b}.${c + by}`; }; // a pre-release (2.0.20-dev) bumps from the release it leads to
 
-test('update notice: a newer version on main is offered with its three answers; the same, an older one, an error page and no server say nothing', async () => {
+test('update notice: a newer version on main is told with the command that updates; the same, an older one, an error page and no server say nothing', async () => {
   const newer = await serve(`${bump(INSTALLED, 1)}\n`);
   const msg = await noticeFor(newer.url); newer.close();
   assert.match(msg, new RegExp(`^update: Waymark ${INSTALLED.replace(/\./g, '\\.')} → ${bump(INSTALLED, 1).replace(/\./g, '\\.')}\\.`));
-  assert.match(msg, /Actualizar ahora \/ Más tarde \/ Ver cambios/);
-  assert.match(msg, /INSTALL\.md §9/);
+  assert.match(msg, /npx @liriraid\/waymark@latest update/);
+  assert.match(msg, /CHANGELOG\.md/);
   for (const body of [INSTALLED, '0.0.1', 'not a version']) {
     const s = await serve(body); assert.equal(await noticeFor(s.url), '', `served "${body}"`); s.close();
   }

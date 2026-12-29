@@ -29,12 +29,11 @@ const card = (extra) => {
 };
 const serve = (body, status = 200) => new Promise((resolve) => { const s = http.createServer((q, r) => { r.statusCode = status; r.end(body); }).listen(0, '127.0.0.1', () => resolve({ s, url: `http://127.0.0.1:${s.address().port}/VERSION` })); });
 
-test('the notice line names the two versions, offers the three answers and points to the clean reinstall of INSTALL.md §12; nothing when the cache says the install is current, older, missing or broken', () => {
+test('the line for the agent names the two versions and the command that updates every agent; nothing when the cache says the install is current, older, missing or broken', () => {
   put({ latest: '9.0.0', at: Date.now() });
   const line = L.updateLine(INSTALLED);
   assert.match(line, new RegExp(`Waymark ${INSTALLED.replace(/\./g, '\\.')} → 9\\.0\\.0`));
-  assert.match(line, /Actualizar ahora/); assert.match(line, /Más tarde/); assert.match(line, /Ver cambios/);
-  assert.match(line, /INSTALL\.md §12/); assert.match(line, /clean reinstall/i);
+  assert.match(line, /npx @liriraid\/waymark@latest update/); assert.match(line, /CHANGELOG\.md/);
   put({ latest: INSTALLED, at: Date.now() }); assert.equal(L.updateLine(INSTALLED), '', 'the same version');
   put({ latest: '1.0.0', at: Date.now() }); assert.equal(L.updateLine(INSTALLED), '', 'an older one');
   fs.rmSync(cache, { force: true }); assert.equal(L.updateLine(INSTALLED), '', 'no cache');
@@ -46,10 +45,27 @@ test('the session card carries the notice in every session until the install is 
   fs.writeFileSync(path.join(home, '.check.json'), JSON.stringify({ checkedAt: Date.now(), pointedAt: Date.now() })); // the weekly pointer was just said
   for (const n of [1, 2]) assert.match(card(), /Waymark .* → 9\.0\.0/, `session ${n}`);
   put({ latest: INSTALLED, at: Date.now() });
-  assert.doesNotMatch(card(), /Actualizar ahora/, 'current: nothing');
+  assert.doesNotMatch(card(), /is published/, 'current: nothing');
 });
 
-test('refreshDue: due when there is no cache or it is older than six hours, not before', () => {
+test('the user hears it from the hook, not only the agent: once per session and version, at the start or at the next prompt when it came out later; an agent that shows no such text gets none', () => {
+  const run = (script, session, agent) => JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, script), ...(agent ? ['--agent', agent] : [])], { input: JSON.stringify({ cwd: home, session_id: session, prompt: 'sigue' }), env: env(), encoding: 'utf8' }).stdout || '{}');
+  put({ latest: '9.0.0', at: Date.now() });
+  const first = run('session-hook.mjs', 'u-1');
+  assert.match(first.systemMessage, new RegExp(`Waymark 9\\.0\\.0 está disponible \\(tienes la ${INSTALLED.replace(/\./g, '\\.')}\\)`));
+  assert.match(first.systemMessage, /npx @liriraid\/waymark@latest update/);
+  assert.ok(first.hookSpecificOutput.additionalContext, 'the card still goes in');
+  assert.equal(run('rule0-hook.mjs', 'u-1').systemMessage, undefined, 'said once in the session');
+  put({ latest: '9.1.0', at: Date.now() });
+  const later = run('rule0-hook.mjs', 'u-1');
+  assert.match(later.systemMessage, /9\.1\.0/, 'a version that came out with the session open');
+  assert.match(later.hookSpecificOutput.additionalContext, /Waymark Rule 0/);
+  assert.equal(run('rule0-hook.mjs', 'u-2', 'codex').systemMessage, undefined, 'counter-example: only where the agent is known to show it');
+  put({ latest: INSTALLED, at: Date.now() });
+  assert.equal(run('session-hook.mjs', 'u-3').systemMessage, undefined, 'current: nothing');
+});
+
+test('refreshDue: due when there is no cache or it is older than two hours, not before', () => {
   fs.rmSync(cache, { force: true });
   assert.equal(L.refreshDue(Date.now()), true);
   put({ latest: '9.0.0', at: Date.now() - 3600000 }); assert.equal(L.refreshDue(Date.now()), false, 'an hour old');
@@ -86,5 +102,5 @@ test('the session hook starts the refresh by itself when it is due, detached: th
 
 test('INSTALL.md §12 says how the clean reinstall is really made: a signed export of origin/main, every agent, the Kiro IDE per project, the skill map and the Claude Code block', () => {
   const install = fs.readFileSync(path.join(ROOT, 'INSTALL.md'), 'utf8'), s12 = install.slice(install.indexOf('## 12. Clean reinstall'));
-  for (const [re, what] of [[/git archive origin\/main/, 'the export'], [/verify --install --require-signature/, 'the signature'], [/--project/, 'Kiro IDE per project'], [/skill-map\.json/, 'the skill map'], [/waymark-backups/, 'the backup'], [/\$\{?[A-Za-z]+:\?|never a link|never a junction/i, 'the removal that cannot expand to nothing'], [/§9|update notice|Actualizar ahora/, 'the update notice']]) assert.match(s12, re, what);
+  for (const [re, what] of [[/git archive origin\/main/, 'the export'], [/verify --install --require-signature/, 'the signature'], [/--project/, 'Kiro IDE per project'], [/skill-map\.json/, 'the skill map'], [/waymark-backups/, 'the backup'], [/\$\{?[A-Za-z]+:\?|never a link|never a junction/i, 'the removal that cannot expand to nothing'], [/npx @liriraid\/waymark@latest update/, 'the command that does it']]) assert.match(s12, re, what);
 });

@@ -26,9 +26,10 @@ test('1: asksChange reads a request to change something, in Spanish and English,
     assert.ok(!R0.asksChange(p), `question: ${p}`);
 });
 
-test('1: changeLine names the level by the size of the ask: L1 for a named file, L2 for several, L3 for a refactor', () => {
+test('1: changeLine names the level by the size of the ask: L1 for a clear change however many files it names, L2 for several steps, L3 for a refactor', () => {
   assert.match(R0.changeLine('corrige el typo en README.md'), /route it as L1/);
-  assert.match(R0.changeLine('agrega el campo en src/a.ts, src/b.ts y src/c.ts'), /route it as L2/);
+  assert.match(R0.changeLine('agrega el campo en src/a.ts, src/b.ts y src/c.ts'), /route it as L1/);
+  assert.match(R0.changeLine('agrega:\n- el campo\n- el filtro\n- el total'), /route it as L2/);
   assert.match(R0.changeLine('refactoriza el módulo de pagos'), /route it as L3/);
   assert.equal(R0.changeLine('¿cómo funciona el guard?'), '');
 });
@@ -58,8 +59,8 @@ const recordOf = (route, files) => {
   return provenanceRecord(turn, cierreGaps(turn, CIERRE, undefined, undefined, ctx), ctx, { session: 's', cwd: '/work/proj' });
 };
 
-test('13: a turn routed L1 that changed four files is recorded measured L2 and declared L1', () => {
-  const r = recordOf('Waymark → L1 · dept-backend', ['/work/proj/src/a.mjs', '/work/proj/src/b.mjs', '/work/proj/src/c.mjs', '/work/proj/src/d.mjs']);
+test('13: a turn routed L1 that changed five files is recorded measured L2 and declared L1', () => {
+  const r = recordOf('Waymark → L1 · dept-backend', ['/work/proj/src/a.mjs', '/work/proj/src/b.mjs', '/work/proj/src/c.mjs', '/work/proj/src/d.mjs', '/work/proj/src/e.mjs']);
   assert.equal(r.level, 2, 'measured');
   assert.equal(r.declared, 1, 'declared by the line');
 });

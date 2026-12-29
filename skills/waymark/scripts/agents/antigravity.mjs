@@ -23,6 +23,7 @@ import { asQuestion as question } from './lines.mjs';
 
 export const name = 'antigravity';
 export const instructions = path.join(agentDir(known('antigravity')), 'GEMINI.md'); // shared with Gemini CLI
+export const asks = true; // PreToolUse documents the decision "ask" (docs/adr/0079)
 export const preContext = true; // the pack goes before the tool runs, as the reason of an allow
 export const lacks = ['cierre', 'evidence']; // no hook carries the reply (its review is waymark.mjs review)
 export const promptless = true; // no hook carries the ask: the per-prompt hook cannot tell a follow-up from a new task, so it offers both IDs
@@ -30,6 +31,7 @@ export const promptless = true; // no hook carries the ask: the per-prompt hook 
 export const out = {
   context: (event, text) => (event === 'PreToolUse' ? { decision: 'allow', reason: text } : event === 'PostToolUse' ? {} : { injectSteps: [{ ephemeralMessage: text }] }),
   deny: (reason) => ({ decision: 'deny', reason }),
+  ask: (reason) => ({ decision: 'ask', reason }), // antigravity.google/docs/hooks: prompts for approval, respecting "Always Allow"
   block: (reason) => ({ decision: 'continue', reason }),
   notice: () => ({ decision: 'stop' }), // any decision but "continue" lets the stop happen; nothing shows text to the user
   pass: (event) => (event === 'PreToolUse' ? { decision: 'allow' } : {}), // allow: Antigravity's own approval still decides

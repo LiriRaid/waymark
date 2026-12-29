@@ -7,7 +7,7 @@
     "critical": ["(^|/)(db/)?migrat(e|ions?)/", "(^|/)(auth|authn|authz|security|permissions?|payments?|billing)([/.]|$)", "(^|/)(Dockerfile|docker-compose[^/]*[.]ya?ml)$", "(^|/)[.]github/workflows/"]
   },
   "testigos": [
-    { "id": "decision", "label": "Decision", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "the choice window answered before the first change" },
+    { "id": "decision", "label": "Decision", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "what the task decided was said (Decidí: <what> ← <why>) or answered by the user in the choice window" },
     { "id": "gate", "label": "Verificar", "levels": [1, 2, 3], "when": "code", "enforce": "record", "owed": true, "claim": "a gate passing after the last code change" },
     { "id": "cierre", "label": "Cierre", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "the Cierre complete (Resultado · Evidencia · Aprendido)" },
     { "id": "evidence", "label": "Evidencia", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "an Evidencia \"observada\" checked after the last change" },

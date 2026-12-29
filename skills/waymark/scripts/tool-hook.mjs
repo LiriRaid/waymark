@@ -1,19 +1,18 @@
 #!/usr/bin/env node
-// Waymark · decision gate, the pre-tool link of the chain (docs/adr/0001–0005, 0008). Registered by install-hooks.mjs
-// as a pre-tool hook (Claude Code: PreToolUse, matcher "Bash|PowerShell|Edit|Write|NotebookEdit"; another agent: same
-// script with `--agent <name>`). Runs locally (0 tokens unless it fires). Every L1–L3 change to project files (edits,
-// and shell commands that change files: git checkout --, sed -i, rm, redirects) is denied until the task has a
-// choice-window question (AskUserQuestion), so a retry never applies a decision before asking. A turn routed Q is told once to re-route (by tool call: the owner dept-* with args "L<n>"). The
-// message asks for the foreseeable sub-decisions in the same call; browser verification is never offered beyond the eyes the end-of-turn hook asks for (ADR 0047); the branch is the user's, never pushed as a sub-decision. An unrouted reply inside an open task inherits its routing.
-// Memory and scratch files are exempt; L0 skipped. Procedure and mem_search are recorded and scored by the end-of-turn hook, not denied.
-// A git commit whose "Waymark-Task" trailer the end-of-turn hook would record under another ID is denied with the right one.
-// Remove the hook from the agent's settings to disable it.
+// Waymark · the pre-tool link of the chain (docs/adr/0001–0005, 0008, 0079). Registered by install-hooks.mjs as a pre-tool hook (Claude Code:
+// PreToolUse; another agent: same script with `--agent <name>`). Runs locally (0 tokens unless it speaks). It does two things and blocks nothing:
+// - permission(): what only the user can allow (a secret's file, another repository, a push, a pull request, the gh account, a migration by hand, a
+//   move between layers, a new site) is asked with the agent's own prompt; a yes runs the same call and is kept (lib/asks.mjs). An agent with no
+//   such prompt (Codex, Cursor…) is told to ask in its choice window, the only way there to stop and ask.
+// - advice(): what is not a permission (a change with nothing decided yet, a question that became a change, a commit with no trailer) goes to the
+//   agent as context and the call runs.
+// Memory and scratch files are exempt; L0 skipped. Remove the hook from the agent's settings to disable it.
 import fs from 'node:fs';
 import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { currentTurn, routedLevel, routedDept, inheritedRoute, openTaskRoute, caminoSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
+import { currentTurn, routedLevel, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
 import { RUNS_EGO, eyesRefusal, requestRefs, memoryHosts } from './eyes.mjs';
 import { findSecrets, maskSecrets } from './provenance/secrets.mjs';
 import { loadKnownValues, clearKnownValues } from './lib/known.mjs';
@@ -26,21 +25,21 @@ import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos } from '.
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
 import { census, groupOf, judgeMove } from './convention.mjs';
-import { loadRisk, isSensitive } from './lib/risk.mjs';
+import { loadRisk, isSensitive, allowPattern } from './lib/risk.mjs';
 import { addDenied } from './lib/denied.mjs';
 import { commandSensitive, expandHome } from './lib/guard.mjs';
 import { grantsIn, recordGrants, WINDOW, EYES_WINDOW, eyesAllowed } from './lib/grants.mjs';
 import { PACKED, readPacked, packedFiles, packedAny, procDelivered } from './lib/packed.mjs';
 import { tagLatency } from './lib/latency.mjs';
+import { keepAsk, settleAsks, allowedRepos, fileGranted } from './lib/asks.mjs';
 export { PACKED, packedFiles, procDelivered }; // moved to lib/packed.mjs; kept for existing importers
 
 
 // Files the routine itself writes (memory, learnings, scratch) never need the opener; the rule lives in lib/paths.mjs.
 const exempt = (file, root = '') => exemptPath(file, root);
 
-// Decision gate: deny once per prompt (state keyed by session + prompt uuid), never for L0 or exempt files. A turn routed
-// Q that edits a project file is denied once too: a question that became a change must re-route, or every check and
-// the record would be skipped.
+// What a change with nothing decided yet is told, once per prompt (state keyed by session + prompt uuid), never for L0 or exempt files: context for the
+// agent, never a stop. A turn routed Q that edits a project file is told to re-route, or every check and the record would be skipped.
 export function checkDecision(target, lines, session = 'unknown', stateFile = path.join(process.env.WAYMARK_HOME || path.join(os.homedir(), '.waymark'), '.decision-gate.json'), cwd = process.cwd()) {
   // target: a file path (an edit) or { command } (a shell command that changes files: git checkout --, sed -i, rm, >).
   if (target && typeof target === 'object') { if (!changesProject(target.command)) return null; }
@@ -58,18 +57,13 @@ export function checkDecision(target, lines, session = 'unknown', stateFile = pa
     seen[key] = Date.now();
     try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); return true; } catch { return false; }
   };
-  if (q && once('q')) return 'Waymark: this turn was routed as a question (Q) but is about to change project files. A question that becomes a change is a task: re-route with a tool call — invoke the owner dept-* skill with args "L<n>" (e.g. Skill dept-frontend, args "L2"); a routing line written mid-turn is not persisted — then the opener, and put the decision to the user with the optimal options before changing anything.';
-  if (level === 1 && caminoSaid(turn)) return null; // an L1 with its `Camino:` line owes no window: the reading the end-of-turn hook has (Rule 0)
-  // Strict gate (user's decision 2026-10-02): no change until the user was asked in the choice window in this task.
-  // The task starts after this session's last close: the previous task's question never opens it (the ID is not known
-  // yet, so a follow-up asks or confirms again).
+  if (q) return !once('q') ? null : 'Waymark: this turn was routed as a question (Q) and is changing project files: it is a task now. Re-route with a tool call, the owner dept-* skill with args "L<n>" (e.g. Skill dept-frontend, args "L2"); a routing line written mid-turn is not persisted. The change goes on.';
+  if ((level === 1 && caminoSaid(turn)) || decidedSaid(turn)) return null; // the way is said, for the user to refute (Rule 0)
+  // The task starts after this session's last close: the previous task's question never counts for it.
   let records = [];
   try { records = readRecords(projectHome(cwd).log); } catch {}
-  if (!askedChoice(taskLines(lines, { since: taskStart(records, session) }))) {
-    return `Waymark: L${level} decision gate — the user decides every real decision, you never decide alone. Before changing files, ask in your choice window (AskUserQuestion): the approach with its optimal options (files, risk, cost; recommended marked, it may not be what the user needs) AND, as more questions in the same call (up to 4), every decision that shapes the work you can foresee — data/schema design, visual style, behavior details, defaults. Never offer or recommend browser verification beyond the eyes (browser-verify, ego first; localhost only, never credentials), which the end-of-turn hook asks for after a seen change: prove UI work with specs, the build and the eyes. ` +
-      'Later questions only confirm; the user\'s answer is recorded as is. The branch is the user\'s: never asked as a decision. If there is only one real way, or the user already chose in their message, confirm it there (that option + "otra cosa"). This gate stays until the user has been asked in this task.';
-  }
-  return null;
+  if (askedChoice(taskLines(lines, { since: taskStart(records, session) })) || !once('decide')) return null;
+  return `Waymark: this L${level} task is changing files and has said no decision yet. Take the option you would recommend and say it in one line the user can refute: "Decidí: <what> ← <why>". Ask in your choice window only what is the user's: it cannot be undone, it leaves the machine, it changes behavior they did not ask to change, or no option is clearly better. The change goes on.`;
 }
 
 // A git commit the shell runs, read on the command's skeleton (heredoc and here-string bodies blanked): a file written
@@ -113,7 +107,7 @@ export function missingTrailer(command, session = 'unknown', cwd = process.cwd()
   if (seen[key]) return null;
   for (const [k, at] of Object.entries(seen)) if (Date.now() - at > 7 * 86400000) delete seen[k];
   seen[key] = Date.now();
-  try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
+  if (stateFile) try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
   let follow = ids.followUp;
   try { const o = openTurn(cwd, session); if (o && 'followUp' in o) follow = o.followUp; } catch {} // the follow-up this ask was offered, if any
   return `Waymark: this commit has no "Waymark-Task: <task ID>" in its message, so the task's record and the commit stay unlinked. Add it as the message's last paragraph, next to Co-Authored-By: "Waymark-Task: ${ids.next}"${follow ? ` (or "${follow}" when it continues ${follow.replace(/[a-z]$/, '')})` : ''}, and use the same ID in the Cierre heading. Sent again without it, the commit goes through.`;
@@ -129,7 +123,7 @@ export function missingTrailer(command, session = 'unknown', cwd = process.cwd()
 export { commandSensitive }; // the reading of a shell command lives in lib/guard.mjs, shared with the end-of-turn detection
 // `lines` (optional) reads the session's transcript: when the guard would deny, the user may have answered the permission window since (lib/grants.mjs);
 // their answer, read there, is written as a `Sensitive allow:` line with its scope and the call is judged again. Nothing the agent writes grants anything.
-export function checkSensitive(c, cwd, session = 'unknown', lines = null) {
+export function checkSensitive(c, cwd, session = 'unknown', lines = null, asked = false) { // asked: the agent's own prompt puts it to the user, so the record says asked, not stopped
   if (!c) return null;
   let root = cwd;
   try { root = projectHome(cwd).root; } catch {}
@@ -140,9 +134,22 @@ export function checkSensitive(c, cwd, session = 'unknown', lines = null) {
     try { if (recordGrants(grantsIn(decisionsIn(lines())), { session, taskId: taskIds(cwd).next })) hit = look(); } catch (e) { logHookError('tool-hook grants', e); }
   }
   if (!hit) return null;
-  try { addDenied(session, { tool: c.command !== undefined ? 'shell' : c.reads ? 'read' : 'edit', path: String(hit).replace(/\\/g, '/') }); } catch {}
+  try { addDenied(session, { tool: c.command !== undefined ? 'shell' : c.reads ? 'read' : 'edit', path: String(hit).replace(/\\/g, '/'), ...(asked ? { asked: true } : {}) }); } catch {}
   const named = String(hit).replace(/\\/g, '/');
-  return `Waymark: ${named} is a sensitive path (secrets, keys or credentials): reading or editing it is blocked, and only the user can allow it: a message in the chat does not. Ask them in a choice window whose question contains "Sensitive allow: ${named}" and whose options are exactly: ${WINDOW}. Their answer unblocks it (for this task, this session or always); or they write the line "Sensitive allow: ${named}" in ~/.waymark/preferences.md (or "allow" in the project's .waymark/risk.json). Do not look for another way to read it, and never write down what you read.${ENV_FILE.test(path.basename(named)) ? ' To find a port, a URL or the names of the variables, read the project\'s .env.example instead: it holds no values.' : ''}`;
+  return `Waymark: ${named} is a sensitive path (secrets, keys or credentials): reading or editing it needs the user's permission. Their own message that names the file and allows it is enough (then run the call again); else ask them in a choice window whose question contains "Sensitive allow: ${named}" and whose options are exactly: ${WINDOW}. Their answer allows it (for this task, this session or always); or they write the line "Sensitive allow: ${named}" in ~/.waymark/preferences.md (or "allow" in the project's .waymark/risk.json). Do not look for another way to read it, and never write down what you read.${ENV_FILE.test(path.basename(named)) ? ' To find a port, a URL or the names of the variables, read the project\'s .env.example instead: it holds no values.' : ''}`;
+}
+// Every sensitive path a call names, the first one included: the guard stops at the first, so each one found is set aside and the call is read again.
+function sensitiveFiles(c, cwd, session, first) {
+  let root = cwd;
+  try { root = projectHome(cwd).root; } catch {}
+  const cfg = loadRisk(root, { session }), out = [];
+  for (let hit = first; hit && out.length < 10;) {
+    hit = String(hit).replace(/\\/g, '/');
+    out.push(hit);
+    cfg.allow = [...cfg.allow, allowPattern(hit)];
+    hit = c.command !== undefined ? commandSensitive(c.command, cwd, cfg) : (c.reads || c.files || []).map((f) => path.resolve(cwd, expandHome(f))).find((f) => isSensitive(f, cfg));
+  }
+  return out;
 }
 const ENV_FILE = /^\.env(?:\.|$)/i; // a project's .env file, the one whose ports and URLs the agent comes looking for
 
@@ -223,7 +230,7 @@ export function checkRepo(root, cwdRoot, lines, session, stateFile = path.join(p
   const named = nameIn(path.basename(root), namedRepos(lines)) || repoNamedIn(path.basename(root), windowAnswers(lines));
   for (const [k, at] of Object.entries(seen)) if (Date.now() - at > 7 * 86400000) delete seen[k];
   seen[key] = Date.now();
-  try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
+  if (stateFile) try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
   if (named) return null;
   return `Waymark: this change is in ${path.basename(root)}, a repository the task's request does not name (the session works in ${path.basename(cwdRoot)}). Ask the user in your choice window whether to change it, then name it in the Pedido line ("Repos: <each repo this task touches>"). Sent again after that, it goes through.`;
 }
@@ -239,7 +246,7 @@ export function checkMigration(file, memory, session, stateFile = path.join(proc
   const key = `${session}:${norm(file)}`;
   if (seen[key]) return null;
   seen[key] = Date.now();
-  try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
+  if (stateFile) try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
   return `Waymark: this project migrates with its own script (Conventions: "Migrations: ${script.slice(0, 120)}"), and this writes a migration file by hand. Use the script to make it and to run it; if it cannot do what the task needs, say so in your choice window and write it by hand only if the user chooses that.`;
 }
 
@@ -307,7 +314,7 @@ export function checkMove(command, cwd, session, task = '', stateFile = path.joi
   const key = `${session}:${task}:${norm(root)}:${big.gf}→${big.gt}`;
   if (seen[key]) return null;
   seen[key] = Date.now();
-  try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
+  if (stateFile) try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
   const v = judgeMove(conv, big.style === big.n ? 'style' : 'ui', big.from, big.to);
   return `Waymark: this moves ${big.n} files from ${big.from} (${big.gf}) to ${big.to} (${big.gt}): a structural change. It was not run. Ask it apart, in its own choice window (never inside "recommended on everything"), showing what moves (from where to where, how many files), the convention the repo holds and this line: ${v.line}.${v.verdict === 'contradicts' ? ' The recommended option is not to move.' : ''} Run it again only after the user's answer.`;
 }
@@ -328,10 +335,10 @@ function sessionHosts(session, written, file = EYES_HOSTS()) {
   }
   return [...kept];
 }
-function checkEyes(command, turns, session = 'unknown', memory = '', cwd = process.cwd()) {
+function checkEyes(command, turns, session = 'unknown', memory = '', cwd = process.cwd(), known = []) { // known: hosts of this script already on the list to ask
   const files = [...String(command).matchAll(/file:\/\/\/?([^'"\s)]+)/g)].map((m) => { try { return fs.readFileSync(decodeURI(m[1]), 'utf8'); } catch { return ''; } });
   const script = [command, ...files].join('\n'), all = turns();
-  const hosts = () => [...sessionHosts(session, requestRefs(all.filter(isPrompt)).hosts), ...memoryHosts(memory), ...eyesAllowed(session)];
+  const hosts = () => [...sessionHosts(session, requestRefs(all.filter(isPrompt)).hosts), ...memoryHosts(memory), ...eyesAllowed(session), ...known];
   let why = eyesRefusal(script, hosts());
   // a host nobody allowed is asked, never an error (ADR 0070): the user's answer in the window, read from the transcript, is kept and the call is judged again
   if (why && /^it opens /.test(why)) {
@@ -353,57 +360,106 @@ function checkMemorySave(text, cwd, session) {
   } finally { clearKnownValues(); }
 }
 
-export function gate(hook, agent) {
-  const c = agent.call(hook), cwd = hook.cwd || process.cwd();
-  const project = pinnedCwd(hook.session_id, cwd, Date.now(), { write: false }); // the session's project (its first prompt's folder), read only: the shell's folder still resolves relative paths
+// What the agent's prompt says to the user, by kind of permission: what is about to happen, and how long a yes lasts.
+const short = (v, n = 160) => String(v).replace(/\s+/g, ' ').trim().slice(0, n);
+const ASK = {
+  sensitive: (file) => `Waymark · El agente quiere usar ${file}, que guarda claves o credenciales. Si aceptas, vale para este archivo en esta sesión. Para que no se pregunte más, escribe "Sensitive allow: ${path.posix.basename(file)}" en ~/.waymark/preferences.md.`,
+  unread: () => 'Waymark · No se pudo comprobar si este comando toca claves o credenciales. ¿Lo dejas correr?',
+  secret: () => 'Waymark · La memoria que se va a guardar contiene un valor secreto. Lo normal es rechazarla y que el agente guarde solo dónde está. ¿La guardas así?',
+  link: () => 'Waymark · Se va a crear un enlace a un node_modules: el gestor de paquetes de la copia podría borrar los módulos del repositorio a través de él. ¿Lo permites?',
+  account: () => 'Waymark · Se va a cambiar la cuenta activa de gh; los comandos siguientes usarán otra cuenta. ¿Lo permites?',
+  pr: () => 'Waymark · Se va a abrir, actualizar o mezclar un pull request. ¿Lo permites?',
+  push: () => 'Waymark · Se va a publicar fuera de este equipo (git push o gh release). ¿Lo permites?',
+  host: (host) => `Waymark · El agente quiere abrir ${host} en tu navegador, con tu sesión. Si aceptas, vale para ese sitio en esta sesión.`,
+  eyes: () => 'Waymark · El script del navegador borra datos del perfil o escribe en un campo de contraseña. ¿Lo permites?',
+  repo: (repo, own) => `Waymark · El agente quiere cambiar ${repo}, otro repositorio (la sesión trabaja en ${own}). Si aceptas, queda guardado y no se vuelve a preguntar en este proyecto.`,
+  move: (text) => `Waymark · Es un cambio de estructura: ${short(text.match(/this moves (.*?): a structural change/)?.[1] || 'mueve archivos entre capas')}.${/CONTRADICTS/.test(text) ? ' Contradice la convención del proyecto.' : ''} ¿Lo permites?`,
+  migration: (file) => `Waymark · Se va a escribir a mano la migración ${path.basename(String(file))}, y este proyecto las crea con su propio comando. ¿Lo permites?`,
+};
+// An agent with no prompt of its own gives the permission in the words of the user: their request, or a yes in a choice window about it.
+const NO = /(?<![\p{L}])(?:no|nunca|sin|not|never|don't)(?![\p{L}])/iu;
+// `order`: the request asks for it ("haz push"), not only names it ("revisa el PR 12"); `about`: what the window's question is about.
+const saidYes = (lines, order, about) => lines.filter(isPrompt).some((d) => String(promptText(d)).split(/[\n.;!?]/).some((s) => order.test(s) && !NO.test(s)))
+  || decisionsIn(lines).some((d) => about.test(`${d.question} ${d.chosen}`) && !NO.test(String(d.chosen)));
+
+// What of this call only the user can allow → { text, ask, grants } or null. A yes runs the whole call, so the prompt names every permission in it, never only the
+// first; an agent that asks in its choice window hears them one at a time, since its call is judged again. text: for an agent that must ask in its choice window; ask: for the user, in
+// the agent's own prompt; grants: what a yes keeps.
+export function permission(hook, agent) {
+  const c = agent.call(hook), cwd = hook.cwd || process.cwd(), session = hook.session_id;
   if (!c) return null;
-  if (c.memory !== undefined) return checkMemorySave(c.memory, cwd, hook.session_id);
-  // The guard that cannot judge a command denies it: failing open there let a command with a bracket in it read what the guard exists to stop.
-  let sensitive;
-  const turns = () => { let since = 0; try { since = taskStart(readRecords(projectHome(project).log), hook.session_id); } catch {} return readTurns((b) => agent.read(hook, b), 3, undefined, undefined, since); };
-  try { sensitive = checkSensitive(c, cwd, hook.session_id, turns); } catch (e) {
+  const project = pinnedCwd(session, cwd, Date.now(), { write: false }); // the session's project (its first prompt's folder), read only: the shell's folder still resolves relative paths
+  if (c.memory !== undefined) { const text = checkMemorySave(c.memory, cwd, session); return text && { text, ask: ASK.secret(), grants: [] }; }
+  let kept = null;
+  const turns = () => { if (kept) return kept; let since = 0; try { since = taskStart(readRecords(projectHome(project).log), session); } catch {} return (kept = readTurns((b) => agent.read(hook, b), 3, undefined, undefined, since)); }; // back to the task's start, so a task of many prompts keeps its first decision in view
+  const asks = !!agent.asks, once = asks ? null : undefined; // where the prompt asks, nothing is kept as "asked once": a refused call is asked again
+  if (asks) try { settleAsks(session, (file) => (file ? readTail(file, 2 * 1024 * 1024) : agent.read(hook, 2 * 1024 * 1024)), () => ({ taskId: taskIds(cwd).next })); } catch (e) { logHookError('tool-hook asks', e); }
+  const words = () => turns().filter(isPrompt).map(promptText);
+  const need = [], enough = (p) => { need.push(p); return !asks; }; // one is enough where the call comes back to be judged again
+  const all = () => (need.length ? { text: need[0].text, ask: need.length === 1 ? need[0].ask : `Waymark · Este comando necesita ${need.length} permisos, y un sí los da todos:\n${need.map((p) => `- ${p.ask.replace(/^Waymark · /, '')}`).join('\n')}`, grants: need.map((p) => p.grant).filter(Boolean) } : null);
+  try {
+    const text = checkSensitive(c, cwd, session, turns, asks), first = text?.match(/^Waymark: (.+?) is a sensitive path/)?.[1];
+    if (text) for (const file of sensitiveFiles(c, cwd, session, first)) if (!fileGranted(words(), file) && enough({ text: text.replaceAll(first, file), ask: ASK.sensitive(file), grant: { kind: 'sensitive', path: file } })) return all();
+  } catch (e) { // the guard that cannot judge a command asks: letting it through would let a command with a bracket in it read what the guard protects
     logHookError('tool-hook guard', e);
-    sensitive = `Waymark: the sensitive-path guard could not read this call (${String(e?.message || e).slice(0, 100)}), so it was not run. Rephrase it (one command, no pattern text in brackets) and run it again; the cause is in ~/.waymark/hook-errors.log.`;
+    return { text: `Waymark: the sensitive-path guard could not read this call (${String(e?.message || e).slice(0, 100)}), so it was not run. Rephrase it (one command, no pattern text in brackets) and run it again; the cause is in ~/.waymark/hook-errors.log.`, ask: ASK.unread(), grants: [] };
   }
-  if (sensitive) return sensitive;
-  const withNote = (deny) => (deny ? deny + agent.note(SKILLS_DIR) : null);
-  const projectMemory = () => { try { return fs.readFileSync(projectHome(project).memory, 'utf8'); } catch { return ''; } }; // what the user wrote in the project's memory.md: its design hosts and its confirmed related repositories
-  const taskKey = () => { try { return String(taskStart(readRecords(projectHome(project).log), hook.session_id)); } catch { return ''; } }; // the task's start, for the structural-move question
-  // turns(): read back to the task's start (its first prompt), so a task of many prompts keeps its first decision in view
+  const withNote = (p) => ({ ...p, text: p.text + agent.note(SKILLS_DIR) });
+  const memory = () => { try { return fs.readFileSync(projectHome(project).memory, 'utf8'); } catch { return ''; } }; // what the user wrote in the project's memory.md: its design hosts, its related repositories, who pushes
+  const own = projectHome(project).root, related = () => [...confirmedRepos(memory()), ...allowedRepos(own)];
+  const repoAsk = (root, lines) => { const text = checkRepo(root, own, lines, session, once, related()); return text && withNote({ text, ask: ASK.repo(path.basename(root), path.basename(own)), grant: { kind: 'repo', project: own, repo: path.basename(root) } }); };
   if (c.command !== undefined) {
     const link = checkLink(c.command);
-    if (link) return link;
-    if (/\bgh(?:\.exe)?\s/.test(c.command)) { let mem = ''; try { mem = fs.readFileSync(projectHome(project).memory, 'utf8'); } catch {} const gh = checkGh(c.command, turns().filter(isPrompt).map(promptText).join('\n'), mem); if (gh) return gh; } // the user's account and pull requests, and the project's rule of who opens them
-    if (/\bpush\b|\brelease\b/.test(c.command)) { // nothing leaves the machine from a question, or against the project's "Push: the user"
-      let mem = '';
-      try { mem = fs.readFileSync(projectHome(project).memory, 'utf8'); } catch {}
+    if (link && (asks || !saidYes(turns(), /(?:enlaza|enlace|link)\b.*node_modules/i, /node_modules/i)) && enough({ text: link, ask: ASK.link() })) return all();
+    if (/\bgh(?:\.exe)?\s/.test(c.command)) { // the user's account and pull requests, and the project's rule of who opens them
+      const text = checkGh(c.command, words().join('\n'), memory()), account = /changing the gh account/.test(text || '');
+      if (text && (asks || !saidYes(turns(), account ? /(?:cambia|usa|switch)\b.*(?:gh|github)/i : /(?:abre|abr[ií]|crea|haz|hace|mergea|mezcla|open|create|merge)\b.*(?:\bPRs?\b|pull requests?)/i, account ? /\bgh auth\b|cuenta de (?:gh|github)|gh(?:ithub)? account/i : /\bPRs?\b|pull requests?/i)) && enough({ text, ask: account ? ASK.account() : ASK.pr() })) return all();
+    }
+    if (/\bpush\b|\brelease\b/.test(c.command)) { // what leaves the machine from a question, or against the project's "Push: the user"
       const lines = turns(), turn = currentTurn(lines);
-      const push = checkPush(c.command, mem, routedLevel(turn.texts, turn.tools) === 'Q' && !openTaskRoute(lines));
-      if (push) return push;
+      const text = checkPush(c.command, memory(), routedLevel(turn.texts, turn.tools) === 'Q' && !openTaskRoute(lines));
+      if (text && (asks || !saidYes(lines, /(?:haz|hace|hac[eé]|sube|do|run)\b.*\bpush\b|\bpushea|publica/i, /\bpush\b|publica|\brelease\b/i)) && enough({ text, ask: ASK.push() })) return all();
     }
-    if (RUNS_EGO.test(c.command)) { const eyes = checkEyes(c.command, turns, hook.session_id, projectMemory(), project); if (eyes) return eyes; } // the user's browser profile and the hosts the eyes may open
-    if (!changesProject(c.command)) return null;
-    if (/(?:^|[;&|(\s])(?:mv|move|Move-Item)\s/i.test(c.command)) { // a census that cannot run leaves the move to the decision gate below
+    if (RUNS_EGO.test(c.command)) { // the user's browser profile and the hosts the eyes may open
+      const seen = [];
+      for (let text; seen.length < 10 && (text = checkEyes(c.command, turns, session, memory(), project, seen));) {
+        const host = text.match(/it opens (\S+?), which/)?.[1];
+        if (enough(host ? { text, ask: ASK.host(host), grant: { kind: 'eyes', host } } : { text, ask: ASK.eyes() })) return all();
+        if (!host) break; // what the script does, not where it goes: said once
+        seen.push(host);
+      }
+    }
+    if (!changesProject(c.command)) return all();
+    if (/(?:^|[;&|(\s])(?:mv|move|Move-Item)\s/i.test(c.command)) { // a census that cannot run asks nothing
+      const taskKey = () => { try { return String(taskStart(readRecords(projectHome(project).log), session)); } catch { return ''; } };
       let move = null;
-      try { move = checkMove(c.command, cwd, hook.session_id, taskKey()); } catch (e) { logHookError('tool-hook move', e); }
-      if (move) return withNote(move);
+      try { move = checkMove(c.command, cwd, session, taskKey(), once); } catch (e) { logHookError('tool-hook move', e); }
+      if (move && enough(withNote({ text: move, ask: ASK.move(move) }))) return all();
     }
-    const lines = turns(), own = projectHome(project).root, other = commandRepos(c.command, cwd);
-    const confirmed = other.length ? confirmedRepos(projectMemory()) : []; // the memory is read only when the command reaches a repository
-    for (const d of other) { const deny = checkRepo(repoOf(d), own, lines, hook.session_id, undefined, confirmed); if (deny) return withNote(deny); }
-    return withNote(checkDecision({ command: c.command }, lines, hook.session_id, undefined, project));
+    for (const d of commandRepos(c.command, cwd)) { const p = repoAsk(repoOf(d), turns()); if (p && !need.some((x) => x.ask === p.ask) && enough(p)) return all(); }
+    return all();
   }
-  const files = (c.files || []).filter((f) => !exempt(f, cwd));
-  if (!files.length) return null;
-  const lines = turns(); // a long session (pasted images) keeps the turn's prompt in view
-  const own = projectHome(project).root;
-  let memory = '';
-  try { memory = fs.readFileSync(projectHome(project).memory, 'utf8'); } catch {}
-  for (const f of files) {
-    const deny = checkRepo(repoOf(f), own, lines, hook.session_id, undefined, confirmedRepos(memory)) || checkMigration(f, memory, hook.session_id) || checkDecision(f, lines, hook.session_id, undefined, project);
-    if (deny) return withNote(deny);
+  for (const f of (c.files || []).filter((x) => !exempt(x, cwd))) {
+    const p = repoAsk(repoOf(f), turns());
+    if (p && !need.some((x) => x.ask === p.ask) && enough(p)) return all();
+    const text = checkMigration(f, memory(), session, once);
+    if (text && enough(withNote({ text, ask: ASK.migration(f) }))) return all();
   }
-  return null;
+  return all();
+}
+export const gate = (hook, agent) => permission(hook, agent)?.text ?? null;
+
+// What a change is told without being stopped: that nothing is decided yet, or that a question became a change. → the context, or ''.
+export function advice(hook, agent) {
+  const c = agent.call(hook), cwd = hook.cwd || process.cwd(), session = hook.session_id;
+  const files = (c?.files || []).filter((f) => !exempt(f, cwd));
+  if (c?.command !== undefined ? !changesProject(c.command) : !files.length) return '';
+  const project = pinnedCwd(session, cwd, Date.now(), { write: false });
+  let since = 0;
+  try { since = taskStart(readRecords(projectHome(project).log), session); } catch {}
+  const lines = readTurns((b) => agent.read(hook, b), 3, undefined, undefined, since);
+  const text = checkDecision(c.command !== undefined ? { command: c.command } : files[0], lines, session, undefined, project);
+  return text ? text + agent.note(SKILLS_DIR) : '';
 }
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -566,8 +622,8 @@ export function owedAtClose(files, level = 2) {
   if (Number(level) <= 1) return flowText(1);
   const flow = flowText(level);
   const items = ['the project gate after your last change (typecheck, lint of the touched files; the full gate and the build once, at the very end)', 'a spec next to the code you change, run before the code it tests',
-    'code-review once, when the whole task is complete, run in the foreground (a background run defers the turn)', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser, one line per element of a screenshot, in ONE ego space for the whole task (the first look is the reference; go back to the same space at every big step and for every doubt or divergence, end with a full test of operation, and close it once yourself, only when the task is complete); the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Pedido answered item by item in the Cierre'];
-  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (its findings are listed to the user and asked in the choice window in the same turn, all of them, before the Cierre: never after it), apply what the user chose, then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on: it is not the end.\n${flow}`;
+    'code-review once, when the whole task is complete, run in the foreground (a background run defers the turn)', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser, one line per element of a screenshot, in ONE ego space for the whole task (the first look is the reference; go back to the same space at every big step and for every doubt or divergence, end with a full test of operation, and close it once yourself, only when the task is complete); the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Pedido answered item by item in the Cierre'];
+  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on: it is not the end.\n${flow}`;
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
@@ -585,17 +641,20 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       // a session with no status line (the desktop app): what it spent so far, so a rise read mid-turn is split with it
       if (agent.name === 'claude') try { recordSpend(hook.session_id, hook.transcript_path); } catch (e) { logHookError('tool-hook spend', e); }
       if (!after) {
-        const deny = gate(hook, agent);
-        if (deny) { answer(agent, agent.out.deny(deny)); return; }
+        const asked = permission(hook, agent);
+        // a shell change in another repo: its snapshot before the command runs, so the close sees what it changed there; also when a yes is what will run it
+        const c = agent.call(hook);
+        if ((!asked || agent.asks) && c?.command !== undefined && changesProject(c.command)) for (const d of commandRepos(c.command, hook.cwd || process.cwd())) addRepoSnapshot(hook.session_id, d);
+        if (asked && agent.asks) { for (const g of asked.grants) keepAsk(hook.session_id, hook.tool_use_id, g, agent.sidechain?.(hook)); answer(agent, agent.out.ask(asked.ask)); return; }
+        if (asked) { answer(agent, agent.out.deny(asked.text)); return; }
         // a commit whose message lacks the task's trailer, or names an ID never offered, is told how to write it; the commit itself goes through (ADR 0067)
         try { const c0 = agent.call(hook); if (c0?.command !== undefined && agent.preContext) { const project = pinnedCwd(hook.session_id, hook.cwd || process.cwd(), Date.now(), { write: false }); trailerAdvice = checkTrailer(c0.command, project) || missingTrailer(c0.command, hook.session_id, project) || ''; trailerAdvice = trailerAdvice.replace(/ Sent again without it, the commit goes through./, ''); } } catch (e) { logHookError('tool-hook trailer', e); }
-        // a shell change in another repo: its snapshot before the command runs, so the close sees what it changed there
-        const c = agent.call(hook);
-        if (c?.command !== undefined && changesProject(c.command)) for (const d of commandRepos(c.command, hook.cwd || process.cwd())) addRepoSnapshot(hook.session_id, d);
       }
       if (after || agent.preContext) {
         // the per-prompt reminder an agent kept for the turn's first tool result (Cursor), then the pack
-        const text = [after ? agent.takePrompt?.(hook) : '', await packContext(hook, agent)].filter(Boolean).join('\n\n');
+        let told = '';
+        try { told = advice(hook, agent); } catch (e) { logHookError('tool-hook advice', e); }
+        const text = [after ? agent.takePrompt?.(hook) : '', told, trailerAdvice, await packContext(hook, agent)].filter(Boolean).join('\n\n');
         if (text) { answer(agent, agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text)); return; }
       }
       if (agent.out.pass) answer(agent, agent.out.pass(hook.hook_event_name));

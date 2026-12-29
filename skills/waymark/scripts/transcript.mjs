@@ -385,6 +385,10 @@ export const CIERRE = /^[ \t]*##\s*Cierre\b/m;
 // An L1 with one real way says it in a `Camino: <it>` line before its first change and owes no choice window (Rule 0). One reading for the decision gate
 // (tool-hook.mjs) and the Decision testigo (stop-hook.mjs). `before`: the index of the turn's first change; the line counts when it was said before that call.
 export const CAMINO = /^[ \t]*(?:[-*][ \t]*)?Camino:[ \t]*\S/m;
+// What the agent decided by itself, said for the user to refute (Rule 0, docs/adr/0080): "Decidí: <what> ← <why>", one line each. → the lines' texts.
+const DECIDED = /^[ \t]*(?:[-*][ \t]*)?(?:Decid[ií]|Decided):[ \t]*(\S.*)$/gmi;
+export const decidedIn = (text) => [...String(text || '').replace(/\*\*|__/g, '').matchAll(DECIDED)].map((m) => m[1].trim());
+export const decidedSaid = (turn) => (turn?.textAt || []).some(([, t]) => decidedIn(t).length > 0);
 export const caminoSaid = (turn, before = Infinity) => (turn?.textAt || []).some(([at, t]) => at <= before && CAMINO.test(String(t).replace(/\*\*|__/g, '')));
 
 // A turn with no routing at all inherits the routing of the task's last routed turn (L1–L3) while that turn has not

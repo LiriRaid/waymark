@@ -1,0 +1,61 @@
+# The `waymark` command
+
+`@liriraid/waymark` installs Waymark for every agent of your user and keeps it up to date. It has no dependencies and needs Node.js 18 or newer.
+
+One command leaves both things done, the `waymark` command at hand and every agent configured:
+
+```bash
+pnpm dlx @liriraid/waymark install     # with pnpm
+npx @liriraid/waymark install          # with npm
+```
+
+You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm install -g @liriraid/waymark`) and then `waymark`. The global install alone does not configure your agents: pnpm skips, without a word, whatever a package wants to run at install time, and Waymark shows you its plan before it touches anything.
+
+| Command | What it does |
+|---|---|
+| `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them. From `pnpm dlx` or `npx` it also leaves the global command |
+| `waymark update` | Gets the latest published version and installs it over yours, the global command included |
+| `waymark doctor` | Checks the installed files, the signature, the hooks and what your project still needs |
+| `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
+| `waymark version` | The version of the program and the installed one |
+| any other | Goes to the install as it is: `waymark tasks`, `waymark check`, `waymark cost`, `waymark evaluate --all`… |
+
+| Option of `install` and `update` | |
+|---|---|
+| `--agents claude,codex` | Only those agents. With no option, all that are found |
+| `--no-global` | Does not install the global command |
+| `--dry-run` | Shows the plan and writes nothing |
+| `--yes` | Does not ask. Without a terminal to ask in, nothing is written unless you pass it |
+
+It speaks Spanish or English, as your system does (`WAYMARK_LANG=en` chooses).
+
+## What it touches, and what it does not
+
+1. It compares its own files with the manifest and checks its signature. If they do not match, it installs nothing. With no `ssh-keygen` on the machine it says that the signature could not be checked.
+2. It copies what is there to `~/.waymark-backups/<date>-cli/`.
+3. It replaces each Waymark skill in `~/.agents/skills` whole. What your skills learned, the files you added and the skills you mapped are kept. A skill that is not Waymark's is not touched.
+4. It registers the hooks and writes the marked block in each agent's instructions file. The rest of those files stays as it was.
+5. It never touches your memory (`~/.waymark`), your projects' `.waymark/`, engram, your MCP servers or your sessions.
+
+Open new sessions when it ends: one that was open still runs the old hooks. In Codex, open `/hooks` and trust Waymark's.
+
+## When it stops
+
+| It says | What to do |
+|---|---|
+| Another framework already governs your agents | Ask your agent to install Waymark with [INSTALL.md](../INSTALL.md) §1.1, where you choose who leads |
+| `skill: <name>` failed | A folder is in use. Close the terminal or editor open in it and run it again; the old skill is still in place |
+| The global command could not be installed | Your agents are configured. Run the command it shows; with pnpm, `pnpm setup` once if it has no global folder |
+| No supported agent was found | Open your agent once, so its folder exists, or see the [adapters](../adapters) |
+
+## The notice of a new version
+
+| Where | How you hear it |
+|---|---|
+| Claude Code | The hook shows it, once per session, at the start or at your next message |
+| The terminal | After any `waymark` command, while you are behind |
+| The other agents with Waymark's hooks | The agent says it in its first reply |
+
+It reads the version npm serves, so it is announced only when it can be installed, and it looks at most every two hours. Nothing about you or your project is sent. `WAYMARK_NO_REFRESH=1` stops it from looking.
+
+Installs of 2.0.21 or older have no such notice: run the install command once by hand.

@@ -54,6 +54,7 @@ import { claudeDir } from './agents/paths.mjs';
 import { engramBin, engramStatus, enginePin } from './engram.mjs';
 import { learnedEntries } from './learned.mjs';
 import { pack } from './pack.mjs';
+import { fetchLatest } from './lib/latest.mjs';
 import { newer } from './lib/version.mjs';
 import { trackedProjectSkills } from './skill-links.mjs';
 import { waymarkHome as HOME, norm } from './lib/paths.mjs';
@@ -77,10 +78,8 @@ export async function update() {
   const repo = process.env.WAYMARK_REPO || 'LiriRaid/waymark';
   const installed = read(path.join(SCRIPTS, '..', 'VERSION')).trim();
   try {
-    // WAYMARK_UPDATE_URL points the check at another file holding the version (the tests serve one from localhost)
-    const res = await fetch(process.env.WAYMARK_UPDATE_URL || `https://raw.githubusercontent.com/${repo}/main/skills/waymark/VERSION`, { signal: AbortSignal.timeout(3000) });
-    const latest = res.ok ? (await res.text()).trim() : '';
-    if (installed && latest && newer(latest, installed)) return `update: Waymark ${installed} → ${latest}. Offer it (Actualizar ahora / Más tarde / Ver cambios): "Actualizar ahora" → INSTALL.md §9 from https://github.com/${repo}; "Ver cambios" → CHANGELOG.md entries since ${installed}.`;
+    const latest = await fetchLatest();
+    if (installed && latest && newer(latest, installed)) return `update: Waymark ${installed} → ${latest}. Tell the user, with the command that updates every agent: npx @liriraid/waymark@latest update (they run it, or you do on their yes). What changed: CHANGELOG.md entries since ${installed}, https://github.com/${repo}.`;
   } catch {}
   return '';
 }

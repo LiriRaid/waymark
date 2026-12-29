@@ -84,6 +84,7 @@ In `procedures.md` (same folder), one section per task:
 | `ui.build` | `ui-build` (via `dept-frontend`) | Layout and responsive implementation | L1 |
 | `test.browser` | `browser-verify` | Evidence: the eyes at the end of a seen change (measurements, screenshots, responsive); a keyboard pass when the user asks | — |
 | `ui.library` | the UI library's MCP, if the user has one (e.g. `primeng`); else `library-docs` | Component a11y and theming tokens | L1 |
+| `ui.loading` | `loading-states` | Skeletons, a jump or a double load while data arrives | L1 |
 | `docs.library` | `library-docs` (→ the docs MCP servers the user has) | WCAG, ARIA APG, styling-system docs | Q |
 | `contrast.check` | none yet → waymark `references/skills.md` | Automated contrast and color-blindness checks | — |
 

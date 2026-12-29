@@ -39,7 +39,7 @@ test('10b: the block tells the agent that only the user can lift it, and how: th
   reset();
   const d = proj();
   const msg = checkSensitive(read(d), d, 's1') || '';
-  assert.match(msg, /only the user can allow it: a message in the chat does not/);
+  assert.match(msg, /needs the user's permission\. Their own message that names the file and allows it is enough/);
   assert.match(msg, /Sensitive allow: [^"]*\.env\.local/);
   for (const label of WINDOW) assert.ok(msg.includes(label), label);
   assert.match(msg, /never write down what you read/);

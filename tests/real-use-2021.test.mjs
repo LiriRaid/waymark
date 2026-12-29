@@ -416,7 +416,7 @@ test('17c: the denial of a .env file points to .env.example; the denial of a key
   const dir = tmpRepo({ '.env.development': 'PORT=1\n', '.env.example': 'PORT=\n' });
   const env = ToolHook.checkSensitive({ reads: [path.join(dir, '.env.development')] }, dir, 's17c-1');
   assert.match(env || '', /\.env\.example/, 'the way to the ports and URLs with no secret');
-  assert.match(env || '', /only the user can allow it/, 'who may allow what does not change');
+  assert.match(env || '', /needs the user's permission/, 'who may allow what does not change');
   const key = ToolHook.checkSensitive({ reads: [path.join(os.homedir(), '.ssh', 'id_rsa')] }, dir, 's17c-2');
   assert.ok(key, 'a private key stays denied');
   assert.doesNotMatch(key || '', /\.env\.example/, 'counter-example: the pointer is for .env files only');

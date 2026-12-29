@@ -1,10 +1,10 @@
 # Waymark
 
-**The supply chain of AI-agent work.** Provenance, evidence and verification for every change an AI agent makes to your code. Every change goes through defined stages: the department that owns it, **your** decision among the optimal options, evidence, gates and review. It comes out with a verifiable record: what it was built with, who decided what and when, what was proven, which commit it produced.
+**The supply chain of AI-agent work.** Provenance, evidence and verification for every change an AI agent makes to your code. Every change goes through defined stages: the department that owns it, decisions said and yours to refute, evidence, gates and review. It comes out with a verifiable record: what it was built with, who decided what and when, what was proven, which commit it produced.
 
 For Claude Code, Codex, Cursor, Gemini CLI, OpenCode and any agent that reads [Agent Skills](https://agentskills.io) (`SKILL.md`).
 
-A *waymark* is the sign that marks a trail: it shows the way, and you choose the path. Agents often reach the right answer only after many attempts: they guess APIs, edit the wrong element, rebuild what the project already has, forget yesterday's fix and take decisions you would not have taken. Waymark shortens that path. At every real decision the agent lays out the optimal options with their files, risk and cost and marks the one it recommends; **you decide**, because the recommended one may not be what you need.
+A *waymark* is the sign that marks a trail: it shows the way, and you choose the path. Agents often reach the right answer only after many attempts: they guess APIs, edit the wrong element, rebuild what the project already has, forget yesterday's fix and take decisions you would not have taken. Waymark shortens that path. The agent takes the option it would recommend and tells you in one line what it decided and why, so you can refute it. What cannot be undone, leaves your machine, changes something you did not ask for or has no clearly better option, **you decide**.
 
 It is not an orchestrator and it spawns no agent pipelines. It is a set of skills that makes the agent work like a software company. Every non-trivial task goes through the **department** that owns it. The department decides:
 
@@ -30,13 +30,13 @@ What it records, and where each statement is tested:
 |---|---|
 | One record per task, chained by hash; an edited, deleted or re-chained log is detected | `tests/supply-chain.test.mjs`, `tests/verify.test.mjs` |
 | The log is anchored in git (`refs/notes/waymark-anchor`) and a clone rebuilds its memory from git | `tests/supply-chain.test.mjs`, `tests/memory-chain.test.mjs` |
-| Your decision is the answer you gave in the choice window, recorded as given with its position before or after the first change | `tests/hooks.test.mjs` |
+| Your decision is the answer you gave in the choice window, recorded as given; what the agent decided by itself is recorded as said | `tests/hooks.test.mjs`, `tests/asks.test.mjs` |
 | Gates, tests, review and build are computed by the hooks from the tool calls, not declared by the agent | `skills/waymark/routine.json`, `tests/integrity.test.mjs` |
 | Evidence is checked against the task's tool calls; a fact no call shows is marked | `tests/supply-chain.test.mjs` |
 | Each record pins the rules that governed it (department, procedures, `routine.json`, profiles) by hash | `tests/verify.test.mjs` |
 | The cost of each task is split into routine, work and reply | `tests/hooks.test.mjs`, `docs/audit-context.md` |
 | The review is required where the risk is: L3, a sensitive path, many files or lines | `tests/risk.test.mjs` |
-| Reading or editing secret-bearing paths is blocked where the agent's hook runs before the tool | `tests/guard.test.mjs` |
+| Reading or editing secret-bearing paths stops until you allow it, where the agent's hook runs before the tool | `tests/guard.test.mjs`, `tests/asks.test.mjs` |
 | `node "<skills-dir>/waymark/scripts/waymark.mjs" verify` checks the chain, the installed files against `MANIFEST.json` and the release signature; `attest` exports one task | `tests/verify.test.mjs` |
 | Stack profiles for 14 stack profiles (plus a generic one) and 6 architectures, measured on eight outside repositories | `skills/waymark/stacks`, `tests/external.test.mjs` |
 
@@ -67,7 +67,7 @@ A software supply chain tracks how an artifact was built: its inputs, the steps 
 
 How good is it, in numbers: `node "<skills-dir>/waymark/scripts/waymark.mjs" scorecard` (from this repository's root) scores Waymark against 13 weighted criteria, from the provenance and tamper evidence of the chain to token cost, agnosticism, reuse of earlier evidence and tasks done as asked. Every check is a file, a pattern, a command's exit or a number measured from the records; what is not built scores 0 and names the plan point that adds it, and the total is never rounded up. The weights, checks and thresholds are locked by a hash in [`docs/adr/0028-scorecard.md`](docs/adr/0028-scorecard.md), so the target cannot move without a new decision record.
 
-Where it stands for the 2.0.22 build (2026-11-27, measured on this repository): **98.4 %**. Red checks: 8.9 (the median task of this repository, 31.4 M tokens against ≤ 15 M: its own tasks are L3, and the closing of 2.0.22 is one of them) and 9.9 (every recorded task was closed by one agent); the rest are green. The total is never rounded up.
+Where it stands for the 2.0.23 build (2026-12-29, measured on this repository before its first real tasks): **93 %**. Red checks: 5.1 (recent tasks that passed every testigo, 0.667 against 0.95), 8.9 (the median task of this repository, 34.4 M tokens against ≤ 15 M: its tasks are releases) and 9.9 (the recent tasks were closed by one agent). Three more (8.6, 8.7 and 11.2) cannot be measured until tasks run on this version. The total is never rounded up.
 
 What it is not: an SBOM or a dependency audit. Dependencies are `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
 
@@ -114,21 +114,21 @@ Hooks differ by agent, so what Waymark can stop differs too. The tables are gene
 | Droid | yes | yes | yes | yes | yes |
 | Amp | yes | yes | yes | yes | yes |
 
-**What each agent enforces.** *enforced*: a hook runs and can refuse a call that needs a permission (a sensitive path, a push) or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.
+**What each agent enforces.** *enforced*: a hook runs and can stop a call that needs a permission (a sensitive path, a push) to ask the user, or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.
 
-| Agent | End-of-turn checks | Decision gate and commit trailer | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |
+| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |
 |---|---|---|---|---|---|---|---|
-| Claude Code | enforced | enforced | enforced | prevent | prevent | detect | enforced |
-| Codex | enforced | enforced | enforced | prevent | detect | detect | enforced |
-| Gemini CLI | enforced | enforced | enforced | prevent | detect | detect | enforced |
-| OpenCode | enforced | enforced | enforced | prevent | detect | detect | enforced |
-| Cursor | enforced | enforced | enforced | prevent | detect | detect | enforced |
-| Antigravity | enforced | enforced | enforced | prevent | detect | detect | advisory |
-| Kiro | enforced | enforced | enforced | prevent | detect | detect | advisory |
-| Copilot CLI | enforced | enforced | enforced | prevent | detect | detect | advisory |
-| Qwen Code | enforced | enforced | enforced | prevent | prevent | detect | enforced |
-| Droid | enforced | enforced | enforced | prevent | prevent | detect | enforced |
-| Amp | enforced | enforced | enforced | prevent | prevent | detect | enforced |
+| Claude Code | enforced | its own prompt | enforced | prevent | prevent | detect | enforced |
+| Codex | enforced | choice window | enforced | prevent | detect | detect | enforced |
+| Gemini CLI | enforced | choice window | enforced | prevent | detect | detect | enforced |
+| OpenCode | enforced | choice window | enforced | prevent | detect | detect | enforced |
+| Cursor | enforced | choice window | enforced | prevent | detect | detect | enforced |
+| Antigravity | enforced | its own prompt | enforced | prevent | detect | detect | advisory |
+| Kiro | enforced | choice window | enforced | prevent | detect | detect | advisory |
+| Copilot CLI | enforced | choice window | enforced | prevent | detect | detect | advisory |
+| Qwen Code | enforced | choice window | enforced | prevent | prevent | detect | enforced |
+| Droid | enforced | choice window | enforced | prevent | prevent | detect | enforced |
+| Amp | enforced | choice window | enforced | prevent | prevent | detect | enforced |
 
 Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no session start and no documented way to hand the model context (a pre-hook can only exit 2 with stderr), so it cannot carry a card, a task ID, a record or a Cierre); Crush (one event only (PreToolUse), so it cannot carry a card, a task ID, a record or a Cierre).
 <!-- agent-matrix:end -->
@@ -136,13 +136,69 @@ Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no
 
 ## Install
 
-Tell your agent:
+**One command does everything:** it configures every agent of your user and leaves the `waymark` command global.
+
+| With | Run |
+|---|---|
+| **pnpm** | `pnpm dlx @liriraid/waymark install` |
+| **npm** | `npx @liriraid/waymark install` |
+
+It finds your agents (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), checks its own files against the signed manifest, shows you the plan, asks, makes a backup and installs. Open new sessions when it ends.
+
+After that, from any terminal:
+
+```bash
+waymark update       # the latest version, in every agent and in the global command
+waymark doctor       # checks the install
+waymark uninstall    # takes it out; your memory stays
+waymark tasks        # and every other Waymark command
+```
+
+<details>
+<summary>In two steps, with a global install first</summary>
+
+```bash
+pnpm add -g @liriraid/waymark      # or: npm install -g @liriraid/waymark
+waymark install
+```
+
+The first line only installs the command. It does not configure your agents: pnpm skips what a package wants to run at install time, and Waymark changes nothing before you have seen its plan.
+
+</details>
+
+| What | Where it goes |
+|---|---|
+| The `waymark` command | the global folder of pnpm or npm |
+| The skills | `~/.agents/skills`, one copy for every agent (Claude Code gets links) |
+| Hooks and rules | each agent's own folder |
+| Your memory and preferences | `~/.waymark`, created if missing and never replaced |
+
+Every option: [docs/cli.md](docs/cli.md). What it will ask you while you work, and what it will not: [docs/permissions-and-decisions.md](docs/permissions-and-decisions.md).
+
+### Coming from an earlier version
+
+Run the same command over it: no need to uninstall first. It replaces the old skills whole, updates the hooks and the rules, and keeps what your skills learned. If you uninstall before, that learning stays only in the backup.
+
+> **On 2.0.21 or older** no notice of a new version ever reaches you: run the command once by hand.
+
+| | Up to 2.0.22 | From 2.0.23 |
+|---|---|---|
+| Install | ask an agent to follow `INSTALL.md` | one command, for every agent at once |
+| Update | a reinstall made by the agent, step by step | `waymark update` |
+| New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others |
+| A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
+| Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |
+| Large tasks | subtasks, and each decision asked in a window | the plan first, by tasks and subtasks, with its decisions said; two agents argue over it when it is hard (`judgement`) |
+
+### With your agent
+
+If you prefer that your agent does it, or npm is not available, tell it:
 
 > **Install Waymark from https://github.com/LiriRaid/waymark following its INSTALL.md**
 >
 > *(en español: "Instálame Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md")*
 
-There is no installer script. [`INSTALL.md`](INSTALL.md) is written **for the agent**, and the agent runs it step by step:
+[`INSTALL.md`](INSTALL.md) is written **for the agent**. It does the same by hand, and also what the command leaves to you (steps 3 and 7):
 
 1. Detects which agent it is and where that agent keeps skills and instructions ([`adapters/`](adapters)).
 2. Clones the repo and backs up anything already installed.
@@ -155,7 +211,7 @@ There is no installer script. [`INSTALL.md`](INSTALL.md) is written **for the ag
 
 It can configure every agent on the machine in one run (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…); all of them share the same memory, so you can **start a task in one agent and continue it in another**: `.waymark/tasks.md` and the git notes say where the work stands, and engram what each task learned. Known agents are data (`skills/waymark/scripts/agents/agents.json`: Copilot CLI, Kiro and Antigravity with their hooks, and Windsurf, Qwen Code and others with the pointer, besides the five above). An agent Waymark does not know is detected by its home folder: it gets the pointer to `.waymark/tasks.md`, and writing its adapter is a procedure (`docs/adr/0022`). The task records are git notes, so they travel with the repo: in a repo with Waymark memory the session hook makes fetches bring them, and another machine sees what this one did (`docs/adr/0020`).
 
-When a new version is published, `node "<skills-dir>/waymark/scripts/waymark.mjs" check` reports it (the session hook asks the agent to run it once a week) and the agent asks whether to update. **Update** without reinstalling: *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"*. The agent compares `VERSION`, shows the [CHANGELOG](CHANGELOG.md), keeps what your skills learned and replaces the rest. The same sentence with "uninstall" removes it (`uninstall.mjs`). Node.js 18+ is required: the skill links, the hooks, the status line and every script run on it.
+**When a new version is published on npm**, Claude Code shows it to you at the start of a session or at your next message, `waymark` says it after any command in the terminal, and in the other agents the agent tells you. It is looked for every two hours at most. Node.js 18+ is required: the skill links, the hooks, the status line and every script run on it.
 
 ## Built to save tokens
 
@@ -164,12 +220,12 @@ Nothing is preloaded "just in case". Loading is layered:
 <!-- size:begin (generated by `node skills/waymark/scripts/size.mjs --readme`; tests/docs.test.mjs checks it against the same command) -->
 | Part | Loaded | What it is | Characters |
 |---|---|---|---|
-| instructions block | every session | instructions block in CLAUDE.md / AGENTS.md: levels, routing, the testigos, memory | 6,494 |
-| skill descriptions | every session | Waymark's 17 skill descriptions, which the agent lists | 3,061 |
-| reminder (full) | every prompt | the rule line of the per-prompt reminder (the task ID, stack and git line come on top) | 93 |
+| instructions block | every session | instructions block in CLAUDE.md / AGENTS.md: levels, routing, the testigos, memory | 6,468 |
+| skill descriptions | every session | Waymark's 19 skill descriptions, which the agent lists | 3,323 |
+| reminder (full) | every prompt | the rule line of the per-prompt reminder (the task ID, stack and git line come on top) | 89 |
 | reminder (short) | every prompt after a reply that followed the routine | the short reminder | 37 |
-| protocol L2 | an L2 task | the protocol an L2 reads | 4,486 |
-| protocol L3 | an L3 task | the protocol an L3 reads (L2 and L3 parts) | 6,434 |
+| protocol L2 | an L2 task | the protocol an L2 reads | 4,404 |
+| protocol L3 | an L3 task | the protocol an L3 reads (L2 and L3 parts) | 6,386 |
 | held message (frame) | only after the context brake | the line the session hook adds for a held message, before the user's own words (carried whole, once) | 81 |
 <!-- size:end -->
 
@@ -243,7 +299,10 @@ skills/
                        instructions.md (block for CLAUDE.md / AGENTS.md), private-layer/
   dept-product  dept-architecture  dept-frontend  dept-ux-ui  dept-backend
   dept-data  dept-security  dept-qa  dept-devops  dept-devex          ← 10 departments (SKILL.md + procedures.md)
-  ui-build  ui-refine  ui-system  ui-audit  browser-verify  library-docs   ← own tool skills
+  ui-build  ui-refine  ui-system  ui-audit  loading-states
+  browser-verify  library-docs  judgement                             ← own tool skills
+cli/                   the `waymark` command (npm: @liriraid/waymark)
+docs/                  cli.md, permissions-and-decisions.md, the decision records (adr/)
 adapters/              per-agent paths and MCP registration
 INSTALL.md             install / update / uninstall, written for the agent
 scripts/export.mjs     copy your installed (improved) skills back into the repo
@@ -275,7 +334,7 @@ When a department needs a capability no installed skill provides, the agent inst
 
 ### Tool skills that grow
 
-`ui-build`, `ui-refine`, `ui-system`, `ui-audit`, `browser-verify` and `library-docs` are original skills. Each one is owned by a department and starts with a precondition that loads that department first. They grow as you work through `patterns/`, `rules/`, `facts/` and `## Learned notes`.
+`ui-build`, `ui-refine`, `ui-system`, `ui-audit`, `loading-states`, `browser-verify`, `library-docs` and `judgement` are original skills. Each one is owned by a department and starts with a precondition that loads that department first. They grow as you work through `patterns/`, `rules/`, `facts/` and `## Learned notes`.
 
 `library-docs` routes documentation lookups to the right MCP server: `angular-cli` for Angular, `primeng` for PrimeNG and `context7` for everything else.
 
@@ -413,6 +472,10 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0076 · "Closed clean" per level is a measure beside parcial, and the lock of the card does not move](docs/adr/0076-closed-clean-is-a-measure-beside-parcial-and-the-lock-does-not-move.md)
 - [0077 · The Stop's notice stays in the record where an agent has no documented field to show it](docs/adr/0077-the-stop-notice-stays-in-the-record-where-an-agent-has-no-documented-field.md)
 - [0078 · The prompt hook's read of the notes is measured and left as it is](docs/adr/0078-the-prompt-hooks-notes-read-is-measured-and-left-as-it-is.md)
+- [0079 · The pre-tool hook asks the user in the agent's own prompt, and never blocks](docs/adr/0079-the-pre-tool-hook-asks-the-user-in-the-agents-own-prompt-and-never-blocks.md)
+- [0080 · The agent takes the option it recommends and says it; the user is asked only what is theirs](docs/adr/0080-the-agent-takes-the-option-it-recommends-and-says-it-the-user-is-asked-what-is-theirs.md)
+- [0081 · Two agents argue over a plan when no option is clearly better, and the rework seen becomes a skill](docs/adr/0081-two-agents-argue-over-a-plan-when-no-option-is-clearly-better.md)
+- [0082 · Waymark is a command line too, the update notice reaches the user, and a release is signed on main](docs/adr/0082-waymark-is-a-command-line-and-the-update-notice-reaches-the-user.md)
 <!-- adr-index:end -->
 
 ## Contributing back

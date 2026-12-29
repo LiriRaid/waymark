@@ -85,7 +85,7 @@ test('adapter-new: a draft that breaks the list is told which cases, and does no
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("permissionDecision: 'deny'", "permissionDecision: 'nope'"));
   const bad = cli(repo, home, 'crush', ...FLAGS, '--install'); // the yes is asked of a draft that does not pass
   assert.equal(bad.status, 1, bad.stdout);
-  assert.match(bad.stdout, /conformance: \d+ of \d+ checks pass · \d+ fail: .*gate\.edit-denied-before-the-choice-window/);
+  assert.match(bad.stdout, /conformance: \d+ of \d+ checks pass · \d+ fail: .*guard\.shell-naming-a-secret-is-denied/);
   assert.match(bad.stdout, /the draft in /, 'the draft already there is judged as it is');
   assert.match(bad.stdout, /not installed: a new adapter passes the conformance list or it does not install/);
   assert.equal(fs.existsSync(path.join(agentsDir, 'crush.mjs')), false, 'a draft that fails is never installed');

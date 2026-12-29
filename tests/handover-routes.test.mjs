@@ -124,7 +124,7 @@ test('13: a reply that routes itself as a question while it changes files is gat
   assert.deepEqual(openTaskRoute([...open, ...reply]), { level: 3, dept: 'dept-architecture' }, 'the route of the task still open');
   assert.equal(inheritedRoute([...open, ...reply]), null, 'an inherited route is for a reply with no line at all, as before');
   const state = (n) => path.join(os.tmpdir(), `wm-route-gate-${process.pid}-${n}.json`);
-  assert.match(checkDecision(FILE, [...open, ...reply], 's-route', state(1)) || '', /L3 decision gate/, 'gated as the L3 task it continues, not as a question');
+  assert.match(checkDecision(FILE, [...open, ...reply], 's-route', state(1)) || '', /this L3 task is changing files/, 'gated as the L3 task it continues, not as a question');
   const pure = [prompt('¿qué hace el módulo?'), say('Waymark → Q · dept-backend')];
   assert.match(checkDecision(FILE, pure, 's-route', state(2)) || '', /routed as a question/, 'counter-example: a pure question still gets the re-route notice');
   const closed = [prompt('arma el módulo'), say('Waymark → L3 · dept-architecture'), say('## Cierre · 2026-10-29 · T1\nResultado: hecho'), ...reply];

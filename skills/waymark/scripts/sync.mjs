@@ -40,7 +40,8 @@ const DEPT_KEYWORDS = {
   'dept-backend': /\b(api|backend|server|endpoint|rest|graphql|webhook|queue|job|microservice|rails|nest|django|express)\b/i,
   'dept-data': /\b(database|sql|postgres|mysql|mongo|migration|schema|query|cache|redis|etl|data)\b/i,
   'dept-security': /\b(security|auth|oauth|jwt|vulnerab|owasp|secret|pentest|cve)\b/i,
-  'dept-qa': /\b(test|testing|qa|playwright|cypress|jest|vitest|pytest|coverage|review|lint|verify)\b/i,
+  'dept-qa': /\b(test|testing|qa|playwright|cypress|jest|vitest|pytest|coverage|lint|verify)\b/i,
+  'dept-review': /\b(code review|review|reviewer|judge|judgement|second opinion)\b/i,
   'dept-devops': /\b(deploy|docker|kubernetes|ci|cd|pipeline|github actions|terraform|cloud|aws|gcp|azure|git|release)\b/i,
   'dept-architecture': /\b(architecture|refactor|pattern|design pattern|clean code|ddd|hexagonal|modular)\b/i,
   'dept-product': /\b(requirement|user story|prd|roadmap|product|spec|planning)\b/i,
@@ -203,7 +204,7 @@ function render(map, installed, mcpNames, projects) {
     return installed.has(name) ? 'installed' : 'missing';
   };
   const mcpStatus = (name) => (mcpNames.has(name) ? 'configured' : 'missing');
-  const depts = ['dept-product', 'dept-architecture', 'dept-frontend', 'dept-ux-ui', 'dept-backend', 'dept-data', 'dept-security', 'dept-qa', 'dept-devops', 'dept-devex'];
+  const depts = ['dept-product', 'dept-architecture', 'dept-frontend', 'dept-ux-ui', 'dept-backend', 'dept-data', 'dept-security', 'dept-qa', 'dept-review', 'dept-devops', 'dept-devex'];
   const lines = [
     '# Skill Registry',
     '',

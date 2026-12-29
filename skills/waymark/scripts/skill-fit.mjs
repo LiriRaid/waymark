@@ -19,7 +19,7 @@ import { readJson } from './lib/fs.mjs';
 const HOME = os.homedir();
 const LOCAL = process.env.WAYMARK_HOME || path.join(HOME, '.waymark');
 const PROJECTS = process.env.WAYMARK_CLAUDE_PROJECTS || path.join(claudeDir(), 'projects');
-const SETTINGS = process.env.WAYMARK_CLAUDE_SETTINGS || path.join(claudeDir(), 'settings.json');
+export const SETTINGS = process.env.WAYMARK_CLAUDE_SETTINGS || path.join(claudeDir(), 'settings.json');
 const PLUGINS = process.env.WAYMARK_CLAUDE_PLUGINS || path.join(claudeDir(), 'plugins', 'installed_plugins.json');
 const SKILLS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MAP = path.join(SKILLS_ROOT, 'waymark', 'skill-map.json');

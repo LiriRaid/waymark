@@ -2,6 +2,30 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
+## 2.0.23 — Waymark that asks instead of blocking, decides what it can recommend, and installs as a command
+Two weeks of real use of 2.0.22 (Claude Code, Codex, OpenCode, Antigravity) were read from the sessions. The pre-tool hook refused 51 calls in 27 of 47 sessions, and of 256 questions with a recommended option the user took another one once. This release changes both. Design/UI and the machine learning moved to 2.0.24.
+
+**Improvements**
+- **The pre-tool hook asks and never blocks (ADR 0079).** What needs your permission (a secrets file, another repository, a push, a pull request…) opens your agent's own permission prompt, also in bypass mode, and your yes runs that same call. It is remembered: a file or a site for the session, a repository for the project. Writing "puedes leer el .env" in your message counts too. Claude Code and Antigravity; the other agents ask in their choice window.
+- **The agent decides what it can recommend (ADR 0080).** It says it in one line, `Decidí: <what> ← <why>`, for you to refute, and asks only what cannot be undone, leaves the machine, changes what you did not ask for or has no clearly better option. L2 and L3 start with the plan by subtasks, and review findings with a clear fix are applied and listed.
+- **`judgement` (ADR 0081).** Two agents argue over an L3 plan or a hard decision, and one plan comes out.
+- **`loading-states` and six points for a slow screen (ADR 0081).** The two things that were corrected most in the real use.
+- **A command line (ADR 0082).** `npx @liriraid/waymark install` configures every agent of your user; `waymark update`, `doctor` and `uninstall` do the rest.
+- **The update notice reaches you (ADR 0082).** The hook shows it, once per session and version, also when the version comes out with the session open. An install of 2.0.21 or older cannot show it: update it once by hand.
+
+**Fixes**
+- The advice on a commit with no `Waymark-Task` trailer was computed and never delivered; now it reaches the agent.
+- A document written through a heredoc that only named a key was taken for a read of it.
+- A project with a `package.json` that has nothing to install was told to ask for its package manager.
+- A yes to `.env` also covered `.env.production` next to it.
+- A permission window was recorded as a window with no recommended option.
+- `verify --install` reported another skill in `~/.agents/skills` as a file that differs from the release.
+
+**Changes**
+- The tag and the manifest's signature are made on `main`, after the merge; the tag publishes to npm.
+- 19 skills. The instructions block stays under 6,500 characters.
+- Not in this release: the other agents' own prompts, where they do not document one, and the slowest hook runs seen in the real use (up to 92 s), counted and not yet explained.
+
 ## 2.0.22 — Waymark whose hooks consult instead of block, and that works by level
 The 2.0.21 real use (277 Stop runs in two projects: 34 % a close, 45 % a deferral, 21 % a block; 121 turns left "not evaluated") showed what the supply chain itself got wrong. This release changes how a task is routed, tested, committed and closed; design/UI and the machine learning moved to 2.0.23. The version files (VERSION, plugin.json, BUILD_START) and the manifest signature are the release's, done by the user.
 

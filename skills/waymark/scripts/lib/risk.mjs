@@ -34,10 +34,12 @@ export function loadRisk(root = null, ctx = {}) {
 // The user's own allowed paths: a line `Sensitive allow: <path>, <path>` in ~/.waymark/preferences.md (each entry matches as a
 // fragment of the path, case-insensitive), with the scope the choice window gave it (lib/grants.mjs: always, this task, this session).
 // Read at call time, because the user edits the file between tasks and the hook writes it when they answer.
+// An entry as a pattern. A whole path stops at its own name: `/p/.env` is not `/p/.env.production`; a folder still covers what is in it.
+export const allowPattern = (entry) => slash(entry).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (/^(?:[a-z]:)?\/.*[^\/]$/i.test(slash(entry)) ? '(?![\\w.-])' : '');
 export function userAllow(ctx = {}) {
   try {
     const text = fs.readFileSync(path.join(waymarkHome(), 'preferences.md'), 'utf8');
-    return activeAllow(text, ctx).map((s) => slash(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return activeAllow(text, ctx).map(allowPattern);
   } catch { return []; }
 }
 

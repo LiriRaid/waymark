@@ -30,11 +30,11 @@ export async function agentMatrix() {
   const rows = [];
   for (const a of agents) {
     const ev = eventsOf(a);
-    let readsGuarded = false, preContext = false, out = {};
+    let readsGuarded = false, preContext = false, asks = false, out = {};
     if (a.adapter) {
       const m = await import(`file://${HERE}/agents/${a.adapter}.mjs`);
       try { readsGuarded = !!m.call?.({ tool_name: 'Read', tool_input: { file_path: 'x' }, cwd: '.' })?.reads; } catch {}
-      preContext = !!m.preContext;
+      preContext = !!m.preContext; asks = !!m.asks;
       out = m.out || {};
     }
     const has = (x) => (x ? 'enforced' : 'advisory');
@@ -42,7 +42,7 @@ export async function agentMatrix() {
     rows.push({
       key: a.key, name: a.name || a.key, adapter: a.adapter || null, soon: a.soon || null, events: ev,
       cells: a.adapter ? {
-        stop: has(ev.Stop && out.block), gate: has(ev.PreToolUse && out.deny), brake: has(ev.UserPromptSubmit && out.blockPrompt), hand: ev.PreToolUse && preContext ? 'enforced' : ev.PostToolUse ? 'enforced' : 'advisory',
+        stop: has(ev.Stop && out.block), gate: !(ev.PreToolUse && out.deny) ? 'advisory' : asks ? 'its own prompt' : 'choice window', brake: has(ev.UserPromptSubmit && out.blockPrompt), hand: ev.PreToolUse && preContext ? 'enforced' : ev.PostToolUse ? 'enforced' : 'advisory',
         guard: guarded(ev.PreToolUse && out.deny), reads: guarded(ev.PreToolUse && out.deny && readsGuarded), secrets: guarded(false),
       } : null,
     });
@@ -55,11 +55,11 @@ export function matrixMarkdown(rows) {
   const withHooks = rows.filter((r) => r.adapter), without = rows.filter((r) => !r.adapter);
   const t1 = ['| Agent | SessionStart | UserPromptSubmit | PreToolUse | PostToolUse | Stop |', '|---|---|---|---|---|---|',
     ...withHooks.map((r) => `| ${r.name} | ${EVENTS.map((e) => yes(r.events[e])).join(' | ')} |`)];
-  const t2 = ['| Agent | End-of-turn checks | Decision gate and commit trailer | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |', '|---|---|---|---|---|---|---|---|',
+  const t2 = ['| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |', '|---|---|---|---|---|---|---|---|',
     ...withHooks.map((r) => `| ${r.name} | ${r.cells.stop} | ${r.cells.gate} | ${r.cells.hand} | ${r.cells.guard} | ${r.cells.reads} | ${r.cells.secrets} | ${r.cells.brake} |`)];
   return [
     '**Hook events Waymark registers, per agent** (from `agents/agents.json`):', '', ...t1, '',
-    '**What each agent enforces.** *enforced*: a hook runs and can refuse a call that needs a permission (a sensitive path, a push) or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.', '', ...t2, '',
+    '**What each agent enforces.** *enforced*: a hook runs and can stop a call that needs a permission (a sensitive path, a push) to ask the user, or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.', '', ...t2, '',
     // coming soon: the agent cannot technically carry the chain yet (agents.json `soon`, its reason); outside the count of the scorecard's check 9.1 (docs/adr/0048)
     `Coming soon, no adapter yet (nothing is recorded or checked there): ${without.filter((r) => r.soon).map((r) => `${r.name} (${r.soon})`).join('; ') || 'none'}.${without.some((r) => !r.soon) ? ` Known with no adapter and no reason to wait: ${without.filter((r) => !r.soon).map((r) => r.name).join(', ')}.` : ''}`,
   ].join('\n');

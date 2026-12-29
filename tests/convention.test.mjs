@@ -255,15 +255,15 @@ test('a mass move between layers is stopped once per task with the convention\'s
   assert.equal(T.checkMove('git mv a.txt b.txt', d, 's6', 't1', sf), null, 'counter-example: nothing that exists between layers');
 });
 
-test('through the hook: a mass git mv out of the shared home is denied before it runs, and the files stay where they were', () => {
+test('through the hook: a mass git mv out of the shared home is asked before it runs, and the files stay where they were', () => {
   const d = sharedUi();
   fs.mkdirSync(path.join(d, '.waymark'), { recursive: true }); fs.writeFileSync(path.join(d, '.waymark', 'memory.md'), '# P\n');
   const t = path.join(d, '..', `move-${path.basename(d)}.jsonl`); temps.push(t);
   fs.writeFileSync(t, [{ type: 'user', uuid: 'p1', timestamp: new Date().toISOString(), message: { role: 'user', content: 'mueve los botones a inbox' } }, { type: 'assistant', message: { content: [{ type: 'text', text: 'Waymark → L3 · dept-architecture' }] } }].map((l) => JSON.stringify(l)).join('\n') + '\n');
   const command = 'git mv src/app/shared/button-1 src/app/features/inbox/button-1';
   const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'tool-hook.mjs')], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: d, session_id: 's-move-e2e', transcript_path: t }), encoding: 'utf8', env: process.env });
-  assert.match(r.stdout, /"permissionDecision":"deny"/, r.stdout + r.stderr);
-  assert.match(r.stdout, /a structural change.*CONTRADICTS/);
+  assert.match(r.stdout, /"permissionDecision":"ask"/, r.stdout + r.stderr);
+  assert.match(r.stdout, /cambio de estructura: 3 files.*Contradice la convención/);
   assert.ok(fs.existsSync(path.join(d, 'src', 'app', 'shared', 'button-1', 'button-1.component.css')));
 });
 

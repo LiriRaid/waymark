@@ -143,35 +143,36 @@ test('3e-1b decision gate: the previous task\'s question does not open a new tas
     ts(prompt('ahora otra cosa', 'g2'), 10), ts(say('Waymark → L1 · dept-backend'), 11)];
   assert.equal(checkDecision(FILE, lines, 's-close', path.join(home, `gate-${n++}.json`), cwd), null, 'no close recorded: the 3e-1 window still sees the question');
   appendRecord(cwd, { id: `${DAY} · T2`, session: 's-close', at: '2026-10-04T11:06:00.000Z' });
-  assert.match(checkDecision(FILE, lines, 's-close', path.join(home, `gate-${n++}.json`), cwd) || '', /L1 decision gate/);
+  assert.match(checkDecision(FILE, lines, 's-close', path.join(home, `gate-${n++}.json`), cwd) || '', /this L1 task is changing files/);
 });
 
-test('decision gate (strict): denies every change until the user was asked in the choice window', () => {
+test('decision advice (ADR 0079, 0080): a change with nothing decided is told once per prompt, never stopped', () => {
   const state = path.join(home, `gate-${n++}.json`);
   const lines = [prompt('agrega reintentos', 'u1'), say('Waymark → L2 · dept-backend · skills: …'), call('Read', { file_path: FILE })];
   const deny = checkDecision(FILE, lines, 's1', state);
-  assert.match(deny, /decision gate/);
-  assert.match(deny, /AskUserQuestion/);
-  assert.match(checkDecision(FILE, lines, 's1', state) || '', /decision gate/, 'the retry is denied too');
-  assert.match(checkDecision(FILE, [...lines, prompt('otra cosa', 'u2'), say('Waymark → L2 · dept-backend')], 's1', state) || '', /decision gate/, 'a new prompt is gated again');
+  assert.match(deny, /is changing files/);
+  assert.match(deny, /Decidí: <what> ← <why>/);
+  assert.match(deny, /The change goes on/);
+  assert.equal(checkDecision(FILE, lines, 's1', state), null, 'told once');
+  assert.match(checkDecision(FILE, [...lines, prompt('otra cosa', 'u2'), say('Waymark → L2 · dept-backend')], 's1', state) || '', /is changing files/, 'a new prompt is told again');
 });
 
-test('decision gate: L1 too (the user decides every real decision); silent after a choice, for Q and for memory files', () => {
+test('decision advice: L1 too; silent after a choice, for Q and for memory files', () => {
   const state = path.join(home, `gate-${n++}.json`);
   const asked = [prompt('agrega reintentos'), say('Waymark → L2 · dept-backend'), PROC('dept-backend'), PACK(), call('AskUserQuestion', { questions: [] }), answered('Q', ['A', 'B'], 'A')];
   assert.equal(checkDecision(FILE, asked, 's2', state), null);
-  assert.match(checkDecision(FILE, [prompt('typo'), say('Waymark → L1 · dept-frontend')], 's2', state) || '', /L1 decision gate/);
-  assert.equal(checkDecision(FILE, [prompt('¿cómo?'), say('Waymark → Q · dept-qa')], 's2', path.join(home, `gate-${n++}.json`)) === null, false, 'a Q turn that edits is stopped');
+  assert.match(checkDecision(FILE, [prompt('typo'), say('Waymark → L1 · dept-frontend')], 's2', state) || '', /this L1 task is changing files/);
+  assert.equal(checkDecision(FILE, [prompt('¿cómo?'), say('Waymark → Q · dept-qa')], 's2', path.join(home, `gate-${n++}.json`)) === null, false, 'a Q turn that edits is told to re-route');
   assert.equal(checkDecision(path.join(os.homedir(), '.waymark', 'projects', 'x.md'), [prompt('x'), say('Waymark → L3 · dept-architecture')], 's2', state), null);
 });
 
-test('decision gate: a turn routed Q that edits must re-route (once), then the normal gate applies', () => {
+test('decision advice: a turn routed Q that edits is told to re-route, once; re-routed, it is told as any task', () => {
   const state = path.join(home, `gate-${n++}.json`);
   const q = [prompt('¿se puede mover el modal?', 'uq'), say('Waymark → Q · dept-frontend · skills: dept-frontend')];
   assert.match(checkDecision(FILE, q, 's3', state), /routed as a question/);
-  assert.match(checkDecision(FILE, q, 's3', state) || '', /L2 decision gate|decision gate/, 'after the re-route notice the strict gate still applies');
-  assert.match(checkDecision(FILE, [...q, say('Waymark → L2 · dept-frontend · skills: ui-build')], 's3', state) || '', /L2 decision gate/, 'the last routing line wins');
-  assert.match(checkDecision(FILE, [...q, call('Skill', { skill: 'dept-frontend', args: 'L2' })], 's3', state) || '', /L2 decision gate/, 'a re-route by tool call wins (mid-turn text is not persisted)');
+  assert.equal(checkDecision(FILE, q, 's3', state), null, 'told once');
+  assert.match(checkDecision(FILE, [...q, say('Waymark → L2 · dept-frontend · skills: ui-build')], 's3', path.join(home, `gate-${n++}.json`)) || '', /this L2 task is changing files/, 'the last routing line wins');
+  assert.match(checkDecision(FILE, [...q, call('Skill', { skill: 'dept-frontend', args: 'L2' })], 's3', path.join(home, `gate-${n++}.json`)) || '', /this L2 task is changing files/, 'a re-route by tool call wins (mid-turn text is not persisted)');
 });
 
 test('decision gate: procedure and mem_search are not denied any more (recorded and scored at the end)', () => {
@@ -179,23 +180,21 @@ test('decision gate: procedure and mem_search are not denied any more (recorded 
   assert.equal(checkDecision(FILE, asked, 's4', path.join(home, `gate-${n++}.json`)), null);
 });
 
-test('3c: the gate asks every work-shaping decision first and offers the browser; the branch is the user\'s, never pushed', () => {
+test('3c: the advice says what is the user\'s to decide; the branch and the browser are never offered', () => {
   const repo = fs.mkdtempSync(path.join(os.homedir(), '.wm-branch-')); // outside temp, which the gate exempts
   temps.push(repo);
   spawnSync('git', ['init', '-q', '-b', 'feat/other-work'], { cwd: repo });
   const deny = checkDecision(path.join(repo, 'a.ts'), [prompt('x', 'ubr'), say('Waymark → L2 · dept-backend')], 's7', path.join(home, `gate-${n++}.json`), repo);
   assert.ok(!/feat\/other-work|include where the work goes/.test(deny), 'no branch option pushed');
-  assert.match(deny, /every decision that shapes the work/);
-  assert.match(deny, /Never offer or recommend browser verification beyond the eyes/, 'ADR 0047: only the eyes, never an offer');
-  assert.ok(!/test user|Playwright when/.test(deny));
-  assert.match(deny, /Later questions only confirm; the user's answer is recorded as is/);
+  assert.match(deny, /only what is the user's: it cannot be undone, it leaves the machine, it changes behavior they did not ask to change, or no option is clearly better/);
+  assert.ok(!/browser|test user|Playwright when/.test(deny), 'ADR 0047: never an offer');
   assert.ok(!/→ confirmada|sub-decision/.test(deny), '3e-1: no prose markers left to write');
 });
 
 test('decision gate: shell commands that change project files are gated like edits', () => {
   const state = path.join(home, `gate-${n++}.json`);
   const lines = [prompt('quita el toggle', 'ub'), say('Waymark → L1 · dept-frontend')];
-  assert.match(checkDecision({ command: 'git checkout HEAD -- src/app/modal.html src/app/modal.ts' }, lines, 's5', state) || '', /decision gate/);
+  assert.match(checkDecision({ command: 'git checkout HEAD -- src/app/modal.html src/app/modal.ts' }, lines, 's5', state) || '', /is changing files/);
   assert.equal(checkDecision({ command: 'npx vitest run src/app 2>&1 | tail -5' }, lines, 's5', state), null, 'read-only commands pass');
   assert.equal(checkDecision({ command: 'rm -rf "$T"; mktemp -d' }, lines, 's5', state), null, 'temp work passes');
 });
@@ -383,9 +382,9 @@ test('3e-1: the decision is the choice window\'s answer, never the Cierre\'s wor
   const { cwd } = fresh();
   const id = taskIds(cwd).next;
   const prompts = ['hazlo con backoff exponencial, nada de colas'];
-  assert.match(checkCierre(l2(), cierre(id), undefined, prompts, ctxFor(cwd, [])), /no choice-window answer in this task: ask the user now/);
-  assert.match(checkCierre(l2(), cierre(id, 'del usuario ("hazlo con backoff exponencial")'), undefined, prompts, ctxFor(cwd, [])) || '', /no choice-window answer/, 'a quote in the Cierre no longer stands for the window');
-  assert.match(checkCierre(l2(), cierre(id, 'única (el servicio ya expone retry())'), undefined, prompts, ctxFor(cwd, [])) || '', /no choice-window answer/);
+  assert.match(checkCierre(l2(), cierre(id), undefined, prompts, ctxFor(cwd, [])), /the task says no decision: write what you decided/);
+  assert.match(checkCierre(l2(), cierre(id, 'del usuario ("hazlo con backoff exponencial")'), undefined, prompts, ctxFor(cwd, [])) || '', /the task says no decision/, 'a quote in the Cierre no longer stands for the window');
+  assert.match(checkCierre(l2(), cierre(id, 'única (el servicio ya expone retry())'), undefined, prompts, ctxFor(cwd, [])) || '', /the task says no decision/);
   assert.equal(checkCierre(l2(), cierre(id, 'algo que el hook no lee'), undefined, prompts, ctxFor(cwd)), null, 'with an answer, whatever the old Decisión line says is ignored');
 });
 
@@ -1129,7 +1128,9 @@ test('adapter: the hooks answer through the agent module; the gate no longer pol
   const fake = { ...claude, read: () => [prompt('cambia el título'), say('Waymark → L1 · dept-frontend · skills: ninguna')] };
   assert.equal(gate({ tool_name: 'Bash', tool_input: { command: 'node -e "console.log(`${1}`.match(/\\d/))"' } }, fake), null, 'no fragile-command check any more');
   assert.equal(gate({ tool_name: 'Bash', tool_input: { command: 'git stash' } }, fake), null);
-  assert.match(gate({ tool_name: 'Edit', tool_input: { file_path: FILE }, session_id: `s-${Math.random()}` }, fake), /L1 decision gate/);
+  const { advice } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
+  assert.equal(gate({ tool_name: 'Edit', tool_input: { file_path: FILE }, session_id: `s-${Math.random()}` }, fake), null, 'nothing decided is no permission: never stopped');
+  assert.match(advice({ tool_name: 'Edit', tool_input: { file_path: FILE }, session_id: `s-${Math.random()}` }, fake), /this L1 task is changing files/);
   assert.equal(gate({ tool_name: 'Edit', tool_input: { file_path: path.join(os.homedir(), '.waymark', 'x.md') } }, fake), null, 'memory files exempt');
 });
 
@@ -1179,8 +1180,9 @@ test('codex adapter: without request_user_input, a question that ended the turn 
   const agent = { ...cx, read: () => lines };
   assert.equal(gate({ tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: ${FILE}\n@@\n-a\n+b\n*** End Patch` }, cwd: '/work/proj', session_id: `s-${Math.random()}` }, agent), null, 'asked in chat: the gate passes');
   const fresh = { ...cx, read: () => cx.toLines(rows.slice(0, 2)) };
-  const deny = gate({ tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: src/new.mjs\n+x\n*** End Patch` }, cwd: '/work/proj', session_id: `s-${Math.random()}` }, fresh);
-  assert.match(deny, /L2 decision gate[\s\S]*In Codex: "invoke the skill <name>" = read .*\/<name>\/SKILL\.md/, 'the gate tells Codex how');
+  const { advice } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
+  const deny = advice({ tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Add File: src/new.mjs\n+x\n*** End Patch` }, cwd: '/work/proj', session_id: `s-${Math.random()}` }, fresh);
+  assert.match(deny, /this L2 task is changing files[\s\S]*In Codex: "invoke the skill <name>" = read .*\/<name>\/SKILL\.md/, 'the gate tells Codex how');
   assert.deepEqual(cx.patchFiles('*** Update File: a.ts\n*** Move to: b/c.ts\n*** Delete File: /abs/d.ts', '/w').map((f) => path.basename(f)), ['a.ts', 'c.ts', 'd.ts']);
   assert.equal(cx.call({ tool_name: 'mcp__engram__mem_save', tool_input: {} }), null);
 });
@@ -1249,7 +1251,7 @@ test('3c: an unrouted reply inside an open task inherits its routing (gate and C
   assert.equal(inheritedRoute([prompt('¿qué hace?'), say('Waymark → Q · dept-qa'), ...reply]), null, 'a Q turn opens no task');
   assert.equal(inheritedRoute([...asked, prompt('cambia el color'), say('Waymark → L0 · dept-frontend')]), null, 'an explicit L0 does not inherit');
   const deny = checkDecision(FILE, [...asked, ...reply], `s-inh-${n}`, path.join(home, `gate-${n++}.json`));
-  assert.match(deny || '', /L2 decision gate/, 'the reply no longer skips the gate as L0');
+  assert.match(deny || '', /this L2 task is changing files/, 'the reply no longer skips the gate as L0');
   const { cwd } = fresh();
   const g = cierreGaps(currentTurn([...asked, ...reply, call('Bash', { command: 'npm run build' })]), cierre(taskIds(cwd).next), undefined, undefined, { ...ctxFor(cwd), inherited: { level: 2, dept: 'dept-backend' } });
   assert.equal(g.level, 2);
@@ -1347,7 +1349,7 @@ test('3c codex: request_user_input_async counts as the choice window, answered b
   ], 'the options the reply names; the chat copy of the same questions is not counted again');
   assert.equal(checkDecision(FILE, lines, `s-async-${n}`, path.join(home, `gate-${n++}.json`)), null, 'asked: the inherited L2 gate passes');
   const noWait = cx.toLines([...rows.slice(0, 7), cxEdit('t1', FILE)]); // asked async, then edited in the same turn
-  assert.match(checkDecision(FILE, noWait, `s-async-${n}`, path.join(home, `gate-${n++}.json`)) || '', /L2 decision gate/, 'not answered yet: still gated');
+  assert.match(checkDecision(FILE, noWait, `s-async-${n}`, path.join(home, `gate-${n++}.json`)) || '', /this L2 task is changing files/, 'not answered yet: still gated');
   const noAsync = cx.toLines([rows[0], rows[1], cxCmd('t1', 'npm test'), cxSay('t1', 'Opciones:\n¿Backoff o cola?\n¿Cuántos reintentos?'), cxSay('t1', 'Espero tu elección.'), cxUser('t2', 'i2', 'backoff, 3')]);
   assert.equal(decisionsIn(taskLines(noAsync)).length, 2, 'chat questions written after the last action, even with a summary after them');
   const narration = cx.toLines([rows[0], rows[1], cxSay('t1', '¿Qué hace este servicio? Lo reviso.'), cxCmd('t1', 'npm test'), cxSay('t1', 'Listo, apliqué el cambio.'), cxUser('t2', 'i2', 'gracias')]);
@@ -1997,6 +1999,8 @@ test('stack: the package manager and versions come from the repo (packageManager
   const bare = memRepo('stack-bare');
   fs.writeFileSync(path.join(bare, 'package.json'), '{}');
   assert.match(stackLine(bare), /^package manager unknown \(no packageManager, no lockfile\): ask the user before installing/, 'never a guess stated as read');
+  fs.writeFileSync(path.join(bare, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0', bin: {} }));
+  assert.equal(stackLine(bare), '', 'no dependency and no script: nothing to install, nothing to ask');
   const mem = path.join(repo, '.waymark', 'memory.md');
   fs.writeFileSync(mem, '# P\n\n## Identity\n- Package manager / build tool: npm\n\n## Quality gates (verified commands)\n| Gate | Command | Verified |\n|---|---|---|\n| typecheck | npx tsc --noEmit | x |\n\n## Conventions\n');
   assert.equal(syncIdentity(mem, s), true);
@@ -2764,7 +2768,7 @@ test('a task that changed no project file (a push the user asked for): the user\
   assert.match(blockReason({ level: 2, changed: ['a.ts'], missing: ['x'] }), /^Waymark: this L2 turn changed files/);
 });
 
-test('re-close 11.1: an L2 that changes files outside the repo (a reinstall) answers the window first; an L1 with the same copy does not', () => {
+test('re-close 11.1: an L2 that changes files outside the repo (a reinstall) says or asks its decision; an L1 with the same copy does not', () => {
   const { cwd } = fresh();
   const ids = taskIds(cwd);
   const copy = call('Bash', { command: 'D="$HOME/.agents/skills/waymark"; for f in VERSION scripts/notes.mjs; do cp "skills/waymark/$f" "$D/$f"; done' });
@@ -2772,7 +2776,7 @@ test('re-close 11.1: an L2 that changes files outside the repo (a reinstall) ans
   const gaps = (lines) => cierreGaps(currentTurn(lines), cierre(ids.next), undefined, undefined, { ids, decisions: decisionsIn(lines), taskTools: sessionTools(lines), outside: true });
   const l2 = gaps(turn(2));
   assert.deepEqual(l2.changed, [], 'no file of the repo changed');
-  assert.ok(l2.missing.some((m) => /no choice-window answer in this task/.test(m)), 'the window is owed');
+  assert.ok(l2.missing.some((m) => /the task says no decision/.test(m)), 'a decision is owed');
   const l1 = gaps(turn(1));
   assert.deepEqual([l1.steps.find((s) => s.id === 'decision').applies], [false], 'counter-example: an L1 copy is the user\'s order');
   // review: a cache or build folder of the repo is no change outside it

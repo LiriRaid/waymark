@@ -208,7 +208,7 @@ const hookRun = (script, payload, { delay = 0, wait = 15000, env = {} } = {}) =>
 test('stdin: logic — a call that reaches the hook after its old one-second fallback is still judged (a busy machine failed open here)', async () => {
   const dir = tmpRepo({ '.env': 'K=1' });
   const r = await hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat .env' }, cwd: dir, session_id: 's-late' }, { delay: 1800 });
-  assert.match(r.out, /"ask".*claves o credenciales/, 'the guard asked although the input came 1.8 s after the hook started');
+  assert.match(r.out, /"deny".*Sensitive allow: .*Solo esta tarea/, 'the guard asked although the input came 1.8 s after the hook started');
 });
 test('stdin: CSS/HTML — a late call that edits a stylesheet is judged too and passes', async () => {
   const dir = tmpRepo({ 'app.css': 'a {}' });
@@ -231,7 +231,7 @@ test('stdin: an agent that writes the whole call and leaves stdin open is not wa
     c.on('close', () => { clearTimeout(timer); resolve({ out, killed: false }); });
     c.stdin.write(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat .env' }, cwd: dir, session_id: 's-open' })); // never closed
   });
-  assert.match(r.out, /claves o credenciales/);
+  assert.match(r.out, /Sensitive allow: .*Solo esta tarea/);
   assert.equal(r.killed, false, 'the hook ended on its own once the object was complete');
   assert.ok(Date.now() - t < 6000);
 });

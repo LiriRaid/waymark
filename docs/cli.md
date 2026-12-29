@@ -50,4 +50,12 @@ Open new sessions when it ends: one that was open still runs the old hooks. In C
 
 ## The notice of a new version
 
-Claude Code shows it to you, once per session, with the command to run. In the other agents the agent says it. Installs of 2.0.21 or older have no such notice: run `npx @liriraid/waymark@latest install` once.
+| Where | How you hear it |
+|---|---|
+| Claude Code | The hook shows it, once per session, at the start or at your next message |
+| The terminal | After any `waymark` command, while you are behind |
+| The other agents with Waymark's hooks | The agent says it in its first reply |
+
+It reads the version npm serves, so it is announced only when it can be installed, and it looks at most every two hours. Nothing about you or your project is sent. `WAYMARK_NO_REFRESH=1` stops it from looking.
+
+Installs of 2.0.21 or older have no such notice: run the install command once by hand.

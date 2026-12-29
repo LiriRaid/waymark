@@ -136,21 +136,69 @@ Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no
 
 ## Install
 
+**One command does everything:** it configures every agent of your user and leaves the `waymark` command global.
+
+| With | Run |
+|---|---|
+| **pnpm** | `pnpm dlx @liriraid/waymark install` |
+| **npm** | `npx @liriraid/waymark install` |
+
+It finds your agents (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), checks its own files against the signed manifest, shows you the plan, asks, makes a backup and installs. Open new sessions when it ends.
+
+After that, from any terminal:
+
 ```bash
-pnpm dlx @liriraid/waymark install   # or: npx @liriraid/waymark install
+waymark update       # the latest version, in every agent and in the global command
+waymark doctor       # checks the install
+waymark uninstall    # takes it out; your memory stays
+waymark tasks        # and every other Waymark command
 ```
 
-It finds the agents of your user (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), shows the plan, asks, makes a backup and configures all of them. It also leaves the `waymark` command at hand: `waymark update`, `waymark doctor`, `waymark uninstall`, `waymark tasks`… Before writing, it checks its own files against the signed manifest. Every command and option: [docs/cli.md](docs/cli.md). What it will ask you while you work, and what it will not: [docs/permissions-and-decisions.md](docs/permissions-and-decisions.md).
+<details>
+<summary>In two steps, with a global install first</summary>
 
-> **On 2.0.21 or older?** Those versions cannot tell you that a new one exists. Run `npx @liriraid/waymark@latest install` once; from 2.0.22 on the notice comes by itself.
+```bash
+pnpm add -g @liriraid/waymark      # or: npm install -g @liriraid/waymark
+waymark install
+```
 
-Or tell your agent:
+The first line only installs the command. It does not configure your agents: pnpm skips what a package wants to run at install time, and Waymark changes nothing before you have seen its plan.
+
+</details>
+
+| What | Where it goes |
+|---|---|
+| The `waymark` command | the global folder of pnpm or npm |
+| The skills | `~/.agents/skills`, one copy for every agent (Claude Code gets links) |
+| Hooks and rules | each agent's own folder |
+| Your memory and preferences | `~/.waymark`, created if missing and never replaced |
+
+Every option: [docs/cli.md](docs/cli.md). What it will ask you while you work, and what it will not: [docs/permissions-and-decisions.md](docs/permissions-and-decisions.md).
+
+### Coming from an earlier version
+
+Run the same command over it: no need to uninstall first. It replaces the old skills whole, updates the hooks and the rules, and keeps what your skills learned. If you uninstall before, that learning stays only in the backup.
+
+> **On 2.0.21 or older** no notice of a new version ever reaches you: run the command once by hand.
+
+| | Up to 2.0.22 | From 2.0.23 |
+|---|---|---|
+| Install | ask an agent to follow `INSTALL.md` | one command, for every agent at once |
+| Update | a reinstall made by the agent, step by step | `waymark update` |
+| New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others |
+| A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
+| Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |
+| Large tasks | subtasks, and each decision asked in a window | the plan first, by tasks and subtasks, with its decisions said; two agents argue over it when it is hard (`judgement`) |
+
+### With your agent
+
+If you prefer that your agent does it, or npm is not available, tell it:
 
 > **Install Waymark from https://github.com/LiriRaid/waymark following its INSTALL.md**
 >
 > *(en español: "Instálame Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md")*
 
-[`INSTALL.md`](INSTALL.md) is written **for the agent**. Either way the steps are the same:
+[`INSTALL.md`](INSTALL.md) is written **for the agent**. It does the same by hand, and also what the command leaves to you (steps 3 and 7):
 
 1. Detects which agent it is and where that agent keeps skills and instructions ([`adapters/`](adapters)).
 2. Clones the repo and backs up anything already installed.
@@ -163,7 +211,7 @@ Or tell your agent:
 
 It can configure every agent on the machine in one run (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…); all of them share the same memory, so you can **start a task in one agent and continue it in another**: `.waymark/tasks.md` and the git notes say where the work stands, and engram what each task learned. Known agents are data (`skills/waymark/scripts/agents/agents.json`: Copilot CLI, Kiro and Antigravity with their hooks, and Windsurf, Qwen Code and others with the pointer, besides the five above). An agent Waymark does not know is detected by its home folder: it gets the pointer to `.waymark/tasks.md`, and writing its adapter is a procedure (`docs/adr/0022`). The task records are git notes, so they travel with the repo: in a repo with Waymark memory the session hook makes fetches bring them, and another machine sees what this one did (`docs/adr/0020`).
 
-When a new version is published, Claude Code shows it to you at the start of a session (or at your next message) with the command that updates every agent, `npx @liriraid/waymark@latest update`; in the other agents the agent says it. `waymark uninstall` removes it and leaves your memory. Node.js 18+ is required: the skill links, the hooks, the status line and every script run on it.
+**When a new version is published on npm**, Claude Code shows it to you at the start of a session or at your next message, `waymark` says it after any command in the terminal, and in the other agents the agent tells you. It is looked for every two hours at most. Node.js 18+ is required: the skill links, the hooks, the status line and every script run on it.
 
 ## Built to save tokens
 

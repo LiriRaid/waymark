@@ -37,21 +37,33 @@ const call = (cwd, session, lines, name, input, { id = `t${++n}`, agent, at = ho
 });
 
 describe('the pre-tool hook asks and never blocks', { concurrency: 4 }, () => {
-test('a secret file is asked in the agent\'s own prompt; a yes lets the call run and the same file is not asked again in the session; another session asks', async () => {
-  const cwd = repo('front'), lines = [user('mide la consulta'), say('Waymark → L1 · dept-data')], cmd = { command: 'cat .env' };
-  const first = await call(cwd, 's-env', lines, 'Bash', cmd);
-  assert.equal(first.permissionDecision, 'ask');
-  assert.match(first.permissionDecisionReason, /^Waymark · .*\.env/);
-  const yes = [...lines, use(first.id, 'Bash', cmd), result(first.id, 'X=1')];
-  assert.equal((await call(cwd, 's-env', yes, 'Bash', cmd)).permissionDecision, undefined, 'approved: the call before ran');
-  assert.equal((await call(cwd, 's-env-2', lines, 'Bash', cmd)).permissionDecision, 'ask', 'counter-example: another session');
+const picked = (question, chosen) => [use(`q${++n}`, 'AskUserQuestion', { questions: [] }), { ...result(`q${n}`, 'answered'), toolUseResult: { questions: [{ question, options: ['Solo esta tarea', 'Esta sesión', 'Siempre este nombre de archivo', 'No'].map((label) => ({ label })) }], answers: { [question]: chosen } } }];
+test('a secret file is asked in the choice window, with how long the yes lasts: this task, this session, always or no', async () => {
+  const cmd = { command: 'cat .env' }, lines = [user('mide la consulta'), say('Waymark → L1 · dept-data')];
+  for (const [chosen, here, elsewhere] of [['Solo esta tarea', undefined, 'deny'], ['Esta sesión', undefined, 'deny'], ['Siempre este nombre de archivo', undefined, undefined], ['No', 'deny', 'deny']]) {
+    const cwd = repo('front'), key = `s-env-${n}`, first = await call(cwd, key, lines, 'Bash', cmd);
+    assert.equal(first.permissionDecision, 'deny'); assert.match(first.permissionDecisionReason, /options are exactly: Solo esta tarea · Esta sesión · Siempre este nombre de archivo · No[^]*run the same one again/);
+    const question = `¿Leo el .env? ${first.permissionDecisionReason.match(/Sensitive allow: [^"]+/)[0]}`;
+    assert.equal((await call(cwd, key, [...lines, ...picked(question, chosen)], 'Bash', cmd)).permissionDecision, here, chosen);
+    if (chosen !== 'Solo esta tarea') assert.equal((await call(cwd, `${key}-b`, lines, 'Bash', cmd)).permissionDecision, elsewhere, `${chosen}: another session`);
+  }
+});
+
+test('several secret files are several questions of one window, and the rest of the command is asked after, in the prompt', async () => {
+  const cwd = repo('front'), lines = [user('mide'), say('Waymark → L1 · dept-devops')], cmd = { command: 'cat .env .env.production && git push origin main' };
+  fs.writeFileSync(path.join(cwd, '.env.production'), 'K=1\n'); fs.appendFileSync(path.join(cwd, '.waymark', 'memory.md'), '\n## Conventions\n- Push: el usuario\n');
+  const first = await call(cwd, 's-many', lines, 'Bash', cmd);
+  assert.match(first.permissionDecisionReason, /one question for each in the same window \([^)]*\/\.env"[^)]*\.env\.production"/);
+  const names = [...first.permissionDecisionReason.matchAll(/"(Sensitive allow: [^"]+)"/g)].map((m) => m[1]), both = [...new Set(names)].filter((x) => /\.env(?:\.production)?$/.test(x));
+  const after = await call(cwd, 's-many', [...lines, ...both.flatMap((q) => picked(q, 'Esta sesión'))], 'Bash', cmd);
+  assert.equal(after.permissionDecision, 'ask'); assert.match(after.permissionDecisionReason, /git push/);
 });
 
 test('a command that ran and failed was approved; a refusal is not, and the call is asked again', async () => {
-  const cwd = repo('front'), lines = [user('mide'), say('Waymark → L1 · dept-data')], cmd = { command: 'grep NOPE .env' };
+  const cwd = repo('front'), lines = [user('mide'), say('Waymark → L1 · dept-data')], cmd = { command: `ego-browser nodejs -e "await page.goto('https://a.example.org/')"` };
   const a = await call(cwd, 's-fail', lines, 'Bash', cmd);
   assert.equal((await call(cwd, 's-fail', [...lines, use(a.id, 'Bash', cmd), result(a.id, 'Exit code 1', true)], 'Bash', cmd)).permissionDecision, undefined);
-  for (const [i, no] of ["The user doesn't want to proceed with this tool use. The tool use was rejected", 'Waymark · El agente quiere usar .env'].entries()) {
+  for (const [i, no] of ["The user doesn't want to proceed with this tool use. The tool use was rejected", 'Waymark · El agente quiere abrir a.example.org'].entries()) {
     const b = await call(cwd, `s-no${i}`, lines, 'Bash', cmd);
     assert.equal((await call(cwd, `s-no${i}`, [...lines, use(b.id, 'Bash', cmd), result(b.id, no, true)], 'Bash', cmd)).permissionDecision, 'ask', no.slice(0, 30));
   }

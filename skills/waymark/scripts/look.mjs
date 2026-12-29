@@ -1,0 +1,111 @@
+// Waymark · look: the eyes where there is no ego, no browser panel and no Playwright (docs/adr/0085). It drives the Chrome, Edge or Chromium already on the machine
+// through its DevTools protocol, with nothing installed: opens a local page, clicks if asked, and prints what each element measures. A clean temporary profile: it
+// never sees the user's sessions, so a page that needs a login says so by its address. Only the local host opens.
+//   waymark.mjs look <http://localhost:…> --select "<css>" [--select …] [--click "<css>"] [--width 390] [--height 844] [--shot <file.png>]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { whereTo } from './eyes.mjs';
+import { chromiumPath } from './lib/chromium.mjs';
+
+export function parseLook(args) {
+  const o = { url: null, select: [], click: null, width: 1280, height: 800, shot: null };
+  for (let i = 0; i < args.length; i++) {
+    const m = String(args[i]).match(/^--(select|click|width|height|shot)(?:=([\s\S]*))?$/);
+    if (!m) { if (!String(args[i]).startsWith('--')) o.url ??= args[i]; continue; }
+    const v = m[2] ?? args[++i];
+    if (v === undefined) continue;
+    if (m[1] === 'select') o.select.push(v); else if (/width|height/.test(m[1])) o[m[1]] = Math.min(4000, Math.max(200, Number(v) || o[m[1]])); else o[m[1]] = v;
+  }
+  return o;
+}
+// Why a look cannot run, or null.
+export function lookRefusal(o, { chrome, socket = typeof WebSocket !== 'undefined' } = {}) {
+  if (!o.url) return 'name the local page: look http://localhost:<port>/<path> --select "<css>"';
+  if (!/^https?:/i.test(o.url) || whereTo(o.url) !== 'local') return 'only a page of the local dev server opens here (localhost, 127.0.0.1, *.localhost, *.test)';
+  if (!o.select.length && !o.click) return 'nothing to measure: add --select "<css>" (or --click "<css>")';
+  if (!chrome) return 'no Chrome, Edge or Chromium was found on this machine';
+  if (!socket) return `this needs Node 22 or newer (running ${process.version})`;
+  return null;
+}
+
+// Runs in the page: what an element measures and says.
+const MEASURE = (list) => `(${((selectors) => selectors.map((s) => {
+  let all; try { all = [...document.querySelectorAll(s)]; } catch { return { select: s, error: 'not a valid selector' }; }
+  const e = all[0];
+  if (!e) return { select: s, count: 0 };
+  const r = e.getBoundingClientRect(), c = getComputedStyle(e), n = (x) => Math.round(x * 100) / 100;
+  return { select: s, count: all.length, x: n(r.x), y: n(r.y), width: n(r.width), height: n(r.height), visible: r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none' && c.opacity !== '0',
+    color: c.color, background: c.backgroundColor, font: `${c.fontSize} ${c.fontWeight}`, padding: c.padding, text: (e.innerText || e.value || '').trim().slice(0, 120) };
+})).toString()})(${JSON.stringify(list)})`;
+
+function connect(url) {
+  const ws = new WebSocket(url), waiting = new Map(), heard = [];
+  let id = 0;
+  ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id) { const w = waiting.get(d.id); waiting.delete(d.id); if (d.error) w?.reject(new Error(d.error.message)); else w?.resolve(d.result); } else heard.push(d); });
+  ws.addEventListener('close', () => { for (const w of waiting.values()) w.reject(new Error('the browser closed')); });
+  return new Promise((resolve, reject) => {
+    ws.addEventListener('error', () => reject(new Error('the browser did not accept the connection')));
+    ws.addEventListener('open', () => resolve({ heard, close: () => ws.close(), send: (method, params = {}, sessionId) => new Promise((res, rej) => { waiting.set(++id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }) }));
+  });
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// → { url, elements, clicked, errors, shot }
+export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {}) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-look-'));
+  const child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  const until = Date.now() + timeout;
+  let page = null;
+  try {
+    let ended = null;
+    child.on('error', (e) => { ended = e.message; }); child.on('exit', (c) => { ended ??= `code ${c}`; });
+    // the browser writes the port it took in its profile; on Windows its launcher prints nothing a pipe can read
+    let endpoint = null;
+    for (const limit = Date.now() + Math.min(20000, timeout); !endpoint; await pause(50)) {
+      try { const [port, at] = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); if (port && at) { endpoint = `ws://127.0.0.1:${port.trim()}${at.trim()}`; break; } } catch {}
+      if (ended !== null && process.platform !== 'win32') throw new Error(`the browser ended (${ended})`);
+      if (Date.now() > limit) throw new Error(`the browser did not start in time${ended !== null ? ` (${ended})` : ''}`);
+    }
+    page = await connect(endpoint);
+    const { targetId } = await page.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await page.send('Target.attachToTarget', { targetId, flatten: true });
+    const send = (m, p) => page.send(m, p, sessionId), run = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n')[0] || 'the page threw'); return r.result.value; };
+    for (const d of ['Page', 'Runtime', 'Log']) await send(`${d}.enable`);
+    await send('Emulation.setDeviceMetricsOverride', { width: o.width, height: o.height, deviceScaleFactor: 1, mobile: o.width < 768 });
+    const nav = await send('Page.navigate', { url: o.url });
+    if (nav.errorText) throw new Error(`${o.url} did not open (${nav.errorText}): is the dev server running?`);
+    // ready: the document loaded, what is asked for is there, and its boxes stopped moving
+    const settle = async (wanted) => { let last = ''; while (Date.now() < until) { const now = await run(`document.readyState==='complete'?JSON.stringify(${JSON.stringify(wanted)}.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})):''`).catch(() => ''); if (now && now === last && !now.includes('null')) return true; last = now; await pause(250); if (Date.now() > until - timeout * 0.6 && now && now === last) return false; } return false; };
+    await settle(o.click ? [o.click] : o.select);
+    const local = async () => { const now = await run('location.href'); if (whereTo(now) !== 'local') throw new Error('the page went to another host: only the local dev server is looked at'); return now; };
+    await local();
+    let clicked;
+    if (o.click) {
+      const at = await run(`(()=>{const e=document.querySelector(${JSON.stringify(o.click)});if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+      clicked = !!at;
+      if (at) { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 }); await pause(300); await settle(o.select.length ? o.select : [o.click]); }
+    }
+    const url = await local(), elements = await run(MEASURE(o.select.length ? o.select : [o.click]));
+    if (o.shot) { const { data } = await send('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(path.dirname(path.resolve(o.shot)), { recursive: true }); fs.writeFileSync(o.shot, Buffer.from(data, 'base64')); }
+    const errors = page.heard.filter((d) => d.method === 'Runtime.exceptionThrown' || (d.method === 'Log.entryAdded' && d.params.entry.level === 'error')).map((d) => String(d.params.exceptionDetails?.exception?.description || d.params.entry?.text || '').split('\n')[0].slice(0, 200));
+    return { url, elements, ...(o.click ? { clicked } : {}), errors, ...(o.shot ? { shot: o.shot } : {}) };
+  } finally {
+    try { await Promise.race([page?.send('Browser.close'), pause(2000)]); } catch {}
+    page?.close();
+    if (child.exitCode === null) await Promise.race([new Promise((r) => child.once('exit', r)), pause(3000)]);
+    if (child.exitCode === null) child.kill();
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  }
+}
+// What the command prints: the address first (the end-of-turn hook reads there a page that landed on its login), then one line per element.
+export async function main(args) {
+  const o = parseLook(args), chrome = chromiumPath(), no = lookRefusal(o, { chrome });
+  if (no) { console.error(`look: ${no}`); return 1; }
+  try {
+    const r = await look(o, { chrome });
+    console.log([r.url, ...(r.clicked === undefined ? [] : [`click ${o.click}: ${r.clicked ? 'done' : 'the element was not found'}`]), ...r.elements.map((e) => JSON.stringify(e)), `console errors: ${r.errors.length}${r.errors.length ? ` · ${r.errors.slice(0, 5).join(' · ')}` : ''}`, ...(r.shot ? [`capture: ${r.shot}`] : [])].join('\n'));
+    return r.clicked === false || !r.elements.some((e) => e.count > 0) ? 1 : 0;
+  } catch (e) { console.error(`look: ${e.message}`); return 1; }
+}

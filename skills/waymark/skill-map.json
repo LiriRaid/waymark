@@ -4,7 +4,7 @@
     "code-review": {
       "type": "built-in",
       "departments": [
-        "dept-qa",
+        "dept-review",
         "*"
       ],
       "capability": "review.diff",
@@ -14,7 +14,7 @@
     "simplify": {
       "type": "built-in",
       "departments": [
-        "dept-qa",
+        "dept-review",
         "dept-architecture"
       ],
       "capability": "review.simplify",
@@ -174,11 +174,12 @@
       "owned": true,
       "origin": "waymark",
       "departments": [
+        "dept-review",
         "dept-architecture",
         "dept-product"
       ],
-      "capability": "plan.judge",
-      "when": "Two agents argue over a plan or a decision with no clearly better option; one plan comes out, with what is left for the user",
+      "capability": "review.judge, plan.judge",
+      "when": "Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out",
       "level": "L2"
     },
     "loading-states": {
@@ -191,6 +192,30 @@
       ],
       "capability": "ui.loading",
       "when": "Skeletons and loading states drawn on the real view: shape from the data, one arrival, no jumps, measured in the browser",
+      "level": "L1"
+    },
+    "code-health": {
+      "type": "skill",
+      "owned": true,
+      "origin": "waymark",
+      "departments": [
+        "dept-architecture",
+        "dept-qa"
+      ],
+      "capability": "code.health",
+      "when": "Find debt, crossed boundaries, dead or duplicate code, styles and tests, and over-engineering; report, then clean by groups",
+      "level": "L2"
+    },
+    "query-tuning": {
+      "type": "skill",
+      "owned": true,
+      "origin": "waymark",
+      "departments": [
+        "dept-data",
+        "dept-backend"
+      ],
+      "capability": "db.tune",
+      "when": "Speed up the queries of a screen or an API: indexes, narrow filters, sargable, warm, no loops, EXPLAIN ANALYZE, measured",
       "level": "L1"
     },
     "library-docs": {

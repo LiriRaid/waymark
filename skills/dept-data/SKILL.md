@@ -66,9 +66,10 @@ In `procedures.md` (same folder), one section per task:
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | ORM, migration DSL, DB engine, cache client, store/reactivity API not verified this session | Q |
 | memory | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
 | search.codebase | Grep/Glob/Read in the session | Find all readers/writers of a table, cache key or store (mandatory for destructive changes) | L1 |
+| db.tune | `query-tuning` | A slow screen or endpoint, the queries of a backend, the six points | L1 |
 | review.diff | `code-review` | Before declaring done | L2 |
 | plan.implementation | a plan in the session | Destructive migration, new store architecture | L3 |
-| db.inspect (live schema, EXPLAIN) | none yet → waymark `references/skills.md` | Inspect the real database or query plan | L2 |
+| db.inspect (live schema) | none yet → waymark `references/skills.md` | Inspect the real database | L2 |
 
 ## Definition of Done
 - [ ] Migration applied, rolled back and re-applied locally

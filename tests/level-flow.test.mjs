@@ -129,3 +129,32 @@ test('review: a declared subtask the Cierre does not answer counts as open, so t
   assert.equal(rec.outcome.result, 'parcial');
   assert.deepEqual(rec.subtasks.map((s) => [s.id, s.state]), [['T1.1', 'done'], ['T1.2', 'open'], ['T1.3', 'open']]);
 });
+
+// ---- 2.0.24 (docs/adr/0089): what the user adds in the middle is one more subtask, and the commits cover all the work ----
+const { outsideCommits } = await import(`file://${SCRIPTS}/lib/flow.mjs`), R0 = await import(`file://${SCRIPTS}/rule0-hook.mjs`);
+
+test('a subtask added in a later line belongs to the same parent: answered it closes, forgotten it leaves the parent parcial', () => {
+  const said = 'Subtareas: T1.1 reintentos · T1.2 log', added = 'Anotado.\nSubtareas: + T1.3 aviso al usuario';
+  assert.deepEqual(subtasksOf(`${said}\n${added}`, 1).map((s) => [s.id, !!s.added]), [['T1.1', false], ['T1.2', false], ['T1.3', true]]);
+  const close = (line) => stop(turn(2, files(2), { declare: `${said}\n${added}` }), cierre(`${line}\n`)).rec;
+  assert.equal(close('Subtareas: ✔T1.1 a · ✔T1.2 b · ✔T1.3 c').outcome.result, 'hecho');
+  assert.equal(close('Subtareas: ✔T1.1 a · ✔T1.2 b').outcome.result, 'parcial');
+});
+
+test('a message in the middle of a task is told where it goes; a stop, a thanks, a continue or a question is not an addition', () => {
+  for (const p of ['otra cosa agrega el filtro por marca', 'se me olvidó: que también salga el logo', 'cambia el color del título', 'also add a test']) assert.match(R0.addedLine(p, 4), /does not stop it[^]*\+ T4\.<next>[^]*its own commit/, p);
+  for (const p of ['para, no sigas', 'cancela eso', 'gracias', 'sigue', '¿por dónde voy?', '¿cómo funciona el filtro?', '']) assert.equal(R0.addedLine(p, 4), '', p);
+});
+
+test('a changed file no suggested commit names is recorded, and the next task is told to complete the list; a folder or a full list covers it', () => {
+  const commits = [{ message: 'feat: a', files: ['src/a.ts', '`lib/`'] }];
+  assert.deepEqual(outsideCommits(['/p/src/a.ts', '/p/lib/x/b.ts', '/p/src/c.ts'], commits), ['/p/src/c.ts']);
+  assert.deepEqual(outsideCommits(['/p/src/c.ts'], [{ message: 'x', files: [] }]), [], 'a list with no files says nothing of them');
+  const rec = (line) => stop(turn(1, files(2), { extra: ran('node --check src/m0.service.mjs') }), cierre(line)).rec;
+  const part = rec('Commits sugeridos:\n- feat(orders): reintentos — src/m0.service.mjs\n');
+  assert.ok(part.findings.some((f) => /1 changed file\(s\) in no suggested commit \(m1\.service\.mjs\)/.test(f)), JSON.stringify(part.findings));
+  assert.ok(!rec('Commits sugeridos:\n- feat(orders): reintentos — src/m0.service.mjs, src/m1.service.mjs\n').findings.some((f) => /in no suggested commit/.test(f)));
+  const last = { id: `${day} · T3`, session: 's', at: new Date().toISOString(), evaluation: { steps: { Build: true } }, findings: ['no commits suggested in the Cierre'] };
+  assert.match(R0.leftLine([last], 's'), /T3 closed without a complete list of commits/);
+  assert.equal(R0.leftLine([{ ...last, commits: ['abc'] }], 's'), '', 'already committed');
+});

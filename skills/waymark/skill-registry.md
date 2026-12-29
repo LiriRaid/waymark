@@ -21,15 +21,16 @@
 | Name | Type | Capability | When | Level | Status | Source |
 |---|---|---|---|---|---|---|
 | `Plan` | agent | plan.implementation | L3 tasks, multi-layer features, shared/core changes | L3 | built-in | - |
-| `judgement` | skill | plan.judge | Two agents argue over a plan or a decision with no clearly better option; one plan comes out, with what is left for the user | L2 | installed | - |
+| `judgement` | skill | review.judge, plan.judge | Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out | L2 | installed | - |
 
 ## dept-architecture
 
 | Name | Type | Capability | When | Level | Status | Source |
 |---|---|---|---|---|---|---|
+| `code-health` | skill | code.health | Find debt, crossed boundaries, dead or duplicate code, styles and tests, and over-engineering; report, then clean by groups | L2 | installed | - |
 | `simplify` | built-in | review.simplify | Clean-up pass: reuse, simplification, efficiency | L3 | built-in | - |
 | `Plan` | agent | plan.implementation | L3 tasks, multi-layer features, shared/core changes | L3 | built-in | - |
-| `judgement` | skill | plan.judge | Two agents argue over a plan or a decision with no clearly better option; one plan comes out, with what is left for the user | L2 | installed | - |
+| `judgement` | skill | review.judge, plan.judge | Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out | L2 | installed | - |
 | `angular-cli` | mcp (angular) | docs.library (Angular) + framework.cli | Angular: search_documentation (official docs), get_best_practices, find_examples, ai_tutor, list_projects, onpush_zoneless_migration. Use via library-docs | Q | missing | npx -y @angular/cli mcp |
 
 ## dept-frontend
@@ -58,6 +59,7 @@
 
 | Name | Type | Capability | When | Level | Status | Source |
 |---|---|---|---|---|---|---|
+| `query-tuning` | skill | db.tune | Speed up the queries of a screen or an API: indexes, narrow filters, sargable, warm, no loops, EXPLAIN ANALYZE, measured | L1 | installed | - |
 | `run` | built-in | app.run | Launch the app and see the change working | L2 | built-in | - |
 | `claude-api` | built-in | claude.api | Code that calls the Claude / Anthropic API | L1 | built-in | - |
 
@@ -69,17 +71,25 @@ _No dedicated skills yet. Use Shared, or propose one (waymark `references/skills
 
 | Name | Type | Capability | When | Level | Status | Source |
 |---|---|---|---|---|---|---|
+| `query-tuning` | skill | db.tune | Speed up the queries of a screen or an API: indexes, narrow filters, sargable, warm, no loops, EXPLAIN ANALYZE, measured | L1 | installed | - |
 | `security-review` | built-in | review.security | Security review of pending changes (auth, input, secrets, dependencies) | L2 | built-in | - |
 
 ## dept-qa
 
 | Name | Type | Capability | When | Level | Status | Source |
 |---|---|---|---|---|---|---|
-| `code-review` | built-in | review.diff | Review the diff for correctness bugs before declaring done | L2 | built-in | - |
-| `simplify` | built-in | review.simplify | Clean-up pass: reuse, simplification, efficiency | L3 | built-in | - |
+| `code-health` | skill | code.health | Find debt, crossed boundaries, dead or duplicate code, styles and tests, and over-engineering; report, then clean by groups | L2 | installed | - |
 | `run` | built-in | app.run | Launch the app and see the change working | L2 | built-in | - |
 | `ui-audit` | skill | ui.audit | Audit UI code against WCAG 2.2 AA and interface rules; findings with rule id and file:line | L2 | installed | - |
 | `browser-verify` | skill | test.browser, eyes | The eyes of a seen change (measure, click, compare; ego first) and browser checks: smoke, states, responsive, console errors, screenshots | L2 | installed | - |
+
+## dept-review
+
+| Name | Type | Capability | When | Level | Status | Source |
+|---|---|---|---|---|---|---|
+| `code-review` | built-in | review.diff | Review the diff for correctness bugs before declaring done | L2 | built-in | - |
+| `simplify` | built-in | review.simplify | Clean-up pass: reuse, simplification, efficiency | L3 | built-in | - |
+| `judgement` | skill | review.judge, plan.judge | Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out | L2 | installed | - |
 
 ## dept-devops
 

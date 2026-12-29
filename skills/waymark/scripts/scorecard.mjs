@@ -312,7 +312,7 @@ export async function projectsReport(roots = namedProjects()) {
     for (const r of await versionTasks(root)) if (r.agent) release.add(r.agent);
     const rs = await recent(root, 30, false);
     pooled.push(...rs); full.push(...await recent(root, 30, true));
-    projects.push({ name, tasks: rs.length, parcialShare: parcialOf(rs), unresolvedShare: unresolvedOf(rs), cleanByLevel: closedCleanByLevel(rs), agents: countBy(rs.filter((r) => r.agent), (r) => r.agent), egoReturns: egoReturnsOf(rs) });
+    projects.push({ name, tasks: rs.length, parcialShare: parcialOf(rs), unresolvedShare: unresolvedOf(rs), cleanByLevel: closedCleanByLevel(rs), agents: countBy(rs.filter((r) => r.agent), (r) => r.agent), onePass: onePassOf(rs) });
   }
   const agents = countBy(pooled.filter((r) => r.agent), (r) => r.agent);
   const total = { tasks: pooled.length, parcialShare: parcialOf(pooled), unresolvedShare: unresolvedOf(pooled), cleanByLevel: closedCleanByLevel(pooled), agents, oneAgent: Object.keys(agents).length === 1, medianTokens: median(full.map((r) => r.evaluation?.tokens).filter((t) => t > 0)) };
@@ -323,13 +323,13 @@ export async function projectsReport(roots = namedProjects()) {
   });
   return { projects, total, checks };
 }
-// The tasks that looked at the screen with ego and how many went back at every finished step (the record holds no "ego was revisited" finding): null when none used it.
-const egoReturnsOf = (rs) => { const used = rs.filter((r) => r.observed?.eyes?.calls > 0); return used.length ? { tasks: used.length, keptUp: used.filter((r) => !(r.findings || []).some((x) => /ego was revisited/.test(x))).length } : null; };
+// The tasks that looked at the screen and how many did it in one pass (docs/adr/0086): null when none looked.
+const onePassOf = (rs) => { const used = rs.filter((r) => r.observed?.eyes?.calls > 0); return used.length ? { tasks: used.length, one: used.filter((r) => (r.observed.eyes.returns || 0) <= 1).length } : null; };
 const countBy = (rs, f) => rs.reduce((o, r) => { const k = f(r); o[k] = (o[k] || 0) + 1; return o; }, {});
 export function renderProjects(r) {
   const pc = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 1000) / 10} %`);
   const out = ['Waymark real use · the last 30 tasks of each project named', ''];
-  for (const p of r.projects) out.push(p.missing ? `  ${p.name}: path not found` : `  ${p.name}: ${p.tasks} tasks · parcial ${pc(p.parcialShare)} · unresolved ${pc(p.unresolvedShare)} · agents ${Object.entries(p.agents).map(([a, n]) => `${a} ${n}`).join(', ') || '—'}${p.egoReturns ? ` · ego returns ${p.egoReturns.keptUp} of ${p.egoReturns.tasks}` : ''}`);
+  for (const p of r.projects) out.push(p.missing ? `  ${p.name}: path not found` : `  ${p.name}: ${p.tasks} tasks · parcial ${pc(p.parcialShare)} · unresolved ${pc(p.unresolvedShare)} · agents ${Object.entries(p.agents).map(([a, n]) => `${a} ${n}`).join(', ') || '—'}${p.onePass ? ` · eyes in one pass ${p.onePass.one} of ${p.onePass.tasks}` : ''}`);
   out.push('', `  Together: ${r.total.tasks} tasks · parcial ${pc(r.total.parcialShare)} · unresolved ${pc(r.total.unresolvedShare)} · median ${r.total.medianTokens === null ? '—' : `${Math.round(r.total.medianTokens / 1000)}k`} tokens per task · ${r.total.oneAgent ? `one agent (${Object.keys(r.total.agents)[0]}): nothing here shows the other agents work` : `agents ${Object.entries(r.total.agents).map(([a, n]) => `${a} ${n}`).join(', ') || '—'}`}`);
   const lv = (c) => [1, 2, 3].map((l) => `L${l} ${pc(c?.[l]?.share)} (${c?.[l]?.tasks ?? 0})`).join(' · ');
   out.push(`  closed clean (nothing owed after the Cierre): ${lv(r.total.cleanByLevel)}`);

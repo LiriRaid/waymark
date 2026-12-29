@@ -32,7 +32,7 @@ export function shellSkeleton(command, { quotes = true } = {}) {
 // A script an interpreter runs from a heredoc or -e/-c (python - <<'EOF', node -e "…") that writes, moves or deletes files: the agent edits through
 // Python or Node as often as through Edit, and neither the memory pack nor the decision gate saw it. Writing to a temp/scratch place is no change.
 const INTERPRETER = /(?:^|[;&|(\s])(?:python3?|py|node|deno|ruby|perl|php)(?:\.exe)?\s+(?:-[A-Za-z]*\s+)*(?:-\s*)?(?:<<|-[ecr]\b|--eval\b|-p\b)/;
-const FILE_WRITES = /\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync|renameSync|copyFileSync)\s*\(|\.write_text\s*\(|\.write_bytes\s*\(|\bopen\s*\([^)]*,\s*['"][^'"]*[wa+][^'"]*['"]|\bshutil\.(?:copy|copyfile|move|rmtree)\s*\(|\bos\.(?:remove|rename|unlink)\s*\(|\bFile\.(?:write|rename|delete)\s*\(|\bfile_put_contents\s*\(/;
+export const FILE_WRITES = /\b(?:writeFileSync|appendFileSync|writeFile|appendFile|rmSync|unlinkSync|renameSync|copyFileSync)\s*\(|\.write_text\s*\(|\.write_bytes\s*\(|\bopen\s*\([^)]*,\s*['"][^'"]*[wa+][^'"]*['"]|\bshutil\.(?:copy|copyfile|move|rmtree)\s*\(|\bos\.(?:remove|rename|unlink)\s*\(|\bFile\.(?:write|rename|delete)\s*\(|\bfile_put_contents\s*\(/;
 // The interpreter is read outside quotes and heredoc bodies: a message that tells of a script (a commit's heredoc) is text, not a script that runs.
 export const scriptWrites = (command) => { const c = String(command || ''); return INTERPRETER.test(shellSkeleton(c)) && FILE_WRITES.test(c) && !TEMP.test(c); };
 // The files such a script names to write: a quoted path in front of the call (open('a.ts', 'w'), writeFileSync('a.ts', …), Path('a.ts').write_text).
@@ -60,7 +60,8 @@ export function mutatesFiles(command, depth = 0) {
     const t = c.slice(m.index + m[0].length).match(/^\s*(?:"([^"]*)"|'([^']*)'|([^\s"'&|;]+))/), target = t && (t[1] ?? t[2] ?? t[3]);
     if (!target || /^(\/dev\/null|\$null|nul|&\d)$/i.test(target) || TEMP.test(target)) continue;
     // a variable is no path: the temp place or the folder the command assigned it, else nothing the hook can tell (the end of the turn reads what git saw)
-    const name = target.match(/^\$\{?(?:env:)?(\w+)\}?$/)?.[1];
+    const name = target.match(/^\$\{?(?:env:)?(\w+)\}?(?:[\\/].*)?$/)?.[1];
+    if (name && /[\\/]/.test(target) && /^(?:PWD|OLDPWD|HOME|USERPROFILE)$/i.test(name)) return true; // the shell's own: a real path
     if (name) { const value = assignedIn(c, name); if (!value || TEMP.test(value)) continue; }
     return true;
   }
@@ -225,6 +226,42 @@ export function changesProject(command, eph = ephemeral(command)) {
   // it names a file it makes and removes: a change only when one of its parts mutates something else
   const parts = shellRuns(c);
   return parts.length > 1 && parts.some((p) => mutatesFiles(p.text) && !onlyEphemeral(p.text, eph) && !TEMP.test(p.text));
+}
+
+// The files the strings of an inline script name, when it opens them by a variable (a helper `ed(path, old, new)`): null when it builds or looks up a path, since the
+// files it writes are then in no string.
+const LOOKS_UP = /\b(?:glob|rglob|iglob|walk|listdir|iterdir|readdir(?:Sync)?|scandir|argv|environ|input)\b/;
+export function namedInScript(c) {
+  if (LOOKS_UP.test(c)) return null;
+  const said = [...c.matchAll(/(['"`])((?:(?!\1)[^\\\n]){1,200})\1/g)].map((m) => m[2]);
+  if (said.some((s) => /^\.\w{1,8}$/.test(s) || /^[\w./\\:~-]*[\\/]$/.test(s))) return null; // a lone extension or a folder: a path put together
+  const files = said.filter((s) => /^[\w@.~\/\\: -]*[\w@-]\.[A-Za-z]\w{0,7}$/.test(s) && !/^\d+(?:\.\d+)+$/.test(s));
+  return files.length ? files : null;
+}
+// A path with a variable after a folder written out whole (~/walk/$f.mjs, /p/src/$f.ts): its folder stands for it.
+const folderOf = (t) => (/[$*?%]/.test(t) ? t.match(/^((?:~|[A-Za-z]:|\/)[^$*?%]*)[\\/][^\\/]*[$*?%]/)?.[1] || null : t);
+
+// The files a shell command names to write, move or remove (redirects, tee, touch, rm, cp, mv, sed -i, a script's own paths), or null when one of its changes names
+// none it can be read from (git checkout, a variable, a script that takes its paths from elsewhere).
+const RUNS_SCRIPT = /^(?:&\s*)?(?:[A-Za-z_]\w*=\S*\s+)*(?:(?:\S*[\\/])?(?:python3?|py|node|deno|bun|tsx|ruby|perl|php|bash|sh|zsh|pwsh|powershell)(?:\.exe)?\s+(?:-\w+\s+)*["']?[^\s"'-][^\s"']*\.\w+|\.{1,2}[\\/]\S+)/i;
+const NAMED_WRITERS = /^(?:rm|del|erase|unlink|remove-item|ri|touch|tee|new-item|set-content|add-content|out-file|cp|copy|copy-item|mv|move|move-item|ren|rename|rename-item)$/;
+export function shellTargets(command) {
+  const c = String(command || ''), out = [];
+  if (scriptWrites(c)) { const t = scriptWriteTargets(c), all = t.length ? t : namedInScript(c); if (!all) return null; out.push(...all); }
+  for (const p of shellRuns(c)) {
+    if (RUNS_SCRIPT.test(p.text) && !p.gate && !p.build && !p.test) return null; // `python e.py && rm e.py`: what the script wrote is not in the command
+    if (!mutatesFiles(p.text) || (scriptWrites(c) && INTERP_PART.test(p.text))) continue;
+    const words = tokens(p.text.replace(/^(?:do|then|else)\s+/, '')), head = path.basename(String(words[0] || '')).toLowerCase().replace(/\.(exe|cmd)$/, '');
+    const named = [...p.text.matchAll(/(?<![0-9&>=-])>{1,2}\s*(?:"([^"]*)"|'([^']*)'|([^\s"'&|;<>]+))/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+    const at = words.findIndex((w) => /^\d?(?:>{1,2}|<{1,2}-?)/.test(w)), plain = words.slice(1, at < 0 ? undefined : at).filter((w) => !w.startsWith('-'));
+    if (NAMED_WRITERS.test(head)) named.push(...plain);
+    else if (head === 'sed') named.push(...plain.slice(words.some((w) => /^(?:-e|-f|--expression)/.test(w)) ? 0 : 1));
+    else if (!named.length) return null;
+    if (!named.length) return null;
+    out.push(...named);
+  }
+  const where = out.map(folderOf);
+  return where.includes(null) ? null : [...new Set(where)];
 }
 
 // The clean copies (git worktree) a task made: the path each `git worktree add` names (its first word after the flags, or

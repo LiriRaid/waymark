@@ -10,15 +10,15 @@ import { appendRecord, gitNote } from './chain.mjs';
 import { readTaskRecords } from './records.mjs';
 import { taskIds, openFile, readOpen } from './tasks.mjs';
 import { followUps } from './derive.mjs';
-import { ownedCell, unjudgedRows } from './rows.mjs';
+import { dropPlans, ownedCell, planRows, unjudgedRows } from './rows.mjs';
 
 // Turns that started and never reached the end-of-turn hook (quota ran out, the agent crashed): .waymark/open.json, one
 // entry per session (read by tasks.mjs), written by the per-prompt hook and removed when the turn ends.
-export function markOpen(cwd, session, prompt, now = new Date(), agent = null, followUp = undefined) { // followUp: the one the per-prompt hook offered (null: none)
+export function markOpen(cwd, session, prompt, now = new Date(), agent = null, followUp = undefined, transcript = null) { // followUp: the one the per-prompt hook offered (null: none)
   const home = projectHome(cwd), file = openFile(home);
-  if (!file || !fs.existsSync(home.memory)) return false; // tasks.md exists only with memory in the project
+  if (!file || process.env.WAYMARK_NO_OPEN || !fs.existsSync(home.memory)) return false; // tasks.md exists only with memory in the project
   const ids = taskIds(cwd, now), open = readOpen(home);
-  open[session || 'unknown'] = { at: now.toISOString(), next: ids.next, followUp: (followUp === undefined ? ids.followUp : followUp) || null, ...(agent ? { agent } : {}), prompt: maskSecrets(String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120)) }; // the agent: "started in codex"
+  open[session || 'unknown'] = { at: now.toISOString(), next: ids.next, followUp: (followUp === undefined ? ids.followUp : followUp) || null, ...(agent ? { agent } : {}), ...(transcript ? { transcript } : {}), prompt: maskSecrets(String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120)) }; // the agent: "started in codex"
   ensureLocal(home);
   fs.writeFileSync(file, JSON.stringify(open, null, 1));
   refreshTasks(home, true);
@@ -174,7 +174,7 @@ export function confirmTasks(home, ids, { note = '', now = new Date(), agent = n
     return null;
   }).filter((l) => l !== null);
   const confirmed = always ? [...new Set([...done, ...(ids || [])])] : done;
-  if (!confirmed.length) return [];
+  if (!confirmed.length) return []; else dropPlans(home.dir, confirmed);
   if (done.length) {
     fs.writeFileSync(home.memory, ('\n' + text).replace(WIP, (_, head) => head + body.join('\n')).slice(1));
     rewriteWip(home, { now, label: `confirmed ${done.join(', ')}` });
@@ -296,7 +296,7 @@ export function tasksMarkdown(home, now = new Date()) {
     .map((r) => `| ${cell(r.id)}${who(r)} | ${clip(result(r, records.slice(records.indexOf(r) + 1)), 60)} | ${cell(r.evaluation?.score || '—')} | ${backed(r)} | ${clip(cell(r.prompt), 60)} |`);
   const render = () => [`# Tasks · ${home.slug}`, '',
     `Generated at each task close (${now.toISOString()}); do not edit. Detail: \`memory.md\` (*Work in progress*) and the records (the \`tasks [<task ID>]\` command: git notes ${NOTES_REF} + \`provenance.jsonl\`).`, '',
-    '## In progress / pending', ...(tasks.length ? tasks : ['- none']), ...(hidden ? [`- (+${hidden} more tasks in memory.md)`] : []), ...(notes > 0 ? [`- (${notes} more notes in memory.md, not tasks)`] : []), '',
+    '## In progress / pending', ...(tasks.length ? tasks : ['- none']), ...planRows(home.dir), ...(hidden ? [`- (+${hidden} more tasks in memory.md)`] : []), ...(notes > 0 ? [`- (${notes} more notes in memory.md, not tasks)`] : []), '',
     ...(started.length ? ['## Started, not closed (still running, the turn reading this file included, or it never ended: quota, crash; a turn marked not evaluated was deferred or unjudged)', ...started, ''] : []),
     ...(questions ? [`## Preguntas (Q) desde el último cierre: ${questions} (${qRows.length < questions ? `las últimas ${qRows.length}; ` : ''}provenance.jsonl, kind "Q")`, ...qRows, ''] : []),
     ...(touched.length ? ['## Touched from another project (its task is recorded there; kind "touched")', ...touched, ''] : []),

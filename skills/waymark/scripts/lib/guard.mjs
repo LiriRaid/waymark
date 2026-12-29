@@ -85,7 +85,12 @@ const envFileOf = (words, i) => (i > 0 && /^--env-file(-if-exists)?$/.test(words
 // stays quiet only when its output goes nowhere or to another quiet one (ls .env | wc -l): piped into a reader (| xargs cat, | Get-Content)
 // its names are opened. It does not stop what a command only reaches by searching (`grep -r KEY .`, `find`), nor a script that opens the
 // file by itself.
+// A document written with `cat > file <<'EOF'` (or tee): the quoted delimiter makes its body plain text, so a path or a pair of backticks in it is something the
+// document says, not something the command reads. A body fed to any other program (bash, node) is still judged, and so is one with an unquoted delimiter.
+const DOCUMENT = /((?:^|[;&|\n])[ \t]*(?:cat|tee)\b[^\n;&|]*<<-?[ \t]*(['"])([\w-]+)\2[^\n]*\n)[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)/g;
+export const withoutDocuments = (command) => String(command).replace(DOCUMENT, (m, head, q, mark) => (/\|/.test(head.split('<<')[1]) ? m : `${head}${mark}`));
 export function commandSensitive(command, cwd, cfg, depth = 0) {
+  command = withoutDocuments(command);
   if (depth < 2) {
     for (const m of String(command).matchAll(/\$\(([^()]+)\)|`([^`]+)`/g)) { const inner = commandSensitive(m[1] ?? m[2], cwd, cfg, depth + 1); if (inner) return inner; }
   }

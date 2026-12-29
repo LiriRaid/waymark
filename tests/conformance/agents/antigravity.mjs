@@ -24,7 +24,7 @@ export default {
   read(ev, r) {
     const j = r.json || {};
     if (ev === 'start' || ev === 'prompt') return { context: String(j.injectSteps?.[0]?.ephemeralMessage || ''), deny: null, block: null, blockPrompt: null, notice: '' };
-    if (ev === 'pre') return { context: j.decision === 'allow' ? String(j.reason || '') : '', deny: j.decision === 'deny' ? String(j.reason || 'deny') : null, block: null, blockPrompt: null, notice: '' };
+    if (ev === 'pre') return { context: j.decision === 'allow' ? String(j.reason || '') : '', deny: /^(?:deny|ask)$/.test(j.decision || '') ? String(j.reason || 'deny') : null, block: null, blockPrompt: null, notice: '' };
     if (ev === 'stop') return { context: '', deny: null, block: j.decision === 'continue' ? String(j.reason || '') : null, blockPrompt: null, notice: '' };
     return { context: '', deny: null, block: null, blockPrompt: null, notice: '' };
   },

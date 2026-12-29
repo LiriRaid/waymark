@@ -169,6 +169,30 @@
       "level": "L2",
       "inspiredBy": "anthropics/skills webapp-testing (Apache-2.0)"
     },
+    "judgement": {
+      "type": "skill",
+      "owned": true,
+      "origin": "waymark",
+      "departments": [
+        "dept-architecture",
+        "dept-product"
+      ],
+      "capability": "plan.judge",
+      "when": "Two agents argue over a plan or a decision with no clearly better option; one plan comes out, with what is left for the user",
+      "level": "L2"
+    },
+    "loading-states": {
+      "type": "skill",
+      "owned": true,
+      "origin": "waymark",
+      "departments": [
+        "dept-frontend",
+        "dept-ux-ui"
+      ],
+      "capability": "ui.loading",
+      "when": "Skeletons and loading states drawn on the real view: shape from the data, one arrival, no jumps, measured in the browser",
+      "level": "L1"
+    },
     "library-docs": {
       "type": "skill",
       "owned": true,

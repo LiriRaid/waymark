@@ -30,13 +30,13 @@ const FILE = '/work/proj/src/orders.service.mjs';
 
 test('19: the L1 gate accepts what Rule 0 and the end-of-turn hook accept: a `Camino:` line before the first change owes no window', () => {
   const l1 = [prompt('corrige el typo del título'), say('Waymark → L1 · dept-frontend')];
-  assert.match(checkDecision(FILE, l1, 's1', state()) || '', /L1 decision gate/, 'no Camino, no window: denied');
+  assert.match(checkDecision(FILE, l1, 's1', state()) || '', /this L1 task is changing files/, 'no Camino, no window: told');
   const camino = [...l1, say('Camino: cambiar el texto en el template, un solo archivo.')];
   assert.equal(checkDecision(FILE, camino, 's1', state()), null, 'Camino: before the change passes');
   assert.equal(checkDecision(FILE, [...l1, say('- Camino: cambiar el texto')], 's1', state()), null, 'in a bullet');
   assert.equal(checkDecision(FILE, [...l1, say('**Camino:** cambiar el texto')], 's1', state()), null, 'in bold');
-  assert.match(checkDecision(FILE, [...l1, say('El camino: es incierto')], 's1', state()) || '', /L1 decision gate/, 'counter-example: a sentence that only holds the word');
-  assert.match(checkDecision(FILE, [prompt('agrega reintentos'), say('Waymark → L2 · dept-backend'), say('Camino: reintentos con backoff')], 's1', state()) || '', /L2 decision gate/, 'counter-example: an L2 owes the window, a Camino does not replace it');
+  assert.match(checkDecision(FILE, [...l1, say('El camino: es incierto')], 's1', state()) || '', /this L1 task is changing files/, 'counter-example: a sentence that only holds the word');
+  assert.match(checkDecision(FILE, [prompt('agrega reintentos'), say('Waymark → L2 · dept-backend'), say('Camino: reintentos con backoff')], 's1', state()) || '', /this L2 task is changing files/, 'counter-example: an L2 owes the window, a Camino does not replace it');
 });
 
 test('19: a redirect to a temp place or to a variable that points there is no change; a redirect into the project still is', () => {
@@ -179,9 +179,9 @@ test('19: an ego script written outside the project (a folder named ego) is no c
   const l1 = [prompt('mira cómo quedó'), say('Waymark → L1 · dept-frontend')];
   assert.equal(checkDecision(script, l1, 's-ego', state(), '/work/proj'), null);
   assert.equal(checkDecision(nested, l1, 's-ego', state(), '/work/proj'), null);
-  assert.match(checkDecision(inRepo, l1, 's-ego', state(), '/work/proj') || '', /L1 decision gate/, 'counter-example: the same folder name inside the project is the project\'s');
-  assert.match(checkDecision('/home/u/notes/round-03.mjs', l1, 's-ego', state(), '/work/proj') || '', /L1 decision gate/, 'counter-example: a script elsewhere is not an ego script');
-  assert.match(checkDecision('/home/u/ego/readme.md', [...l1], 's-ego', state(), '/work/proj') || '', /L1 decision gate/, 'counter-example: only scripts');
+  assert.match(checkDecision(inRepo, l1, 's-ego', state(), '/work/proj') || '', /this L1 task is changing files/, 'counter-example: the same folder name inside the project is the project\'s');
+  assert.match(checkDecision('/home/u/notes/round-03.mjs', l1, 's-ego', state(), '/work/proj') || '', /this L1 task is changing files/, 'counter-example: a script elsewhere is not an ego script');
+  assert.match(checkDecision('/home/u/ego/readme.md', [...l1], 's-ego', state(), '/work/proj') || '', /this L1 task is changing files/, 'counter-example: only scripts');
 });
 
 test('19: the design link the user wrote stays theirs for the whole job: a later task of the session that does not repeat it may still look at it', async () => {
@@ -205,7 +205,7 @@ test('19: the design link the user wrote stays theirs for the whole job: a later
 
 test('review fix: only an ego-named scripts folder is exempt: a repository whose name starts with ego is a project; a narrowed run does not clear a red file', () => {
   const l1 = [prompt('mira cómo quedó'), say('Waymark → L1 · dept-frontend')];
-  assert.match(checkDecision('/work/ego-web/src/app.js', l1, 's-egoweb', state(), '/work/proj') || '', /L1 decision gate/, 'a sibling repo named ego-web');
+  assert.match(checkDecision('/work/ego-web/src/app.js', l1, 's-egoweb', state(), '/work/proj') || '', /this L1 task is changing files/, 'a sibling repo named ego-web');
   assert.equal(checkDecision('/home/u/ego-scripts/r.mjs', l1, 's-egoweb', state(), '/work/proj'), null, 'ego-scripts');
   const full = call('Bash', { command: 'node --test tests/*.test.mjs' }, NODE_RED, true);
   const failed = (g) => (g.missing || []).some((m) => /a test after the last code change failed/.test(m));

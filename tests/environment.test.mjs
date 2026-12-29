@@ -86,9 +86,9 @@ test('11: CSS/HTML — the same for a styles task: its PR is not opened unasked,
     const file = path.join(d, 't.jsonl'); fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     return hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: d, session_id: 's-gh', transcript_path: file });
   };
-  assert.match((await run('gh pr create --fill', 'ajusta el color del botón')).out, /opening or merging a pull request is the user's/);
-  assert.match((await run('gh auth switch -u x', 'ajusta el color del botón')).out, /changing the gh account/);
-  assert.ok(!/is the user's/.test((await run('gh pr view 3', 'ajusta el color del botón')).out), 'counter-example: reading one is free');
+  assert.match((await run('gh pr create --fill', 'ajusta el color del botón')).out, /"ask".*pull request/);
+  assert.match((await run('gh auth switch -u x', 'ajusta el color del botón')).out, /"ask".*cuenta activa de gh/);
+  assert.ok(!/"ask"/.test((await run('gh pr view 3', 'ajusta el color del botón')).out), 'counter-example: reading one is free');
   assert.ok(!/opening or merging/.test((await run('gh pr create --fill', 'ajusta el botón y abre el pull request')).out), 'counter-example: asked for');
 });
 
@@ -131,8 +131,8 @@ test('11: CSS/HTML — through the hook: an edit of a stylesheet in a sibling re
   const file = path.join(a, 't.jsonl');
   fs.writeFileSync(file, [prompt('ajusta el estilo'), say('Waymark → L1 · dept-frontend'), ...call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['A', 'B'], 'A')].map((l) => JSON.stringify(l)).join('\n') + '\n');
   const edit = (p, session) => hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: p }, cwd: a, session_id: session, transcript_path: file });
-  assert.match((await edit(path.join(b, 'src', 'b.css'), 's-repo')).out, /this change is in sibling, a repository the task's request does not name/);
-  assert.ok(!/does not name/.test((await edit(path.join(a, 'src', 'a.css'), 's-repo-own')).out), 'counter-example: the own repo');
+  assert.match((await edit(path.join(b, 'src', 'b.css'), 's-repo')).out, /"ask".*quiere cambiar sibling, otro repositorio/);
+  assert.ok(!/"ask"/.test((await edit(path.join(a, 'src', 'a.css'), 's-repo-own')).out), 'counter-example: the own repo');
 });
 test('11: the end-of-turn hook records a changed repo the Pedido never named, and what it named', () => {
   const a = mk({ 'src/a.mjs': 'a\n' }), b = path.join(a, 'sibling');
@@ -200,13 +200,13 @@ test('11: CSS/HTML — a front end with no migration command gets no line, and a
   assert.equal(S.fillMigrations(path.join(d, '.waymark', 'memory.md'), d), null);
   assert.equal(T.checkMigration(path.join(d, 'src', 'app', 'migrations', 'banner.component.css'), fs.readFileSync(path.join(d, '.waymark', 'memory.md'), 'utf8'), 's-css', path.join(d, 'm.json')), null, 'counter-example: no script, nothing to prefer');
 });
-test('11: CSS/HTML — a styles file under a folder with "migrate" in a path is no migration; through the hook the file is denied', async () => {
+test('11: CSS/HTML — a styles file under a folder with "migrate" in a path is no migration; through the hook the file is asked', async () => {
   const d = mk({ 'db/migrate/001_a.rb': 'a\n', 'src/app.css': 'a{}\n' }, CONV);
   assert.equal(T.checkMigration(path.join(d, 'src', 'app.css'), CONV, 's1', path.join(d, 'm.json')), null);
   const file = path.join(d, 't.jsonl');
   fs.writeFileSync(file, [prompt('agrega la tabla'), say('Waymark → L2 · dept-data'), ...call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['A', 'B'], 'A')].map((l) => JSON.stringify(l)).join('\n') + '\n');
   const r = await hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(d, 'db', 'migrate', '002_new.rb') }, cwd: d, session_id: 's-mig', transcript_path: file });
-  assert.match(r.out, /migrates with its own script/);
+  assert.match(r.out, /"ask".*a mano la migración 002_new\.rb/);
 });
 
 // ---- what the user chose in the window: the hook writes it, the Cierre only marks ✘ what it did not keep ----

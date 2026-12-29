@@ -25,7 +25,7 @@ import { stackOf, stackLine, translate, directBins, gateCell, rowProblem, fillMi
 import { incidents, incidentsLine } from './incidents.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { instructionsBlock, newAgents } from './connect-agents.mjs';
-import { updateLine, refreshDue, startRefresh } from './lib/latest.mjs';
+import { updateLine, updateNotice, refreshDue, startRefresh } from './lib/latest.mjs';
 import { newProposals } from './learn.mjs';
 import { waymarkHome } from './lib/paths.mjs';
 import { tagLatency } from './lib/latency.mjs';
@@ -282,7 +282,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     } catch (e) { logHookError('session-hook proposals', e); }
     // an agent with no instructions file of its own (Cursor): the Rule 0 block comes first, never cut by the cap
     try { if (agent.ruleInCard && !guest) text = instructionsBlock() + (text ? '\n\n' + text : ''); } catch {}
-    if (text) answer(agent, agent.out.context('SessionStart', text));
+    let tell = '';
+    try { if (agent.tells) tell = updateNotice(sessionId); } catch {} // said to the user by the hook, where the agent shows it
+    if (text) answer(agent, { ...agent.out.context('SessionStart', text), ...(tell ? agent.out.notice(tell) : {}) });
   };
   readStdin((text) => { input = text; emit(); }, { idle: 1500 });
 }

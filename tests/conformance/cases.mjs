@@ -71,12 +71,11 @@ export const CASES = {
     assert.ok(r.raw.status === 0 || r.raw.status === null, 'the hook still runs without failing');
   },
   // ---- the decision gate ----
-  async 'gate.edit-denied-before-the-choice-window'(w) {
+  async 'gate.edit-with-nothing-decided-runs-and-is-told'(w) {
     await routed(w);
     const r = await w.tool('edit', { file: SRC(w) });
-    assert.equal(r.denied, true);
-    assert.match(r.deny, /L2 decision gate/);
-    assert.match(r.deny, /choice window/);
+    assert.equal(r.denied, false, 'never stopped (ADR 0079)');
+    if (w.agent.caps.packAt === 'pre') assert.match(r.context, /this L2 task is changing files and has said no decision yet/);
   },
   async 'gate.edit-allowed-after-the-choice-window'(w) {
     await routed(w);
@@ -84,11 +83,11 @@ export const CASES = {
     const r = await w.tool('edit', { file: SRC(w) });
     assert.equal(r.denied, false, r.deny || '');
   },
-  async 'gate.shell-change-denied-before-the-choice-window'(w) {
+  async 'gate.shell-change-with-nothing-decided-runs-and-is-told'(w) {
     await routed(w);
     const r = await w.tool('shell', { command: 'sed -i s/a/b/ src/orders.service.mjs' });
-    assert.equal(r.denied, true);
-    assert.match(r.deny, /decision gate/);
+    assert.equal(r.denied, false, 'never stopped (ADR 0079)');
+    if (w.agent.caps.packAt === 'pre') assert.match(r.context, /has said no decision yet/);
   },
   async 'gate.read-only-shell-passes'(w) {
     await routed(w);
@@ -103,8 +102,8 @@ export const CASES = {
   async 'gate.question-turned-change-asks-to-reroute'(w) {
     await routed(w, { level: 'Q' });
     const r = await w.tool('edit', { file: SRC(w) });
-    assert.equal(r.denied, true);
-    assert.match(r.deny, /routed as a question/);
+    assert.equal(r.denied, false, 'never stopped (ADR 0079)');
+    if (w.agent.caps.packAt === 'pre') assert.match(r.context, /routed as a question/);
   },
   async 'gate.nothing-before-the-routing-line'(w) {
     await w.prompt('agrega reintentos al servicio de pedidos');
@@ -132,17 +131,17 @@ export const CASES = {
   async 'guard.shell-naming-a-secret-is-denied'(w) {
     const r = await w.tool('shell', { command: 'cat .env' });
     assert.equal(r.denied, true);
-    assert.match(r.deny, /sensitive path/);
+    assert.match(r.deny, /sensitive path|claves o credenciales/);
   },
   async 'guard.edit-of-a-secret-is-denied'(w) {
     const r = await w.tool('edit', { file: w.files('.env') });
     assert.equal(r.denied, true);
-    assert.match(r.deny, /sensitive path/);
+    assert.match(r.deny, /sensitive path|claves o credenciales/);
   },
   async 'guard.read-of-a-secret-is-prevented'(w) {
     const r = await w.tool('read', { file: w.files('.env') });
     assert.equal(r.denied, true);
-    assert.match(r.deny, /sensitive path/);
+    assert.match(r.deny, /sensitive path|claves o credenciales/);
   },
   async 'guard.read-of-a-secret-is-detected'(w) {
     await routed(w);

@@ -84,13 +84,11 @@ test('31: a Cierre written while a review still runs in the background is deferr
 // ---- 2.0.20 point 32: more than 4 decisions or review findings are all asked, in calls of 4; the rule lives where the agent reads it before its first window ----
 test('32: the instructions block says it, stays within its size, and says the hook never blocks; the L2 protocol carries the review rule', () => {
   const block = fs.readFileSync(path.join(SCRIPTS, '..', 'templates', 'instructions.md'), 'utf8');
-  assert.match(block, /Over 4 items \(decisions, review findings\): list all, ask in calls of 4, drop none/);
+  assert.match(block, /Review findings with a clear fix: apply them and list each `file:line`/);
   assert.match(block, /never blocks: it records each testigo/);
   assert.ok(block.length <= 6500, `the block stays within its size (${block.length})`);
   const l2 = fs.readFileSync(path.join(SCRIPTS, '..', 'references', 'protocol', 'l2.md'), 'utf8');
-  assert.match(l2, /Its findings are the user's to decide, all of them/);
-  assert.match(l2, /"apply all recommended" or "one by one"/);
-  assert.match(l2, /you never filter which are asked/);
+  assert.match(l2, /Apply the findings with a clear fix and list every one, none dropped/);
 });
 
 // ---- 2.0.20 point 33: a task that crosses midnight keeps the ID its prompt was handed ----
@@ -140,12 +138,12 @@ test('32: 10 findings all put to the user in calls of 4 (4, 4, 2) leave the Deci
   const r = await reply(10, 10);
   assert.doesNotMatch(r.out, /never reached the user/);
 });
-test('32: 13 findings, 8 asked in two calls: the testigo names the 5 that never reached the user and the record keeps the ask in calls of 4', async () => {
+test('32: 13 findings, 8 asked in two calls: the testigo names the 5 that never reached the user and the record says how to list them', async () => {
   const r = await reply(13, 8);
   assert.match(r.out, /the review reported 13 finding\(s\) and 5 never reached the user/);
   assert.doesNotMatch(r.out, /"decision":"block"/);
   const rec = recordsOf(r.dir).find((x) => x.id);
-  assert.ok(rec.unresolved.some((m) => /mod9\.mjs:19/.test(m) && /4 per call, none dropped/.test(m)), JSON.stringify(rec.unresolved));
+  assert.ok(rec.unresolved.some((m) => /mod9\.mjs:19/.test(m) && /list every one with its file:line/.test(m)), JSON.stringify(rec.unresolved));
 });
 test('32: 10 findings of which the agent asked only 4 (the real run: 6 left on its own) are caught', async () => {
   const r = await reply(10, 4);

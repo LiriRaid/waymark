@@ -74,6 +74,7 @@ In `procedures.md` (same folder), one section per task:
 | Capability | Skill / MCP / Agent | When | Level |
 |---|---|---|---|
 | `ui.build` | `ui-build` | Layout, responsive, forms, cards, navigation, visual polish | L1 |
+| `ui.loading` | `loading-states` | Skeletons, a jump or a double load while data arrives | L1 |
 | `ui.refine` | `ui-refine` | Any animation, transition, micro-interaction, scroll effect | L2 |
 | `ui.system` | `ui-system` | Premium polish, hierarchy, dashboards, landing pages (when requested) | L2 |
 | `test.browser` | `browser-verify` | The eyes at the end of a seen change (L2+; L1 CSS/HTML with no spec); other flows when the user asks | — |

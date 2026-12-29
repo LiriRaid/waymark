@@ -29,3 +29,7 @@ These exist natively in Claude Code: `Explore` / `Plan` / `general-purpose` agen
 ## Alternative: plugin
 
 The repository also contains `.claude-plugin/`. `/plugin marketplace add LiriRaid/waymark` then `/plugin install waymark@waymark` installs the skills with a `waymark:` prefix; the hooks read `waymark:dept-qa` as `dept-qa`. Use the plugin **or** the copy install, never both (every skill would appear twice). The private layer, instructions block and hooks (INSTALL §6–§7) are still required. Not tested yet.
+
+## Permissions
+
+What only you can allow is asked in Claude Code's own permission prompt (`permissionDecision: "ask"`), also in `bypassPermissions`: a yes runs the same call. In a run with nobody to answer (`claude -p`) it is a refusal. See [docs/permissions-and-decisions.md](../docs/permissions-and-decisions.md).

@@ -170,14 +170,14 @@ test('1.2: a record with no version takes the version that ran at its date: a co
   assert.equal(await SC.measure('records.parcialShare', p), 1 / 2, 'counter-example: a record with no version from this version\'s days still counts');
 });
 
-test('15: the real-use report shows, per project, the tasks that used ego and how many of them kept up with their steps (no "revisited" finding)', async () => {
+test('15: the real-use report shows, per project, the tasks that looked at the screen and how many did it in one pass', async () => {
   const p = project('shop2', mix(0, 4));
   const rows = P.readRecords(P.projectHome(p).log).filter((r) => r.id);
   assert.equal(rows.length, 4);
-  for (const [i, r] of rows.entries()) P.appendRecord(p, { ...r, id: `2026-10-2${i} · T1`, session: `e${i}`, observed: { eyes: { calls: 3, returns: i } }, findings: i < 2 ? [`ego was revisited ${i} time for 3 steps done (recorded, not blocked)`] : [] });
+  for (const [i, r] of rows.entries()) P.appendRecord(p, { ...r, id: `2026-10-2${i} · T1`, session: `e${i}`, observed: { eyes: { calls: 3, returns: i } }, findings: [] });
   const rep = await SC.projectsReport([p]);
-  assert.deepEqual(rep.projects[0].egoReturns, { tasks: 4, keptUp: 2 }, 'two of the four tasks that used ego went back at every step');
-  assert.match(SC.renderProjects(rep), /ego returns 2 of 4/);
+  assert.deepEqual(rep.projects[0].onePass, { tasks: 4, one: 2 }, 'two of the four tasks that looked did it in one pass');
+  assert.match(SC.renderProjects(rep), /eyes in one pass 2 of 4/);
   const none = await SC.projectsReport([project('plain', mix(0, 2))]);
-  assert.equal(none.projects[0].egoReturns, null, 'counter-example: no task used ego, nothing to say');
+  assert.equal(none.projects[0].onePass, null, 'counter-example: no task looked at the screen, nothing to say');
 });

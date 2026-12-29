@@ -1,5 +1,5 @@
-// Waymark · the newest version main publishes, kept in ~/.waymark/.latest.json (docs/adr/0066). The session card reads it (no network) and says, in every
-// session, that the install is behind until it is updated; a detached process (latest.mjs) refreshes it at most every two hours, so no hook waits for GitHub.
+// Waymark · the newest version published on npm, kept in ~/.waymark/.latest.json (docs/adr/0066, 0082). The session card reads it (no network) and says, in every
+// session, that the install is behind until it is updated; a detached process (latest.mjs) refreshes it at most every two hours, so no hook waits for the network.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -15,12 +15,13 @@ export function readLatest() {
 }
 export const refreshDue = (now = Date.now()) => { const l = readLatest(); return !l || !Number.isFinite(l.at) || now - l.at >= REFRESH_EVERY; };
 
-// The version in main's skills/waymark/VERSION (WAYMARK_UPDATE_URL points elsewhere, the tests serve one from localhost), or '' when it cannot be read in `timeout` ms.
+// The version npm serves, which is the one `update` can install: main names a version from the merge on, before it is signed and published. '' when it cannot be read
+// in `timeout` ms. WAYMARK_UPDATE_URL points elsewhere (the tests serve one from localhost): the registry's answer, or the bare version.
 export async function fetchLatest({ timeout = 3000 } = {}) {
-  const repo = process.env.WAYMARK_REPO || 'LiriRaid/waymark';
   try {
-    const res = await fetch(process.env.WAYMARK_UPDATE_URL || `https://raw.githubusercontent.com/${repo}/main/skills/waymark/VERSION`, { signal: AbortSignal.timeout(timeout) });
-    const text = res.ok ? (await res.text()).trim() : '';
+    const res = await fetch(process.env.WAYMARK_UPDATE_URL || 'https://registry.npmjs.org/@liriraid%2Fwaymark/latest', { signal: AbortSignal.timeout(timeout) });
+    let text = res.ok ? (await res.text()).trim() : '';
+    if (text.startsWith('{')) text = String(JSON.parse(text).version || '');
     return /^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(text) ? text : '';
   } catch { return ''; }
 }
@@ -50,7 +51,7 @@ export function updateNotice(session, installed = INSTALLED(), now = Date.now())
   for (const [k, at] of Object.entries(told)) if (!(now - at < 7 * 86400000)) delete told[k];
   told[key] = now;
   try { fs.writeFileSync(file, JSON.stringify(told)); } catch {}
-  return `Waymark ${latest} está disponible (tienes la ${installed}). Para actualizar todos tus agentes: ${UPDATE_CMD}`;
+  return `Waymark ${latest} está disponible (tienes la ${installed}). Para actualizar todos tus agentes: waymark update (sin ese comando: ${UPDATE_CMD}, o pnpm dlx en vez de npx)`;
 }
 // Starts the refresh as a process of its own that outlives the hook.
 export function startRefresh() {

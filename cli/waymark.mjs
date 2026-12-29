@@ -82,11 +82,16 @@ async function install(args) {
 }
 
 const newer = async (a, b) => (await import('../skills/waymark/scripts/lib/version.mjs')).newer(a, b);
-async function published() {
+const Latest = () => import('../skills/waymark/scripts/lib/latest.mjs');
+const published = async () => (await Latest()).fetchLatest({ timeout: 8000 });
+// What a terminal says after any command while the install is behind: from the version kept by the hooks, with no wait for the network, on stderr so that the
+// output of a command stays what it was.
+async function remind() {
   try {
-    const res = await fetch(process.env.WAYMARK_REGISTRY_URL || `https://registry.npmjs.org/${NAME.replace('/', '%2F')}/latest`, { signal: AbortSignal.timeout(8000) });
-    return res.ok ? String((await res.json()).version || '') : '';
-  } catch { return ''; }
+    const L = await Latest(), S = await import('./setup.mjs'), have = S.versionOf(S.installedSkills()), latest = L.readLatest()?.latest;
+    if (!process.env.WAYMARK_NO_REFRESH && L.refreshDue()) L.startRefresh();
+    if (have && latest && await newer(latest, have)) console.error(t(`\nWaymark ${latest} está disponible (tienes la ${have}): waymark update`, `\nWaymark ${latest} is available (you have ${have}): waymark update`));
+  } catch {}
 }
 async function update(args) {
   const latest = await published();
@@ -129,4 +134,6 @@ async function main([cmd, ...args]) {
   if (cmd === 'doctor') { const a = await installed(['verify', '--install']), b = await installed(['check']); return a || b; }
   return installed([cmd, ...args]);
 }
-process.exitCode = await main(process.argv.slice(2));
+const argv = process.argv.slice(2);
+process.exitCode = await main(argv);
+if (!/^(?:install|update|uninstall)$/.test(argv[0] || '')) await remind();

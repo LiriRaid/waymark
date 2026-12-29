@@ -88,6 +88,14 @@ test('the refresher writes the version main publishes; a failed fetch keeps the 
   assert.equal(L.refreshDue(Date.now()), false);
 });
 
+test('the version is read as npm serves it, so it is announced only once it can be installed; an answer with no version is none', async () => {
+  const ask = async (body, status) => { const s = await serve(body, status); process.env.WAYMARK_UPDATE_URL = s.url; try { return await L.fetchLatest(); } finally { delete process.env.WAYMARK_UPDATE_URL; s.s.close(); } };
+  assert.equal(await ask('{"name":"@liriraid/waymark","version":"9.3.0"}'), '9.3.0');
+  assert.equal(await ask('9.4.0\n'), '9.4.0');
+  for (const [body, status] of [['{"error":"not found"}', 404], ['{"name":"x"}', 200], ['{broken', 200]]) assert.equal(await ask(body, status), '', body);
+  assert.match(fs.readFileSync(path.join(SCRIPTS, 'lib', 'latest.mjs'), 'utf8'), /registry\.npmjs\.org\/@liriraid%2Fwaymark\/latest/);
+});
+
 test('the session hook starts the refresh by itself when it is due, detached: the card is not held for it', async () => {
   fs.rmSync(cache, { force: true });
   const ok = await serve('9.2.0\n');

@@ -30,7 +30,7 @@ before(() => {
 test('the plan names the agents found and writes nothing', async () => {
   const p = await S.plan();
   assert.deepEqual(p.agents.map((a) => a.key).sort(), ['claude', 'codex']);
-  assert.deepEqual([p.from, p.to, p.blocked], [null, text('..', path.relative(path.dirname(home), path.join(ROOT, 'skills', 'waymark', 'VERSION'))).trim(), '']);
+  assert.deepEqual([p.from, p.to, p.blocked], [null, fs.readFileSync(path.join(ROOT, 'skills', 'waymark', 'VERSION'), 'utf8').trim(), '']);
   assert.equal(fs.existsSync(S.installedSkills()), false);
   assert.deepEqual((await S.plan({ pick: ['nope'] })).unknown, ['nope']);
 });
@@ -92,13 +92,23 @@ test('a framework that already governs an agent stops the install until the user
 
 test('the program: help, version, a command passed to the install, and update that says when there is nothing newer or the registry does not answer', async () => {
   const reg = await new Promise((resolve) => { const s = http.createServer((q, a) => a.end(JSON.stringify({ version: '0.0.1' }))).listen(0, '127.0.0.1', () => resolve(s)); });
-  const [help, version, passed, bad] = await Promise.all([cli([]), cli(['version']), cli(['verify', '--install']), cli(['update'], { WAYMARK_REGISTRY_URL: 'http://127.0.0.1:9/x' })]);
+  const [help, version, passed, bad] = await Promise.all([cli([]), cli(['version']), cli(['verify', '--install']), cli(['update'], { WAYMARK_UPDATE_URL: 'http://127.0.0.1:9/x' })]);
   assert.match(help.out, /waymark install[\s\S]*waymark update[\s\S]*waymark uninstall/);
   assert.match(version.out, new RegExp(`instalada: ${fs.readFileSync(path.join(ROOT, 'skills', 'waymark', 'VERSION'), 'utf8').trim().replace(/\./g, '\\.')}`));
   assert.match(passed.out, /install: [\s\S]*dept-qa\/mine\.md/); assert.doesNotMatch(passed.out, /my-skill/, 'another skill in the folder is no part of the release');
   assert.equal(bad.code, 1); assert.match(bad.out, /No pude leer/);
-  if (S.versionOf(path.join(ROOT, 'skills')) === JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version) { const same = await cli(['update'], { WAYMARK_REGISTRY_URL: `http://127.0.0.1:${reg.address().port}/` }); assert.match(same.out, /Ya tienes la última/); }
+  if (S.versionOf(path.join(ROOT, 'skills')) === JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version) { const same = await cli(['update'], { WAYMARK_UPDATE_URL: `http://127.0.0.1:${reg.address().port}/` }); assert.match(same.out, /Ya tienes la última/); }
   reg.close();
+});
+
+test('a command in the terminal says that a newer version exists, on stderr and only while it does', async () => {
+  const cache = at('.waymark', '.latest.json'), run = () => { const r = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'waymark.mjs'), 'version'], { env: process.env, encoding: 'utf8' }); return [r.stdout, r.stderr]; };
+  fs.writeFileSync(cache, JSON.stringify({ latest: '99.0.0', at: Date.now() }));
+  const [out, err] = run();
+  assert.match(err, /Waymark 99\.0\.0 está disponible \(tienes la .*\): waymark update/);
+  assert.doesNotMatch(out, /99\.0\.0/, 'the output of the command is not touched');
+  fs.writeFileSync(cache, JSON.stringify({ latest: '0.0.1', at: Date.now() }));
+  assert.equal(run()[1], '', 'counter-example: nothing newer');
 });
 
 test('uninstall: the hooks, the rules and Waymark\'s skills go; the memory, the user\'s text and their skills stay', () => {

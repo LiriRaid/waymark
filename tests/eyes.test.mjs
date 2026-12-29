@@ -537,17 +537,17 @@ test('2.0.20 point 1: the record says whether the agent read ego\'s own skill be
   assert.equal('skillRead' in Eyes.observeEyes([run('ls')]), false, 'no ego call: nothing to say');
 });
 
-test('2.0.20 point 15: the card records returns against steps, an ego run without its skill and a Cierre that guessed; none blocks', () => {
+test('2.0.20 point 15: the card records an ego run without its skill and a Cierre that guessed; none blocks', () => {
   const lines = [...head(2, CSS), ...egoIn('t', `${LOOK}\n${MEASURE}`)];
   const cierre = (aprendido, evid = 'observada ancho 40') => `## Cierre · 2026-10-25 · T1\nResultado: hecho\nEvidencia: ${evid}\nAprendido: ${aprendido}`;
   const g = judge(lines, {}, cierre('✔1 modal · ✔2 tabla · ✔3 filtros ← x'));
-  assert.ok(g.findings.some((f) => /revisited 1 time for 3 steps done \(recorded, not blocked\)/.test(f)), 'three steps, one return');
+  assert.ok(!g.findings.some((f) => /revisited/.test(f)), 'three steps, one look at the end: one pass is enough (docs/adr/0086)');
   assert.ok(g.findings.some((f) => /ego was run without reading its own skill/.test(f)), 'the skill was not read');
   assert.ok(g.findings.some((f) => /names a doubt or an assumption/.test(f)) === false, 'counter-example: no doubt written');
   assert.ok(judge(lines, {}, cierre('x ← y', 'observada ancho 40; asumí el color del hover')).findings.some((f) => /names a doubt or an assumption/.test(f)), 'a guess named in the Cierre');
   assert.equal(eyes(g)?.pass, true, 'recorded, never a block');
   const ok = judge([...head(2, CSS), ...call('Bash', { command: 'ego-browser skill' }), ...egoIn('t', `${LOOK}\n${MEASURE}`)], {}, cierre('✔1 modal ← x'));
-  assert.ok(!ok.findings.some((f) => /without reading its own skill|revisited/.test(f)), 'skill read, one step, one return');
+  assert.ok(!ok.findings.some((f) => /without reading its own skill/.test(f)), 'skill read');
 });
 
 test('2.0.20 review: no HOME means no ego; the ego skill is read by name only; read earlier in the task counts; a counted look keeps its local port', () => {

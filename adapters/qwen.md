@@ -15,7 +15,7 @@ Written from the documentation (docs/adr/0041, checked 2026-10-19). Nothing here
 
 ## What it does and does not do
 
-- **Does:** the card at the start of a session, the reminder and the task ID with each prompt (`additionalContext`), the pack of a file and the procedures with the first edit (before the tool runs, `PreToolUse` takes `additionalContext`), the sensitive-path guard (a deny before the tool, reads included), the commit trailer, the record of the task (files, gates, commits, tool results) and the end-of-turn hook with `Stop`'s `decision: block`, at most 8 times in a row (`stopHookBlockingCap`).
+- **Does:** the card at the start of a session, the reminder and the task ID with each prompt (`additionalContext`), the pack of a file and the procedures with the first edit (before the tool runs, `PreToolUse` takes `additionalContext`), the sensitive-path guard (the call comes back with the question to ask you, reads included), the commit trailer, the record of the task (files, gates, commits, tool results) and the end-of-turn hook with `Stop`'s `decision: block`, at most 8 times in a row (`stopHookBlockingCap`).
 - **Does not:** judge the Cierre, the evidence or the choice window (`lacks: cierre, evidence, decision`), and the gate before the first change lets it through. `Stop` carries the turn's last message only, with no routing line, and the question tool is not documented. The review is `node "<skills-dir>/waymark/scripts/waymark.mjs" review <files>`.
 
 ## First live session: what to check

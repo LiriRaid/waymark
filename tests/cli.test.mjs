@@ -117,3 +117,15 @@ test('the package carries what the program needs, at the version of the skills o
   for (const f of pkg.files) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
   assert.equal(spawnSync(process.execPath, ['--check', path.join(ROOT, 'cli', 'waymark.mjs')]).status, 0);
 });
+
+test('one command leaves both: run from npx or pnpm dlx it also installs the global command, with the same manager; from a global install or a checkout it does not', () => {
+  const o = (dir, agent = '') => S.origin(dir, agent);
+  assert.deepEqual(o('C:\\Users\\u\\AppData\\Local\\pnpm-cache\\dlx\\54107b\\my8-46c\\node_modules\\@liriraid\\waymark', 'pnpm/12.9.1 npm/? node/? win32 x64'), { manager: 'pnpm', once: true });
+  assert.deepEqual(o('/home/u/.cache/pnpm/dlx/54107b/node_modules/@liriraid/waymark'), { manager: 'pnpm', once: true });
+  assert.deepEqual(o('C:\\Users\\u\\AppData\\Local\\npm-cache\\_npx\\f456\\node_modules\\@liriraid\\waymark', 'npm/11.12.1 node/v24'), { manager: 'npm', once: true });
+  assert.deepEqual(o('C:\\Users\\u\\AppData\\Local\\pnpm\\global\\v11\\38e8\\node_modules\\.pnpm\\x\\node_modules\\@liriraid\\waymark'), { manager: 'pnpm', once: false }, 'its global folder');
+  assert.deepEqual(o('/usr/lib/node_modules/@liriraid/waymark'), { manager: 'npm', once: false });
+  assert.equal(S.origin().once, false, 'this checkout');
+  assert.equal(S.globalCommand('pnpm', '9.9.9'), 'pnpm add -g @liriraid/waymark@9.9.9');
+  assert.equal(S.onceCommand('npm', '9.9.9'), 'npx --yes @liriraid/waymark@9.9.9');
+});

@@ -9,6 +9,7 @@ Installing meant asking an agent to follow INSTALL.md. And on another machine no
 ## Decision
 
 - `@liriraid/waymark` on npm (`waymark` and `waymark-cli` belong to others): `install`, `update`, `doctor`, `uninstall`, and any other command passed on to the installed skills. No dependencies. It runs the scripts the skills already carry, in INSTALL.md's order, so there is one way to install and two ways to ask for it.
+- One command leaves both things: from `npx` or `pnpm dlx`, `install` also installs the global command, with the same package manager and after the agents. A `postinstall` was tried instead and left out: npm runs it, pnpm 12 skips it without saying so, and nothing should change an agent's settings before the user sees the plan.
 - Before writing, the package is checked against its signed manifest; a copy is made; each skill is replaced whole, keeping learned lines, files the user added and skills they mapped. Memory, engram, MCP servers and sessions are not touched. A framework that already governs an agent stops the install: who leads is asked by INSTALL.md §1.1.
 - The notice is said by the hook to the user (`systemMessage`, Claude Code), once per session and version, at the start or at the next prompt when the version came out later. The cache is refreshed every two hours, not six.
 - The pull request to `main` is merged first; then, on `main`, the manifest is signed and the tag made. The tag publishes to npm after the gate, if the repository has its `NPM_TOKEN`.

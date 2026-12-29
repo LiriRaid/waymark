@@ -32,6 +32,15 @@ async function matches(skills, added = false) { // added: files the user put in 
   const ok = r.ok || (added && !r.changed.length && !r.missing.length);
   return { ok, out: ok ? `${r.checked} files match the manifest (version ${r.version})` : all.slice(0, 12).join('\n'), M };
 }
+// How this program is running: `manager` is the package manager that runs it (or whose folder holds it), and `once` says it came from npx or `pnpm dlx`, whose copy
+// is a cache and leaves no `waymark` command behind.
+export function origin(dir = PKG, agent = process.env.npm_config_user_agent || '') {
+  const at = dir.replace(/\\/g, '/');
+  return { manager: /^pnpm\//.test(agent) || /\/\.pnpm\/|\/pnpm(?:-cache)?\//.test(at) ? 'pnpm' : 'npm', once: /\/_npx\/|\/dlx(?:-[^/]*)?\//.test(at) };
+}
+export const globalCommand = (manager, version) => (manager === 'pnpm' ? `pnpm add -g @liriraid/waymark@${version}` : `npm install -g @liriraid/waymark@${version}`);
+export const onceCommand = (manager, version) => (manager === 'pnpm' ? `pnpm dlx @liriraid/waymark@${version}` : `npx --yes @liriraid/waymark@${version}`);
+
 // The package's own files against its signed manifest: nothing is installed from a copy that does not match it. With no ssh-keygen on the machine the
 // signature cannot be read; the files still match the manifest that npm delivered, and `unchecked` says so.
 export async function verifySource(src = SRC) {

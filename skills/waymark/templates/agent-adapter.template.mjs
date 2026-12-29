@@ -40,6 +40,7 @@ export const out = {
 
 export const instructions = path.join(os.homedir(), '<.agent>', '<INSTRUCTIONS>.md'); // TODO: agentDir(known('<key>')) in scripts/agents/
 export const sidechain = () => null; // the transcript of the subagent this hook runs in, when the agent keeps it apart
+export const windows = false; // true only when the agent has a choice window the hook can send it to for a secret file (docs/adr/0091)
 export const asks = false; // true only when its pre-tool hook documents a decision that stops the call and asks the user; then out.ask gives it (docs/adr/0079)
 export const tells = false; // true only when out.notice beside a context reaches the user at the session start and at a prompt
 export const preContext = false; // true only when its pre-tool hook can add context and still let the tool run

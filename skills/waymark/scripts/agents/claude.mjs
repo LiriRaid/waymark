@@ -13,6 +13,8 @@ import { claudeDir } from './paths.mjs';
 
 export const name = 'claude';
 
+// The transcript a subagent's own calls and results go to (hooks run inside it with its agent_id and the main session's transcript_path), or null in the main one.
+export const sidechain = (hook) => (hook.agent_id && hook.transcript_path ? path.join(String(hook.transcript_path).replace(/\.jsonl$/, ''), 'subagents', `agent-${String(hook.agent_id).replace(/^agent-/, '')}.jsonl`) : null);
 export const read = (hook, bytes) => readTail(hook.transcript_path, bytes);
 
 export function call(hook) {
@@ -28,12 +30,15 @@ export function call(hook) {
 export const out = {
   context: (event, text) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: text } }),
   deny: (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
+  ask: (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason } }), // the user decides in the permission prompt, also in bypassPermissions (seen on 2.1.355)
   block: (reason) => ({ decision: 'block', reason }),
   blockPrompt: (reason) => ({ decision: 'block', reason }), // UserPromptSubmit: the prompt never reaches the model; the user sees the reason
   notice: (text) => ({ systemMessage: text }), // shown to the user, not added to the model's context
 };
 
 export const instructions = path.join(claudeDir(), 'CLAUDE.md');
+export const tells = true; // a systemMessage beside the context reaches the user at SessionStart and UserPromptSubmit
+export const asks = true; // a pre-tool hook can stop a call and ask the user (docs/adr/0079)
 export const preContext = true; // a pre-tool hook can add context and let the tool run (additionalContext, no permissionDecision)
 export const lacks = []; // routine steps this agent cannot do (recorded as not applicable); Claude Code has them all
 export const note = () => ''; // how this agent does what the routine names in Claude terms (added to the reminder and the gate)

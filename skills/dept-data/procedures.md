@@ -19,6 +19,16 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 4. Paginate with a stable ordering (cursor on an indexed column preferred for large sets).
 5. Test with zero, one and many rows.
 
+### Speed up a screen or an endpoint
+Do all six for each query of the screen, not only for the slowest one, and write the measure before and after.
+1. **Work in the right place.** An index for what it filters and sorts by; no per-row calculation in the database that can be stored or done once.
+2. **Narrow first.** The most selective filter goes in the query, with the user's scope; only the columns and rows the view shows.
+3. **Sargable.** No function or cast on the filtered column, no leading wildcard; a computed filter gets its own index or column.
+4. **Warm.** The first call after a start or an idle time measured apart; pool and prepared statements ready before traffic.
+5. **No query in a loop.** Count the queries of one request with a list of one and of fifty rows: the number must be the same.
+6. **EXPLAIN ANALYZE** on a volume like production's, in a test database: the plan, the rows read against the rows returned.
+Then split the endpoint by responsibility (one card, one request) only where the parts load or change apart, and run independent queries in parallel. Round trips cost more than SQL when the database is remote: count both.
+
 ### Server cache
 1. Justify it: measured latency or load. No speculative caching.
 2. Define key scheme `<feature>:<entity>:<id>[:<variant>]`, TTL and the write paths that invalidate it.

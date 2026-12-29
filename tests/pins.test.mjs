@@ -163,10 +163,11 @@ test('skills.lock: sync --vendor pins the skill it vendors, with the ref it was 
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
-test("no dependencies: Waymark's own scripts import only Node built-ins and their own files, and no package.json exists", () => {
+test("no dependencies: Waymark's own scripts import only Node built-ins and their own files, and the package.json of the command line names no dependency", () => {
   const builtin = new Set(builtinModules);
-  assert.equal(fs.existsSync(path.join(ROOT, 'package.json')), false, 'no package.json at the root');
-  const files = walk(SCRIPTS).filter((f) => /\.(mjs|js|cjs)$/.test(f));
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.deepEqual(['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'scripts'].filter((k) => k in pkg), [], 'nothing to install, and nothing runs at install time');
+  const files = [...walk(SCRIPTS), ...walk(path.join(ROOT, 'cli'))].filter((f) => /\.(mjs|js|cjs)$/.test(f));
   assert.ok(files.length > 20, 'the scripts were found');
   const bad = [];
   for (const f of files) {

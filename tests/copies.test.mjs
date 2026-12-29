@@ -167,10 +167,10 @@ test('5: logic — a junction or symlink to a node_modules is denied with the al
   for (const c of ['ln -s ../shared/config.json config.json', 'mklink /J C:\\a C:\\b', 'git worktree add /tmp/w HEAD', 'pnpm install --offline', 'ls node_modules'])
     assert.equal(checkLink(c), null, c);
 });
-test('5: CSS/HTML — the same through the hook: a styles run that prepares its copy with a link is denied before it runs', async () => {
+test('5: CSS/HTML — the same through the hook: a styles run that prepares its copy with a link is asked before it runs', async () => {
   const d = repo({ 'src/app.css': 'a{}\n' });
   const r = await hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cd /tmp/w && ln -s /repo/node_modules node_modules && npx stylelint src/app.css' }, cwd: d, session_id: 's-link' });
-  assert.match(r.out, /junction or link to a node_modules is denied/);
+  assert.match(r.out, /"ask".*enlace a un node_modules/);
   const ok = await hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npx stylelint src/app.css' }, cwd: d, session_id: 's-link' });
   assert.ok(!/junction or link/.test(ok.out), 'counter-example: an ordinary command passes');
 });

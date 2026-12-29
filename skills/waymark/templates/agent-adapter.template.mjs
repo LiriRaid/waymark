@@ -39,6 +39,9 @@ export const out = {
 };
 
 export const instructions = path.join(os.homedir(), '<.agent>', '<INSTRUCTIONS>.md'); // TODO: agentDir(known('<key>')) in scripts/agents/
+export const sidechain = () => null; // the transcript of the subagent this hook runs in, when the agent keeps it apart
+export const asks = false; // true only when its pre-tool hook documents a decision that stops the call and asks the user; then out.ask gives it (docs/adr/0079)
+export const tells = false; // true only when out.notice beside a context reaches the user at the session start and at a prompt
 export const preContext = false; // true only when its pre-tool hook can add context and still let the tool run
 export const lacks = []; // routine steps it has no capability for (recorded as not applicable)
 export const note = () => ''; // how it does what the routine names in Claude terms (its question tool, its skills folder)

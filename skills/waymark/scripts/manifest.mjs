@@ -78,7 +78,8 @@ export function checkManifest(dir = SKILLS, manifest = null) {
     if (!fs.existsSync(abs)) missing.push(rel);
     else if (hashFile(abs) !== hash) changed.push(rel);
   }
-  const extra = listFiles(dir).filter((rel) => !(rel in (m.files || {})));
+  const ours = new Set(Object.keys(m.files || {}).map((rel) => rel.split('/')[0])); // a skill of the user's, or of someone else, in the same folder is no part of the release
+  const extra = listFiles(dir).filter((rel) => !(rel in (m.files || {})) && ours.has(rel.split('/')[0]));
   return { ok: !missing.length && !changed.length && !extra.length, version: m.version || null, checked: Object.keys(m.files || {}).length, missing, changed, extra };
 }
 

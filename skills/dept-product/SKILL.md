@@ -59,6 +59,7 @@ In `procedures.md` (same folder), one section per task:
 | `memory` | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
 | `search.codebase` | Grep/Glob/Read in the session | Scoping needs more than 3 locations | L1 |
 | `plan.implementation` | a plan in the session (plan mode when approval is needed) | Multi-layer features, shared/core changes, L3 breakdowns | L3 |
+| `plan.judge` | `judgement` | An L3 plan, or a decision with no clearly better option, before it reaches the user | L2 |
 | `docs.library` | `library-docs` (→ the docs MCP servers the user has) | Feasibility depends on an unverified library/framework API | Q |
 | `app.run` | `run` | Observe current behavior before a change request | L2 |
 | `requirements.authoring` | none yet → waymark `references/skills.md` | Story mapping / backlog tooling | — |

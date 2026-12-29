@@ -3,16 +3,15 @@
 // The subtasks a `Subtareas:` line names: "T<n>.<k> <what>" separated by " · ", each with the state its mark says (✔ done, ✘ failed, ▶ or none: open).
 // `n` is the parent task's number: a label of another task, or a follow-up's letter (T<n>b), is no subtask. → [{ id, state, text }]
 export function subtasksOf(text, n) {
-  const line = String(text || '').replace(/\*\*|__/g, '').match(/^[ \t]*Subtareas:[ \t]*(.+)$/im)?.[1];
-  if (!line) return [];
+  const lines = [...String(text || '').replace(/\*\*|__/g, '').matchAll(/^[ \t]*Subtareas:[ \t]*(.+)$/gim)].map((m) => m[1]); // a later line adds what the user asked for in the middle ("+ T<n>.4 …")
   const out = [], seen = new Set();
-  for (const part of line.split(/\s+·\s+/)) {
-    const m = part.trim().match(/^([✔▶✘])?\s*T(\d+)\.(\d+)\b\s*(.*)$/u);
+  for (const part of lines.flatMap((l) => l.split(/\s+·\s+/))) {
+    const m = part.trim().match(/^([✔▶✘+])?\s*T(\d+)\.(\d+)\b\s*(.*)$/u);
     if (!m || Number(m[2]) !== Number(n)) continue;
     const id = `T${m[2]}.${m[3]}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, state: m[1] === '✔' ? 'done' : m[1] === '✘' ? 'failed' : 'open', text: m[4].trim().slice(0, 120) });
+    out.push({ id, state: m[1] === '✔' ? 'done' : m[1] === '✘' ? 'failed' : 'open', text: m[4].trim().slice(0, 120), ...(m[1] === '+' ? { added: true } : {}) });
   }
   return out;
 }
@@ -32,6 +31,13 @@ export function commitsSuggested(text) {
     out.push({ message: message.trim().slice(0, 200), files: rest.join(' ').split(/\s*,\s*/).map((f) => f.trim()).filter(Boolean).slice(0, 30) });
   }
   return out.slice(0, 12);
+}
+
+// The files a task changed that no suggested commit names: what was added in the middle of the work is the part a list forgets. A name is enough ("a.ts", "src/a.ts").
+export function outsideCommits(files, commits) {
+  const said = commits.flatMap((c) => c.files).map((f) => f.replace(/[`"']/g, '').replace(/\\/g, '/').replace(/\/$/, ''));
+  if (!said.length) return [];
+  return files.filter((file) => { const f = String(file).replace(/\\/g, '/'); return !said.some((s) => f === s || f.endsWith(`/${s}`) || `/${f}`.includes(`/${s}/`) || (/[*{]/.test(s) && f.includes(s.split(/[*{]/)[0]))); });
 }
 
 // The model alone does the work (docs/adr/0072): sub-agents only when the user wrote it, in the project's Conventions or in preferences.md ("Subagents: yes" / "sí").

@@ -1,6 +1,6 @@
 ---
 name: dept-qa
-description: "QA. FIRST, before code-review, for tests and verification: \"escribe tests\", \"hay un bug\", \"no funciona\", \"regresión\", \"revisa mi código\". Closes every L1+ task."
+description: "QA. FIRST for tests and verification: \"escribe tests\", \"hay un bug\", \"no funciona\", \"regresión\". Closes every L1+ task."
 ---
 
 # Quality Assurance & Testing
@@ -8,8 +8,8 @@ description: "QA. FIRST, before code-review, for tests and verification: \"escri
 ## Quick ref
 **Mission:** Prove every change works, keeps working and meets the Definition of Done before anyone says "done".
 **Rules:** failing test before the fix or feature (TDD) · every bug fix ships a regression test · deterministic tests of public behavior · never weaken tests or lint to get green
-**Skills by default:** `code-review` · `simplify` (L3) · `library-docs` (`browser-verify` = the eyes at the end of a seen change; `run` only when the user asks)
-**DoD:** tests cover the change, edge and error paths included, review findings resolved or justified.
+**Skills by default:** `library-docs` · the review of a finished change is `dept-review`'s (`browser-verify` = the eyes at the end of a seen change; `run` only when the user asks)
+**DoD:** tests cover the change, edge and error paths included, gates green after the last change.
 
 ## Entry
 Guest (no Waymark block in context) → `../waymark/references/coexistence.md` §3. Reads:
@@ -26,8 +26,8 @@ Guest (no Waymark block in context) → `../waymark/references/coexistence.md` �
 7. **What does done look like** — which tests must pass and what must be observed running?
 
 ## Scope
-- Owns: test strategy and pyramid, TDD, regression tests, running and interpreting quality gates, browser verification (the eyes automatic at a seen change; wider only when the user asks), code review of the diff, the quality score, the Definition of Done every department inherits.
-- Does not own: what to build → `dept-product` · layer rules → `dept-architecture` · CI pipelines and release → `dept-devops` · security testing depth → `dept-security` · accessibility design decisions → `dept-ux-ui`.
+- Owns: test strategy and pyramid, TDD, regression tests, running and interpreting quality gates, browser verification (the eyes automatic at a seen change; wider only when the user asks), the Definition of Done every department inherits.
+- Does not own: reviewing code, plans or decisions → `dept-review` · what to build → `dept-product` · layer rules → `dept-architecture` · CI pipelines and release → `dept-devops` · security testing depth → `dept-security` · accessibility design decisions → `dept-ux-ui`.
 
 ## Procedures
 In `procedures.md` (same folder), one section per task; a reported bug → **Quick bug triage** first:
@@ -38,8 +38,7 @@ In `procedures.md` (same folder), one section per task; a reported bug → **Qui
 - Bug fix
 - Run the quality gates yourself
 - Browser verification (the eyes: automatic at a seen change; wider only when the user asks)
-- Code review (L2+, before done or a PR)
-- Quality score (L3 or explicit request only)
+- Code review (→ `dept-review`)
 
 ## Rules
 - See a new test fail before making it pass.
@@ -47,15 +46,13 @@ In `procedures.md` (same folder), one section per task; a reported bug → **Qui
 - Prefer: test public behavior, not private implementation details.
 - Never weaken, skip or delete tests or lint rules to get green.
 - Never mock the unit under test or mock so much the test proves nothing.
-- Never run the quality score on L0/L1 work unless asked.
+- Prefer: while working, run only the tests of what changed; the whole suite runs once, at the end of an L3 or a large L2.
 
 ## Tools
 | Capability | Skill / MCP / Agent | When | Level |
 |---|---|---|---|
 | test.browser | `browser-verify` | The eyes at the end of a seen change; e2e journeys when the user asks | — |
 | app.run | `run` | Reproduce a bug or observe the change running | L2 |
-| review.diff | `code-review` | Before done or opening a PR | L2 |
-| review.simplify | `simplify` | Clean-up after green, behavior-preserving | L3 |
 | ui.audit | `ui-audit` | Significant UI change; WCAG 2.2 AA check | L2 |
 | docs.library | `library-docs` (→ the docs MCP servers the user has) | Test runner, assertion or mocking API not verified this session | Q |
 | search.codebase | Grep/Glob/Read in the session | Finding existing tests, fixtures, helpers across >3 locations | L1 |
@@ -65,10 +62,10 @@ In `procedures.md` (same folder), one section per task; a reported bug → **Qui
 ## Definition of Done
 - [ ] Bug fixes have a regression test that failed first
 - [ ] Edge cases and error paths covered
-- [ ] `code-review` findings resolved or justified (L2+)
-- [ ] Quality score with fixes for areas < 8 (L3 or on request)
+- [ ] A finding of the review with no test has one now
 
 ## Hand-offs
+- To `dept-review`: the change is done and green, and its risk asks for a review.
 - To `dept-product`: acceptance criteria missing or ambiguous.
 - To `dept-architecture`: a bug or score reveals a structural or boundary problem.
 - To `dept-ux-ui`: `ui-audit` finds accessibility or hierarchy issues.

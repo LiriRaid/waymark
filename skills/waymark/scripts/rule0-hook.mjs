@@ -18,6 +18,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { sessionState, closingQuestions, inheritedRoute } from './transcript.mjs';
+import { browseAsked } from './lib/browse.mjs';
+import { asksWhere, resumeText } from './lib/resume.mjs';
 import { taskIds, saveSnapshot, ensureLocal, markOpen, openTurn, confirmTasks, appendRecord, refreshTasks, otherOpen, markTaskStart, taskStartMark, taskOffer, taskInProgress, pinnedCwd, pendingSteps, projectHome, workspaceSiblings, aprendidoOf, RELAY_MARK, readRecords, readTaskRecords, logHookError, PROBE_OK } from './provenance.mjs';
 import { precedentFor, keepPrecedent } from './precedent.mjs';
 import { changesProject } from './runs.mjs';
@@ -245,24 +247,29 @@ export function siblingsLine(cwd, session, { now = Date.now(), stateFile = path.
 }
 // A request that asks for a change is no question (docs/adr/0062): the agent that routes it Q must re-route in the middle of the turn (21 of 247 real
 // tasks). Read from the prompt alone, by the verb that asks for the change; a plain question (how, why, what, where…) is left to the agent, and
-// "can you change…" is a request. The level: L3 for a refactor or a migration, L2 for several named files, else L1. The Q rule stays read-only.
+// "can you change…" is a request. The level: L3 for a refactor or a migration, L2 for three or more listed steps, else L1 (the files named say nothing, docs/adr/0086). The Q rule stays read-only.
 const CHANGE_VERB = /(?<![\p{L}\p{N}])(?:crea[rn]?|agrega[rn]?|a[ñn]ade|a[ñn]adir|corrige|corregir|arregla[rn]?|cambia[rn]?|modifica[rn]?|implementa[rn]?|construye|construir|elimina[rn]?|borra[rn]?|quita[rn]?|renombra[rn]?|mueve|mover|refactoriza[rn]?|actualiza[rn]?|ajusta[rn]?|reemplaza[rn]?|migra[rn]?|instala[rn]?|documenta[rn]?|add|create|fix|change|update|implement|remove|delete|rename|refactor|build|replace|move|install|migrate|rewrite)(?![\p{L}\p{N}])/iu;
 const ASKS_ONLY = /^[\s¿?¡!"'«]*(?:qu[eé]|c[oó]mo|por\s*qu[eé]|d[oó]nde|cu[aá]l(?:es)?|cu[aá]ndo|cu[aá]nt[oa]s?|expl[ií]ca(?:me)?|dime|what|how|why|where|which|when|does|do|is|are|explain|tell\s+me)(?![\p{L}\p{N}])/iu;
 const POLITE = /(?<![\p{L}\p{N}])(?:puedes|podr[ií]as|podr[ií]a|can\s+you|could\s+you|would\s+you|please|por\s+favor)(?![\p{L}\p{N}])/iu;
 const BIG = /(?<![\p{L}\p{N}])(?:refactoriza\w*|migra\w*|migrate|refactor|nuevo\s+(?:m[oó]dulo|proyecto)|new\s+(?:module|project)|reescribe|rewrite)(?![\p{L}\p{N}])/iu;
-const PATH_LIKE = /(?:[\w.-]+\/)+[\w.-]+|\b[\w-]+\.(?:[mc]?[jt]sx?|json|md|css|scss|html|py|rb|go|rs|java|ya?ml|sql|prisma|vue|svelte)\b/gi;
+const STEP = /^[ \t]*(?:\d+[.)]|[-*•])[ \t]+\S/gm;
 export function asksChange(prompt) {
   const text = String(prompt || '').trim();
   if (!text || text.length > 4000 || NOTIFICATION.test(text)) return false;
   if (!CHANGE_VERB.test(text)) return false;
   return !ASKS_ONLY.test(text) || POLITE.test(text.slice(0, 60));
 }
+const askedLevel = (prompt) => (!asksChange(prompt) ? 0 : BIG.test(prompt) ? 3 : (String(prompt).match(STEP) || []).length >= 3 ? 2 : 1);
 export function changeLine(prompt) {
-  if (!asksChange(prompt)) return '';
-  const files = new Set(String(prompt).match(PATH_LIKE) || []).size;
-  const level = BIG.test(prompt) ? 3 : files >= 2 ? 2 : 1;
-  return ` The request asks for a change: route it as L${level} (not Q; Q is read-only) and re-route if it grows.`;
+  const level = askedLevel(prompt);
+  return !level ? '' : ` The request asks for a change: route it as L${level} (not Q; Q is read-only) and re-route if it grows.`;
 }
+// A message that arrives with the task still open adds to it (docs/adr/0089): the work does not stop and the ask is not lost. A stop, a thanks or a question of where it stands is not one.
+const STOPS = /^\s*(?:para(?:lo)?|det[eé]n(?:te|lo)?|cancela(?:lo)?|alto|espera|stop|cancel|wait|hold on)(?![\p{L}\p{N}])/iu;
+export const addedLine = (prompt, n) => (!String(prompt || '').trim() || STOPS.test(prompt) || asksWhere(prompt) || CONTINUES.test(prompt) || (!asksChange(prompt) && !ADDS.test(prompt)) ? '' : ` A task is in progress: this adds to it and does not stop it. Say in one line where it goes, "Subtareas: + T${n}.<next> <what>": beside the subtask it touches, or last if it is on its own; a correction of a subtask goes in that one. Go on, build it in this same task, and give it its own commit in "Commits sugeridos:". Only what contradicts the work done is asked.`);
+const ADDS = /(?<![\p{L}\p{N}])(?:otra\s+cosa|tambi[eé]n|adem[aá]s|se\s+me\s+(?:olvid|pas)\p{L}*|falt[oó]|y\s+de\s+paso|aparte|also|one\s+more\s+thing|i\s+forgot|another\s+thing)(?![\p{L}\p{N}])/iu;
+// The user asked to go and look with ego: their words are the permission (docs/adr/0087), and the agent is told once per ask to walk it whole.
+export const browseLine = (prompt) => (browseAsked([prompt]) ? " The user asks to go and look: that is the permission, so ask for no URL you can find. Read ego's skill, take one space of your own and walk it whole by browser-verify → modes/explore.md: the map first, every row visited or with its reason, then the complete audit in this same turn." : '');
 export const REMINDER = { full, short }; // measured by size.mjs
 const coexist = ' Coexistence: follow the injected Adopted/Fallback/Resolved rules; never edit the other framework\'s files.';
 const silent = ['guest', 'other-leads', 'skills-only'].includes(mode);
@@ -272,6 +279,7 @@ const silent = ['guest', 'other-leads', 'skills-only'].includes(mode);
 // saved in .waymark/ (tasks.md names what is open). It never stops a prompt: a stopped prompt with screenshots is a message the user
 // cannot resend as it was. WAYMARK_BRAKE_MODE=block keeps the stop before the model, with the message kept in
 // .waymark/next-prompt.md for the next session's card. WAYMARK_BRAKE_TOKENS tunes it (0 = off); WAYMARK_BRAKE_STEP the step (0 = once per session).
+// A new ask that needs a plan (L2, L3) is advised earlier, past PLAN_TOKENS: its plan is written first, so the new session starts from it (docs/adr/0086).
 // Neither brake holds a message mid-task (no Cierre yet, or cut by the quota): a new session mid-task would rebuild what
 // this one holds, so past HARD_TOKENS the agent is told to offer one in its window. A task closed parcial or bloqueado is
 // between tasks and brakes like any other (docs/adr/0044).
@@ -284,12 +292,14 @@ export const BRAKE_STEP = Number(process.env.WAYMARK_BRAKE_STEP ?? 100000);
 export const HARD_TOKENS = Number(process.env.WAYMARK_HARD_TOKENS ?? 500000); // mid-task: the agent offers a new session (0 = off)
 export const IDLE_TOKENS =Number(process.env.WAYMARK_IDLE_TOKENS ?? 100000);
 export const IDLE_MINUTES = Number(process.env.WAYMARK_IDLE_MINUTES ?? 60);
+export const PLAN_TOKENS = 200000;
 export const NEXT_PROMPT = 'next-prompt.md';
 // What an advice to leave needs on disk first: tasks.md with the job still open (started, not closed) and the plan line of its last close.
 const saveState = (hook) => { try { const home = projectHome(hook.cwd || process.cwd()); if (home.dir && !home.legacy) refreshTasks(home, true); } catch {} };
 export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'), now = Date.now()) {
   const context = st.context || 0, idleMin = st.lastAt ? (now - st.lastAt) / 60000 : 0;
-  const big = BRAKE_TOKENS && context >= BRAKE_TOKENS;
+  const blocks = agent.out.blockPrompt && (process.env.WAYMARK_BRAKE_MODE || 'advice') === 'block', planned = !blocks && askedLevel(hook.prompt) >= 2;
+  const big = BRAKE_TOKENS && context >= (planned ? Math.min(BRAKE_TOKENS, PLAN_TOKENS) : BRAKE_TOKENS);
   const idle = IDLE_TOKENS && IDLE_MINUTES && context >= IDLE_TOKENS && idleMin > IDLE_MINUTES;
   if ((!big && !idle) || !String(hook.prompt || '').trim()) return null;
   let seen = {};
@@ -322,7 +332,7 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
   const why = idle
     ? `this session holds ~${k} tokens of context and was idle ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${Math.round(idleMin)} min`}: its cache expired, so the next response re-writes all of it, which costs far more than a new session.`
     : `this session holds ~${k} tokens of context and every response re-reads all of it.`;
-  if (!agent.out.blockPrompt || (process.env.WAYMARK_BRAKE_MODE || 'advice') !== 'block') { saveState(hook); return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper: the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.` }; }
+  if (!blocks) { saveState(hook); return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first in .waymark/plans/<task ID>.md (waymark/templates/plan.template.md), and offer to build it in the new session, which starts from it.' : ''}` }; }
   const home = projectHome(hook.cwd || process.cwd());
   let kept = '';
   try { if (home.dir && !home.legacy) { // a handoff already in the file follows the held message (the card takes the message, then leaves the handoff)
@@ -330,6 +340,16 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
     try { const t = fs.readFileSync(path.join(home.dir, NEXT_PROMPT), 'utf8'); if (t.startsWith(RELAY_MARK)) handoff = t; } catch {}
     fs.writeFileSync(path.join(home.dir, NEXT_PROMPT), `<!-- ${new Date(now).toISOString()} · held by the context brake (~${k}${idle ? ', idle' : ''}) · session ${session} -->\n${String(hook.prompt).trim()}\n${handoff}`); kept = ` Your message is kept in .waymark/${NEXT_PROMPT}: the new session's card brings it.`; } } catch {}
   return { block: agent.out.blockPrompt(`Waymark: ${why} Open a new session (the card, tasks.md and engram carry the work over).${kept} Send it again here to continue in this session.`) };
+}
+
+// What the session's last task closed without: the end-of-turn hook blocks nothing and tells only the user, so the agent hears it here, at the next task's first prompt.
+const LEFT = ['Verificar', 'Tests', 'Suite', 'Build', 'Review', 'Ojos'];
+export function leftLine(records, session, now = Date.now()) {
+  const r = (records || []).filter((x) => x.session === session).pop(); // said once: a question or another task after it has its own record
+  if (!r?.id || !r.evaluation?.steps || !(now - Date.parse(r.at) < 86400000)) return '';
+  const commits = !r.commits?.length && (r.findings || []).some((f) => /^no commits suggested|in no suggested commit/.test(f)) ? ` ${r.id} closed without a complete list of commits: in this reply suggest them by function, every changed file in one, and ask which to make.` : '';
+  const left = LEFT.filter((k) => r.causes?.[k] && !/never ran before the code/.test(String(r.causes[k])) && r.evaluation.steps[k] !== true);
+  return left.length ? ` Left undone by ${r.id}: ${left.join(', ')} (W tasks "${r.id}" says why). If this message goes on with that work, do them in it, once, at its end; if not, tell the user in one line.${commits}` : commits;
 }
 
 // A background agent's result reaches the session as a user message (<task-notification>). It is no request: answering it with the full reminder made the
@@ -369,15 +389,20 @@ export function reminder(hook, agent) {
   } catch {}
   try { const home = projectHome(cwd); if (home.dir && !home.legacy && fs.existsSync(home.dir)) ensureLocal(home); } catch {} // Waymark's own .gitignore lines land before the snapshot, so they never read as the turn's change
   try { saveSnapshot(hook.session_id, cwd, { keep: unclosed }); } catch {} // the end-of-turn hook diffs against it; an unclosed turn's changes stay in it
-  try { markOpen(cwd, hook.session_id, hook.prompt, new Date(), agent.name, offered); } catch {} // a turn that never ends still shows in tasks.md, with its agent; the end-of-turn hook reads the follow-up offered
+  try { markOpen(cwd, hook.session_id, hook.prompt, new Date(), agent.name, offered, hook.transcript_path || null); } catch {} // a turn that never ends still shows in tasks.md, with its agent; the end-of-turn hook reads the follow-up offered
   try { if (agent.name === 'claude') markStart(hook.session_id); } catch {} // the quota reading the task's % is measured from
   // the earlier task that resembles the ask, handed over once, at the task's first prompt (docs/adr/0033); null clears a stale one
-  let prec = '';
+  let prec = '', left = '', where = '';
   try {
     if (!started) {
-      const home = projectHome(cwd), p = home.dir && !home.legacy ? precedentFor(hook.prompt, readTaskRecords(home), undefined, hook.session_id) : null;
+      const home = projectHome(cwd), kept = home.dir && !home.legacy ? readTaskRecords(home) : null, p = kept ? precedentFor(hook.prompt, kept, undefined, hook.session_id) : null;
+      left = leftLine(kept, hook.session_id);
       keepPrecedent(hook.session_id, p);
       if (p) prec = ` ${p.text}`;
+      if (kept && asksWhere(hook.prompt)) { // "where was I?": the whole answer goes in, so no response is spent looking for it (docs/adr/0088)
+        const text = resumeText(home, kept, { opened: otherOpen(cwd, session), mine: session });
+        if (text) where = `\nWhat the last work left (the project's records and its plan). Answer from this, whole and in the user's language: the ask, the plan, its tasks and subtasks with their state, the decisions, the context and the next step; check only the git state against it, never explore again.\n${text}`;
+      }
     }
   } catch {}
   let mark = started;
@@ -390,9 +415,10 @@ export function reminder(hook, agent) {
   try { cap = softCapLine(hook, agent, cwd, mark, Date.now(), undefined, lines, { level: Number(inheritedRoute(lines)?.level) || 0 }); } catch (e) { logHookError('rule0-hook soft cap', e); } // the task's start is the first prompt's mark, kept by later prompts of the same task
   let owned = '';
   try { owned = ownedOffer(hook.prompt, fs.readFileSync(projectHome(cwd).memory, 'utf8')); } catch {}
-  let change = '';
-  try { if (!started) change = changeLine(hook.prompt); } catch {} // a task in progress is routed already: only its first prompt is told
-  const text = (st.openedWithWaymark ? short : full) + ids + change + refuted + other + repo + (held?.line || '') + cap + owned + prec + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
+  let change = '', browse = '';
+  try { browse = browseLine(hook.prompt); } catch (e) { logHookError('rule0-hook browse', e); }
+  try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number(String(offered || ids).match(/T(\d+)/)?.[1]) || '<n>') : ''; } catch {} // a task in progress is routed already: only its first prompt is told
+  const text = (st.openedWithWaymark ? short : full) + ids + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
   // an agent whose prompt hook cannot add context (Cursor) keeps it for the turn's first tool result
   // a version published while the session was open: refreshed here too, and said to the user once (docs/adr/0082)
   let tell = '';

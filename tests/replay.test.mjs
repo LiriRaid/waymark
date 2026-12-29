@@ -72,7 +72,7 @@ test('(b) lazy loading: a turn that changes nothing is handed no procedures and 
 test('(b) what is handed once stays small: every department procedures file fits in 10 KB, so the one delivery of a task costs about 1 % of a task', () => {
   const dir = path.join(ROOT, 'skills');
   const sizes = fs.readdirSync(dir).filter((d) => d.startsWith('dept-')).map((d) => [d, fs.statSync(path.join(dir, d, 'procedures.md')).size]);
-  assert.equal(sizes.length, 10);
+  assert.equal(sizes.length, 11);
   for (const [d, n] of sizes) assert.ok(n <= 10000, `${d}/procedures.md is ${n} bytes`);
   // the worst delivery, written once and re-read in each of 30 later responses, against the mean task of the baseline (docs/adr/0031: 1.19 M units)
   const worst = Math.max(...sizes.map(([, n]) => n)) / 4;

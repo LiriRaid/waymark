@@ -30,6 +30,7 @@ import { newProposals } from './learn.mjs';
 import { waymarkHome } from './lib/paths.mjs';
 import { tagLatency } from './lib/latency.mjs';
 import { read } from './lib/fs.mjs';
+import { openPlans, planLine } from './lib/plan.mjs';
 
 const HOME = waymarkHome();
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
@@ -129,6 +130,8 @@ export function digest(cwd, agentName = 'claude') {
   const open = openIds(wipAll);
   // listed, not asked: `W check` asks which already work, so the first reply of a session is the user's task
   if (open.length) out.push(`Open tasks (▶): ${openList(open)} (W check asks the user which already work).`);
+  const [plan] = home.legacy ? [] : openPlans(home.dir);
+  if (plan) out.push(`Open plan: ${planLine(plan)} (read it before exploring; go on from ▶).`);
   // the card's line is bounded: the head clipped, the Aprendido's tail kept (its next step and the plan's ✔1 · ▶2 are there), the whole in the file
   if (relay) {
     const [head, ...rest] = relay.split(/\n+/), tail = [...rest.join(' · ')]; // by code point: a cut never splits an emoji

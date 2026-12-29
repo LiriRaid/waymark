@@ -15,7 +15,9 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 |---|---|
 | `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them. From `pnpm dlx` or `npx` it also leaves the global command |
 | `waymark update` | Gets the latest published version and installs it over yours, the global command included |
-| `waymark doctor` | Checks the installed files, the signature, the hooks and what your project still needs |
+| `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
+| `waymark resume` | Where the work of this project stands: the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
+| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |
 | any other | Goes to the install as it is: `waymark tasks`, `waymark check`, `waymark cost`, `waymark evaluate --all`… |
@@ -34,7 +36,7 @@ It speaks Spanish or English, as your system does (`WAYMARK_LANG=en` chooses).
 1. It compares its own files with the manifest and checks its signature. If they do not match, it installs nothing. With no `ssh-keygen` on the machine it says that the signature could not be checked.
 2. It copies what is there to `~/.waymark-backups/<date>-cli/`.
 3. It replaces each Waymark skill in `~/.agents/skills` whole. What your skills learned, the files you added and the skills you mapped are kept. A skill that is not Waymark's is not touched.
-4. It registers the hooks and writes the marked block in each agent's instructions file. The rest of those files stays as it was.
+4. It registers the hooks and writes the marked block in each agent's instructions file, and refreshes the ones it had written in your Kiro projects. The rest of those files stays as it was.
 5. It never touches your memory (`~/.waymark`), your projects' `.waymark/`, engram, your MCP servers or your sessions.
 
 Open new sessions when it ends: one that was open still runs the old hooks. In Codex, open `/hooks` and trust Waymark's.

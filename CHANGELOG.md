@@ -2,6 +2,47 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
+## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
+The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.
+
+**Improvements**
+- **`dept-review` (ADR 0083).** One department decides how deep something is judged: nothing, one `code-review`, two blind judges, or a plan. `judgement` now judges finished code too, and contains the `code-review` instead of competing with it.
+- **The eyes use the browser you have (ADR 0085).** ego first, then your agent's own browser (the Claude desktop app has one), then the project's Playwright, then your Chrome, Edge or Chromium through the new `waymark look`, with nothing to install.
+- **The plan is judged before the code (ADR 0086).** An L2 writes a short plan and one agent that did not write it looks for what breaks; an L3, or a critical path, has two. They leave up to seven points to check (`J1`, `J2`…) and the final review answers each one. The new testigo "Juicio" records it and never blocks.
+- **A plan another session can take up (ADR 0086).** An L3 keeps it in `.waymark/plans/`, with what was found and the step to go on from; the card, `tasks.md` and `waymark tasks` point at it until the task is done.
+- **Fewer and fuller responses (ADR 0086).** Read together, edit together, the specs of a task seen red in one run, one look at the screen at the end. A large session is told before a plan starts, so the build can go in a new one.
+- **Ask to go and look, and it goes (ADR 0087).** "Usa ego, abre un space aparte e investiga los flujos" is the permission: no question for a URL. A site you name, or an address you give in the choice window, opens too. The agent maps the whole app first, walks every row to its end, goes on when a page gets stuck and hands over one complete audit with what it covered. It now visits every link and tab by itself in one call (`tour`) and chains steps in one round (`walk`), where a real walk did one click per round.
+- **"¿Por dónde voy?" answers at once (ADR 0088).** In a new session the hook hands the agent the last work whole: the ask, the plan with its tasks and subtasks, the decisions, the context and the next step, also when it was left with no close. `waymark resume` prints it.
+- **Your model stays as you have it (ADR 0088).** Waymark never proposes another model, context window or compaction; its advice on a large session is about cost.
+- **Add something in the middle and the work goes on (ADR 0089).** Your message becomes one more subtask of the task in progress, where it belongs or last, and the task does not close as done without it.
+- **Commits by function that cover all the work (ADR 0089).** The close checks that every changed file is in a suggested commit, what you added in the middle included; a missing list is asked of the agent at the next message. They are made when you say yes.
+- **`code-health` finds what to refactor (ADR 0090).** Debt, crossed boundaries, repeated logic and styles, dead code, classes and tests, and over-engineering, each with its file and line. It reports first and cleans only the groups you pick. After 20 tasks with code Waymark suggests it to you, once a week at most.
+- **`query-tuning`, the six points in one skill (ADR 0090).** Indexes, narrow filters, sargable, warm, no loops and `EXPLAIN ANALYZE`, for every query of a screen and on to the last screen, measured before and after. You no longer have to list them.
+- **A secret file asks how long your yes lasts (ADR 0091).** In Claude Code the question is again a window: only this task, this session, always this file name, or no. A push or another repository keeps the yes or no prompt.
+- **`waymark doctor` speaks to you (ADR 0085).** One plain sentence and one command per item, in your language, in about 3 s instead of 15.
+- **What a task left undone reaches the agent (ADR 0084).** The hook blocks nothing, so the next task's first prompt names it.
+- **A whole suite run twice for nothing is said (ADR 0084).**
+
+**Fixes**
+- A whole suite with its output piped or saved (`2>&1 | tail`, `> file`) was not seen as one, and a run filtered with `-t` was.
+- Two builds of two repositories in one command counted only for the last.
+- A scratch file written after the gates made them count as old.
+- Codex inside VS Code: its commands were not read, so its tasks had no department, no tests and no gate.
+- Codex: the choice window closed because our note told it to end the turn at once. It waits up to 60 s and leaves the options numbered in the chat; answering with a number works.
+- A task you cut was marked for the suite and the build it did not reach.
+- A repository's own dotfiles (`.gitignore`) are not code.
+- `waymark update` refreshes the rules and hooks of your Kiro projects.
+- "Another session has a turn open" was said of sessions already closed: now only of one whose transcript moved in the last 20 minutes. Waymark's own benches no longer leave such a turn in the project they run from.
+- A script that only edits documents, a `sed` in a loop over files of another folder and a change of line endings counted as a change of code, and made the gates before them old.
+- The quota of a new model version (Sonnet 5.6) was estimated with the mean of every Claude model: now with your measures of the same line (Sonnet 5.5), and the notice says so.
+- A repository where only a spec changed was asked for a build, and a spec a script wrote after the code was asked to fail first.
+
+**Changes**
+- **The level comes from the risk, not from counting files (ADR 0086).** A clear, low-risk change is an L1 however many files it touches: no build, no review. An L1 on a critical path, or over 4 code files or 100 lines, is judged as an L2 and the record says why.
+- The note "ego was revisited N times" is gone: one look at the end is enough.
+- 22 skills, 11 departments. The instructions block stays under 6,500 characters.
+- Not in this release: that a second judge finds more is not measured, the wait in Codex was not seen live, and whether tasks are faster will be measured on the next ones.
+
 ## 2.0.23 — Waymark that asks instead of blocking, decides what it can recommend, and installs as a command
 Two weeks of real use of 2.0.22 (Claude Code, Codex, OpenCode, Antigravity) were read from the sessions. The pre-tool hook refused 51 calls in 27 of 47 sessions, and of 256 questions with a recommended option the user took another one once. This release changes both. Design/UI and the machine learning moved to 2.0.24.
 

@@ -17,11 +17,11 @@ Paths are relative to this skill's folder. `~/.waymark/` is the user's private l
 |---|---|---|---|
 | L0 | Trivial | a color, a text, a typo, one CSS value | Nothing. Do it directly. No department. |
 | Q | Question | explain, where is, how does | Consult mode (`references/consult.md`): route to the topic department, read-only, cite `file:line` or docs. |
-| L1 | Localized | bug in one known file, small addition in 1–2 files | Compact Entry · department Rules + Tools · one procedure section · gates without build |
-| L2 | Feature | new screen, endpoint, component tree, integration, bug touching >2 files | Full Entry (`references/protocol/l2.md`) · department skills · Exit with build + review |
-| L3 | Architectural | refactor, migration, new module, cross-cutting change, new project | L2 + `dept-architecture` + plan before coding + ADR |
+| L1 | Localized | understood, one behavior, low risk, however many files | Compact Entry · department Rules + Tools · one procedure section · gates without build |
+| L2 | Feature | several steps or a decision, or a result that is not obvious: new screen, endpoint, integration | Full Entry (`references/protocol/l2.md`) · plan judged · department skills · Exit with build + review |
+| L3 | Architectural | refactor, migration, new module, new project, work over several sessions | L2 + `dept-architecture` + plan in a file + ADR |
 
-Escalate as soon as the scope grows. Never de-escalate to skip rules.
+The level comes from risk and clarity, never from counting files. Escalate as soon as either changes; never de-escalate to skip rules.
 
 ## 2. Departments
 
@@ -34,7 +34,8 @@ Escalate as soon as the scope grows. Never de-escalate to skip rules.
 | `dept-backend` | APIs, services, jobs, realtime, integrations | endpoint, webhook, job, canal, servicio |
 | `dept-data` | schema, migrations, queries, caching, client state | migración, tabla, consulta, cache, store |
 | `dept-security` | authn/authz, secrets, OWASP, dependencies | login, permisos, roles, CORS, vulnerabilidad |
-| `dept-qa` | tests, verification, review, Definition of Done | test, bug, regresión, cobertura |
+| `dept-qa` | tests, verification, Definition of Done | test, bug, regresión, cobertura |
+| `dept-review` | code review, judgement of plans, decisions and code | revisa mi código, juicio, revisa este PR |
 | `dept-devops` | build, CI/CD, git, environments, deploy | deploy, pipeline, rama, PR, build |
 | `dept-devex` | agent tooling, Waymark, docs | skill, MCP, CLAUDE.md, documentación |
 

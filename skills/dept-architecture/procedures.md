@@ -23,18 +23,26 @@ Moving files between layers, splitting or merging files, a new kind of folder.
 3. Never write into the project's own docs (ADR, AGENTS.md, README) a convention that contradicts its history without the user's explicit decision in that window.
 
 ### Refactor (L2/L3)
+"Clean this up" with no target → `code-health` finds what to refactor, and the user picks.
 1. Write down current behavior and public API; they are invariants.
 2. Ensure tests cover the invariants; if not, add characterization tests first (hand-off to `dept-qa`).
 3. Refactor in small steps, each leaving gates green. Separate behavior-preserving commits from behavior changes.
 4. Run `simplify` on the result.
 
 ### Migration, new module or new project (L3)
-1. Produce a staged plan in the session (plan mode if the user must approve).
+1. Produce a staged plan (*Write the plan*).
 2. New project: choose the architecture with the user from the available profiles, record it in project memory.
 3. Define the module's public contract (exported interface, events, DTOs) before its internals.
 4. Prefer strangler-style incremental migration over big-bang rewrites; keep old and new paths working until cut-over.
 5. Verify framework/library migration steps with `library-docs`; use the framework CLI MCP when the stack has one.
 6. Write an ADR (below) and put the decision in the Cierre's Aprendido (the end-of-turn hook saves it to engram).
+
+### Write the plan (L2/L3)
+1. Copy the parts of `../waymark/templates/plan.template.md`, in their order: short and in the chat at L2; at L3, or an L2 over several sessions, in `.waymark/plans/<date>-T<n>.md` (local, never committed).
+2. *Pedido* keeps the user's words. *Encontrado* is the map: `file:line` for all that building will need, so it is not explored twice.
+3. Each task names its files, the test that proves it and what it depends on. Subtasks only where they help.
+4. `judgement` before the first code change; correct the plan and write its points J1 … J7.
+5. Mark *Avance* as each task ends. The file leaves when the task closes as done; the record keeps the points and their answers.
 
 ### Review for conformance
 1. Run every item in the architecture profile → *Conformance checklist* (Grep patterns where given).

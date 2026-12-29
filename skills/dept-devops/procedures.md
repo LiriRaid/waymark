@@ -10,7 +10,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 5. New commit; no `--amend` unless asked. A failing pre-commit check: fix the cause and commit again.
 
 ### Git: pull request (only when the user asks)
-1. Run the gates for the level (`dept-qa`); run `code-review` on the branch diff.
+1. Run the gates for the level (`dept-qa`); the review of the branch diff is `dept-review`'s.
 2. Rebase or merge the latest default branch; resolve conflicts preserving both intents.
 3. Title in Conventional Commits. Body: what, why, how verified, risks, rollback.
 4. Small and single-purpose; split diffs that mix refactor and behavior change.

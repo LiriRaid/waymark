@@ -18,12 +18,11 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 4. Put each assertion at the lowest level that can prove it.
 
 ### New feature or behavior (TDD: red / green / refactor)
-1. Turn acceptance criteria into test names (one behavior each, Given/When/Then).
-2. **Red:** write the smallest failing test. Run it; confirm it fails for the expected reason (assertion, not compile or import error).
-3. **Green:** minimum code that makes it pass. No extra branches "for later".
-4. **Refactor:** clean names, remove duplication, keep tests green after every step.
-5. Repeat per criterion; add edge cases: empty, null, boundaries, error paths, permissions.
-6. Run the gates for the level (below).
+Per task of the plan, in three steps:
+1. **RED:** one test per rule asked and one per existing behavior the change touches, no more; an edge case (empty, null, limit, error, permission) only where the rule has one. Write the specs of the task together and run them once: each fails for the expected reason (an assertion, not an import).
+2. **GREEN:** the minimum code for all of them, in one response where it can be, and the same run once. No branches "for later".
+3. **REFACTOR:** only when there is something to clean; the same run again after it.
+4. While working, only the related tests. At the end, once and in one command per repository: typecheck, build and, at L3, the suite.
 
 ### Bug fix
 1. **Reproduce:** exact steps, input, observed vs expected. UI: reproduce with a failing spec (or the eyes of `browser-verify` for what only a screen shows).
@@ -56,32 +55,8 @@ The eyes run by themselves at the end of an L2/L3 task that changes something se
 4. Check narrow (mobile) and wide (desktop) viewports, keyboard navigation and visible focus.
 5. Screenshot visual changes and mention them in the report.
 
-### Code review (L2+, before done or a PR)
-1. Run `code-review` on the current diff.
-2. Verify each finding technically (reproduce or read the code path). Fix real issues; justify rejected ones in one line.
-3. L3: `simplify`, applying only behavior-preserving changes. Security-relevant diff → `security-review` via `dept-security`.
-4. Human feedback: confirm each point technically before changing code.
-
-### Quality score (L3 or explicit request only)
-Define the unit (module, feature, context). Score each area 1–10 against the project's own profiles. For every area < 8 give a fix with `path:line`. ≥ 8 everywhere = healthy · 6–7 = log and schedule · < 6 = fix before merge.
-
-| # | Area | Evaluate |
-|---|---|---|
-| 1 | Architecture conformance | Checklist of `architectures/<arch>.md` passes; names reveal the domain |
-| 2 | Boundaries & dependencies | No forbidden imports; shared code truly shared |
-| 3 | Framework best practices | Stack profile idioms; no deprecated APIs |
-| 4 | State & data flow | Single source of truth, explicit ownership, no hidden mutation |
-| 5 | Clean code | Small units, no dead code, clear names |
-| 6 | Maintainability | Single responsibility, low coupling |
-| 7 | Type safety | No untyped escapes or needless casts |
-| 8 | Testing | Logic, edge cases, regressions covered; low mocking |
-| 9 | Styling architecture (UI, else N/A) | Tokens over literals, no specificity hacks |
-| 10 | Config & secrets | Injected per environment, nothing hardcoded |
-| 11 | Error handling & observability | Handled at boundaries, logged with context |
-| 12 | Scalability & performance | No god units, N+1 or unbounded work |
-| 13 | Regression risk | Changes isolated, no silent coupling |
-
-Output: table `# · Area · Score · Verdict`, then `Overall: XX/130 (X.X/10)` (exclude N/A and say so), then `Issues to fix (score < 8)` as `[Area] — problem — path:line — fix`.
+### Code review
+It is `dept-review`'s: the depth, the review and the answer to each finding (`../dept-review/procedures.md`). What QA gives it: the related tests green before, and the test a fixed bug was missing after.
 
 ## Anti-patterns
 - Declaring done without running the app or the tests.

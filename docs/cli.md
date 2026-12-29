@@ -2,15 +2,19 @@
 
 `@liriraid/waymark` installs Waymark for every agent of your user and keeps it up to date. It has no dependencies and needs Node.js 18 or newer.
 
+One command leaves both things done, the `waymark` command at hand and every agent configured:
+
 ```bash
-npx @liriraid/waymark install          # once, without leaving anything else
-npm install -g @liriraid/waymark       # leaves the `waymark` command at hand
+pnpm dlx @liriraid/waymark install     # with pnpm
+npx @liriraid/waymark install          # with npm
 ```
+
+You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm install -g @liriraid/waymark`) and then `waymark`. The global install alone does not configure your agents: pnpm skips, without a word, whatever a package wants to run at install time, and Waymark shows you its plan before it touches anything.
 
 | Command | What it does |
 |---|---|
-| `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them |
-| `waymark update` | Gets the latest published version and installs it over yours |
+| `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them. From `pnpm dlx` or `npx` it also leaves the global command |
+| `waymark update` | Gets the latest published version and installs it over yours, the global command included |
 | `waymark doctor` | Checks the installed files, the signature, the hooks and what your project still needs |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |
@@ -19,6 +23,7 @@ npm install -g @liriraid/waymark       # leaves the `waymark` command at hand
 | Option of `install` and `update` | |
 |---|---|
 | `--agents claude,codex` | Only those agents. With no option, all that are found |
+| `--no-global` | Does not install the global command |
 | `--dry-run` | Shows the plan and writes nothing |
 | `--yes` | Does not ask. Without a terminal to ask in, nothing is written unless you pass it |
 
@@ -40,6 +45,7 @@ Open new sessions when it ends: one that was open still runs the old hooks. In C
 |---|---|
 | Another framework already governs your agents | Ask your agent to install Waymark with [INSTALL.md](../INSTALL.md) §1.1, where you choose who leads |
 | `skill: <name>` failed | A folder is in use. Close the terminal or editor open in it and run it again; the old skill is still in place |
+| The global command could not be installed | Your agents are configured. Run the command it shows; with pnpm, `pnpm setup` once if it has no global folder |
 | No supported agent was found | Open your agent once, so its folder exists, or see the [adapters](../adapters) |
 
 ## The notice of a new version

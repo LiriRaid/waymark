@@ -137,10 +137,10 @@ Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no
 ## Install
 
 ```bash
-npx @liriraid/waymark install
+pnpm dlx @liriraid/waymark install   # or: npx @liriraid/waymark install
 ```
 
-It finds the agents of your user (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), shows the plan, asks, makes a backup and configures all of them. `npm install -g @liriraid/waymark` leaves the `waymark` command at hand: `waymark update`, `waymark doctor`, `waymark uninstall`, `waymark tasks`… Before writing, it checks its own files against the signed manifest. Every command and option: [docs/cli.md](docs/cli.md). What it will ask you while you work, and what it will not: [docs/permissions-and-decisions.md](docs/permissions-and-decisions.md).
+It finds the agents of your user (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), shows the plan, asks, makes a backup and configures all of them. It also leaves the `waymark` command at hand: `waymark update`, `waymark doctor`, `waymark uninstall`, `waymark tasks`… Before writing, it checks its own files against the signed manifest. Every command and option: [docs/cli.md](docs/cli.md). What it will ask you while you work, and what it will not: [docs/permissions-and-decisions.md](docs/permissions-and-decisions.md).
 
 > **On 2.0.21 or older?** Those versions cannot tell you that a new one exists. Run `npx @liriraid/waymark@latest install` once; from 2.0.22 on the notice comes by itself.
 

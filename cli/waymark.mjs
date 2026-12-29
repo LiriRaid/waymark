@@ -13,7 +13,7 @@ const es = /^es/i.test(process.env.WAYMARK_LANG || process.env.LC_ALL || process
 const t = (a, b) => (es ? a : b);
 const HELP = t(`Waymark ${VERSION} · la cadena de suministro del trabajo de tu agente
 
-  waymark install      lo instala para todos los agentes que encuentra en tu usuario
+  waymark install      deja este comando global y configura todos los agentes de tu usuario
   waymark update       baja la última versión publicada y la instala encima
   waymark doctor       comprueba la instalación: archivos, firma, hooks y versión
   waymark uninstall    quita hooks, reglas y skills; tu memoria (~/.waymark) se queda
@@ -21,12 +21,13 @@ const HELP = t(`Waymark ${VERSION} · la cadena de suministro del trabajo de tu 
 
 Opciones de install y update:
   --agents a,b   solo esos agentes (claude, codex, opencode, gemini, cursor…)
+  --no-global    no instala el comando global
   --dry-run      muestra el plan y no escribe nada
   --yes          no pregunta
 
 Los demás comandos van a la instalación: waymark tasks, check, cost, evaluate, verify…`, `Waymark ${VERSION} · the supply chain of your agent's work
 
-  waymark install      installs it for every agent found for your user
+  waymark install      leaves this command global and configures every agent of your user
   waymark update       gets the latest published version and installs it over yours
   waymark doctor       checks the install: files, signature, hooks and version
   waymark uninstall    removes hooks, rules and skills; your memory (~/.waymark) stays
@@ -34,6 +35,7 @@ Los demás comandos van a la instalación: waymark tasks, check, cost, evaluate,
 
 Options of install and update:
   --agents a,b   only those agents (claude, codex, opencode, gemini, cursor…)
+  --no-global    does not install the global command
   --dry-run      shows the plan and writes nothing
   --yes          asks nothing
 
@@ -62,6 +64,8 @@ async function install(args) {
   say(p.from ? `Waymark ${p.from} → ${p.to}` : `Waymark ${p.to}`);
   say(t(`  Skills: ${p.skills.length} en ${S.installedSkills()}`, `  Skills: ${p.skills.length} in ${S.installedSkills()}`));
   say(t(`  Hooks y reglas: ${p.agents.map((a) => a.name).join(', ')}`, `  Hooks and rules: ${p.agents.map((a) => a.name).join(', ')}`));
+  const from = S.origin(), command = from.once && !flag(args, '--no-global') ? S.globalCommand(from.manager, VERSION) : '';
+  if (command) say(t(`  Comando global: ${command}`, `  Global command: ${command}`));
   say(t('  Antes se guarda una copia; tu memoria, tus sesiones y tus MCP no se tocan.', '  A backup is made first; your memory, sessions and MCP servers are not touched.'));
   if (flag(args, '--dry-run')) { say(t('Solo el plan: no se escribió nada.', 'Plan only: nothing was written.')); return 0; }
   if (!await confirm(t('¿Lo instalo?', 'Install it?'), args)) return 1;
@@ -69,6 +73,10 @@ async function install(args) {
   for (const f of r.failed) say(`\n✘ ${f.step}\n${f.out.split('\n').slice(-6).join('\n')}`);
   say(t(`Copia de seguridad: ${r.backup}`, `Backup: ${r.backup}`));
   if (!r.ok) return fail(t('Quedó incompleto: lo de arriba falló.', 'Incomplete: the steps above failed.'));
+  if (command) { // last: the agents are configured even where the package manager cannot write its global folder
+    const g = spawnSync(command, { shell: true, encoding: 'utf8', timeout: 180000 });
+    say(g.status === 0 ? t('  ✔ comando global: waymark', '  ✔ global command: waymark') : t(`  ⚠ No se pudo dejar el comando global; tus agentes sí quedaron configurados. Ejecuta: ${command}\n${String(g.stderr || g.stdout || '').trim().split('\n').slice(-3).join('\n')}`, `  ⚠ The global command could not be installed; your agents are configured. Run: ${command}\n${String(g.stderr || g.stdout || '').trim().split('\n').slice(-3).join('\n')}`));
+  }
   say(t('Listo. Abre sesiones nuevas en tus agentes.', 'Done. Open new sessions in your agents.') + (p.agents.some((a) => a.key === 'codex') ? t(' En Codex, abre /hooks y confía en los de Waymark.', ' In Codex, open /hooks and trust Waymark\'s.') : ''));
   return 0;
 }
@@ -85,8 +93,7 @@ async function update(args) {
   if (!latest) return fail(t('No pude leer la última versión en npm. Revisa la red y repite.', 'Could not read the latest version on npm. Check the network and try again.'));
   if (await newer(latest, VERSION)) { // this copy is older than what is published: the new one installs itself
     say(`${NAME} ${VERSION} → ${latest}`);
-    const r = spawnSync(`npx --yes ${NAME}@${latest} install ${args.filter((a) => /^[\w,.-]+$/.test(a)).join(' ')}`, { stdio: 'inherit', shell: true });
-    if (r.status === 0) say(t(`Si lo tienes instalado globalmente: npm install -g ${NAME}@latest`, `If it is installed globally: npm install -g ${NAME}@latest`));
+    const S = await import('./setup.mjs'), r = spawnSync(`${S.onceCommand(S.origin().manager, latest)} install ${args.filter((a) => /^[\w,.-]+$/.test(a)).join(' ')}`, { stdio: 'inherit', shell: true });
     return r.status ?? 1;
   }
   const S = await import('./setup.mjs'), have = S.versionOf(S.installedSkills());
@@ -113,6 +120,7 @@ async function uninstall(args) {
 }
 
 async function main([cmd, ...args]) {
+  if (!cmd && process.stdin.isTTY) { const S = await import('./setup.mjs'); if (!S.versionOf(S.installedSkills())) return install([]); } // the command alone, with nothing installed yet: what is missing is the install, which asks first
   if (!cmd || /^(-h|--help|help)$/.test(cmd)) { say(HELP); return 0; }
   if (/^(-v|--version|version)$/.test(cmd)) { const S = await import('./setup.mjs'); say(`${NAME} ${VERSION} · ${t('instalada', 'installed')}: ${S.versionOf(S.installedSkills()) || t('ninguna', 'none')}`); return 0; }
   if (cmd === 'install') return install(args);

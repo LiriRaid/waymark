@@ -31,3 +31,7 @@ args = ["-y", "@primeng/mcp"]
 ## Capability mapping
 
 Claude-only names in the registry (`Explore`, `Plan`, `code-review`, `simplify`, `security-review`, `update-config`) have no direct equivalent: do the step yourself (search with your tools, write the plan in the chat, review the diff) and note it in the closing report.
+
+## Permissions
+
+Codex reports `permissionDecision: "ask"` as an error and lets the call run, so Waymark does not use it there: the call comes back with the question to put in the choice window, and your own message that allows it counts too. See [docs/permissions-and-decisions.md](../docs/permissions-and-decisions.md).

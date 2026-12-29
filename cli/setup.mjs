@@ -157,6 +157,13 @@ export async function apply(p, { src = SRC, say = () => {}, now = new Date() } =
       try { C.apply(own); say(`rules: ${a.name}`, true); } catch (e) { step(`rules: ${a.name}`, { ok: false, out: e.message }); }
     }
   }
+  if (!hosted && p.agents.some((a) => a.key === 'kiro')) { // Kiro reads its rules and hooks from each project: the ones Waymark wrote before get the new text
+    const K = await lib(dest, 'kiro-workspace.mjs'), scripts = path.join(dest, 'waymark', 'scripts');
+    for (const root of K.workspaces().filter((r) => fs.existsSync(path.join(r, '.kiro')))) {
+      try { const own = K.planWorkspace(root, { scripts }); if (own.files.some((f) => f.state !== 'add') && K.pending(own)) { // a project the user took Waymark's files out of is left alone
+        K.applyWorkspace(own); say(`Kiro: ${path.basename(root)}`, true); } } catch (e) { step(`Kiro: ${root}`, { ok: false, out: e.message }); }
+    }
+  }
   step('sync', run(dest, 'sync.mjs'));
   step('verify', await matches(dest, true));
   return { ok: !failed.length, backup: bk, failed };

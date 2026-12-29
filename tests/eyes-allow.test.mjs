@@ -60,22 +60,20 @@ const prompt = (t) => ({ type: 'user', uuid: `p${Math.random()}`, message: { rol
 const ask = (host) => [{ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'AskUserQuestion', input: { questions: [] } }] } },
   { type: 'user', message: { content: [{ type: 'tool_result', content: 'answered' }] }, toolUseResult: { questions: [{ question: `¿Abro ${host}? Eyes allow: ${host}`, options: ['Solo esta tarea', 'Esta sesión', 'Siempre este host', 'No'].map((label) => ({ label })) }], answers: { [`¿Abro ${host}? Eyes allow: ${host}`]: 'Esta sesión' } } }];
 
-test('a host nobody allowed asks the user in the choice window with Eyes allow and its three scopes; their answer opens it, kept for the session', () => {
+test('a host nobody allowed is asked in the prompt of the agent; a window answered with Eyes allow and its three scopes opens it, kept for the session', () => {
   const first = hook(goto('https://design.example.org/p/1'), 'ea-1', [prompt('revisa el diseño')]);
-  assert.equal(first.permissionDecision, 'deny');
-  assert.match(first.permissionDecisionReason, /Eyes allow: design\.example\.org/);
-  assert.match(first.permissionDecisionReason, /Solo esta tarea · Esta sesión · Siempre este host · No/);
-  assert.match(first.permissionDecisionReason, /choice window|ventana/i, 'a question, not an error');
+  assert.equal(first.permissionDecision, 'ask', 'a question, not an error');
+  assert.match(first.permissionDecisionReason, /design\.example\.org/);
   const second = hook(goto('https://design.example.org/p/1'), 'ea-1', [prompt('revisa el diseño'), ...ask('design.example.org')]);
-  assert.notEqual(second.permissionDecision, 'deny', JSON.stringify(second));
+  assert.equal(second.permissionDecision, undefined, JSON.stringify(second));
   assert.match(fs.readFileSync(path.join(home, 'preferences.md'), 'utf8'), /Eyes allow: design\.example\.org · session ea-1/);
   const other = hook(goto('https://design.example.org/p/1'), 'ea-2', [prompt('otra sesión')]);
-  assert.equal(other.permissionDecision, 'deny', 'a session grant is not another session\'s');
+  assert.equal(other.permissionDecision, 'ask', 'a session grant is not another session\'s');
 });
 
 test('the links of the request pass by themselves, and so does a tab already open (a script with no navigation)', () => {
   const byLink = hook(goto('https://claude.ai/design/p/9'), 'ea-3', [prompt('mira https://claude.ai/design/p/9 y compáralo')]);
-  assert.notEqual(byLink.permissionDecision, 'deny', JSON.stringify(byLink));
+  assert.equal(byLink.permissionDecision, undefined, JSON.stringify(byLink));
   const tab = hook(`ego-browser nodejs <<'EOF'\nconst t = (await browser.tabs()).find((x) => x.url().includes("https://claude.ai/design"));\nawait t.evaluate(() => 1);\nEOF`, 'ea-4', [prompt('revisa el diseño')]);
-  assert.notEqual(tab.permissionDecision, 'deny', JSON.stringify(tab));
+  assert.equal(tab.permissionDecision, undefined, JSON.stringify(tab));
 });

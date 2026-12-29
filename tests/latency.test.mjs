@@ -141,15 +141,21 @@ test('latency: logic — each event starts at most its budget of git processes',
   for (const [event, n] of Object.entries(got)) assert.ok(n <= BUDGET[event], `${event} started ${n} git processes, budget ${BUDGET[event]} (${JSON.stringify(got)})`);
 });
 
-test('latency: CSS/HTML — an Edit of a stylesheet starts no more git processes than its budget', () => {
+// The first change of a file loads what earlier tasks did there (its commits and their notes), once per task: that is the only time git is asked.
+const FIRST_CHANGE = 3;
+test('latency: CSS/HTML — the first Edit of a stylesheet asks git for its memory once; the next ones stay in the budget', () => {
   const p = project('css-edit');
-  assert.ok(spawnsOf('PreToolUse', 'tool-hook.mjs', { tool_name: 'Edit', tool_input: { file_path: path.join(p.d, 'app.css'), old_string: '.a', new_string: '.b' } }, p) <= BUDGET.PreToolUse);
+  const edit = () => spawnsOf('PreToolUse', 'tool-hook.mjs', { tool_name: 'Edit', tool_input: { file_path: path.join(p.d, 'app.css'), old_string: '.a', new_string: '.b' } }, p);
+  const first = edit();
+  assert.ok(first <= FIRST_CHANGE, `first: ${first}`);
+  assert.ok(edit() <= BUDGET.PreToolUse);
 });
 
 // The folders a command names are asked to git only when there are some (tests/false-fails.test.mjs holds the cases that name one).
-test('latency: logic + CSS/HTML — a shell command that writes a file of the project and names no other folder starts no git process', () => {
+test('latency: logic + CSS/HTML — a shell command that writes a file of the project and names no other folder starts no git process once the file\'s memory was handed', () => {
   const p = project('shell-write');
   const bash = (command) => spawnsOf('PreToolUse', 'tool-hook.mjs', { tool_name: 'Bash', tool_input: { command } }, p);
+  for (const c of ['node build.mjs > out.txt', 'sed -i s/a/b/ app.css']) assert.ok(bash(c) <= FIRST_CHANGE, c);
   assert.equal(bash('node build.mjs > out.txt'), 0, 'logic: a redirect inside the project');
   assert.equal(bash('sed -i s/a/b/ app.css'), 0, 'CSS/HTML: an edit of a stylesheet');
 });

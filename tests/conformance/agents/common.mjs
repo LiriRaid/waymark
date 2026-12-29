@@ -19,7 +19,7 @@ export function claudeShape(ev, r) {
   const j = r.json || {}, o = j.hookSpecificOutput || {};
   return {
     context: String(o.additionalContext || ''),
-    deny: o.permissionDecision === 'deny' ? String(o.permissionDecisionReason || 'deny') : null,
+    deny: /^(?:deny|ask)$/.test(o.permissionDecision || '') ? String(o.permissionDecisionReason || 'deny') : null,
     block: ev === 'stop' && j.decision === 'block' ? String(j.reason || '') : null,
     blockPrompt: ev === 'prompt' && j.decision === 'block' ? String(j.reason || '') : null,
     notice: String(j.systemMessage || ''),

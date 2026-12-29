@@ -132,7 +132,9 @@ const REC = /\((?:Recomendad[ao]|Recommended)\)\s*$/i;
 const PHASED = /(?<![\p{L}\p{N}])(?:(?:s[oó]lo|solamente|only|just)\s+(?:la\s+|el\s+|the\s+)?(?:(?:primera|first|1[ªa]?)\s+)?(?:fase|etapa|phase|stage)(?:\s*(?:1|uno|one))?|primera\s+(?:fase|etapa)|first\s+(?:phase|stage)|empezar\s+por\s+(?:una|la\s+primera)\s+(?:fase|etapa)|(?:start|begin)\s+with\s+(?:one|the\s+first)\s+(?:phase|stage))(?![\p{L}\p{N}])/iu;
 export function optionsLint(decisions, level) {
   if (!(Number(level) >= 2)) return null;
-  const first = (decisions || []).find((d) => d.optionList?.length >= 2);
+  const permit = (d) => /(?:Sensitive|Eyes) allow:/i.test(String(d.question || '')); // a permission has fixed options and none to recommend
+  decisions = (decisions || []).filter((d) => !permit(d));
+  const first = decisions.find((d) => d.optionList?.length >= 2);
   if (!first) return null;
   const call = first.callId, window = (decisions || []).filter((d) => d.optionList?.length >= 2 && d.callId === call);
   const missing = [];

@@ -26,7 +26,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { topOf, addedPaths } from './lib/git.mjs';
-import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, routedDept, inheritedRoute, openTaskRoute, caminoSaid, readTurns, isPrompt, closingQuestions, promptText, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
+import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
 import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
@@ -871,17 +871,21 @@ function decisionWitness(S) {
   const turnChange = (S.turn?.tools || []).findIndex(changedFile);
   const earlierChange = firstTaskChange >= 0 && firstTaskChange < taskTools.length - (S.turn?.tools?.length || 0); // changed in an earlier turn: a Camino now comes after it
   const camino = Number(S.level) === 1 && !earlierChange && caminoSaid(S.turn, turnChange < 0 ? Infinity : turnChange);
-  if (ctx.decisions && !ctx.decisions.length && !camino) decision.push('no choice-window answer in this task: ask the user now (AskUserQuestion) with the optimal options and every decision that shapes the work, then apply their pick (an L1 with one real way: a `Camino: <it>` line before its first change instead)');
-  else if (ctx.decisions && firstAsk >= 0 && firstTaskChange >= 0 && firstAsk > firstTaskChange) lateDecision = true;
+  // what the agent decided by itself, said in a "Decidí: <what> ← <why>" line in any turn of the task or in the reply (docs/adr/0080): the user can refute it
+  const said = [...(ctx.taskTexts || []), ...(S.turn?.texts || []), S.reply || ''].join('\n'), decided = [...new Set(decidedIn(said))];
+  if (observed && decided.length) observed.decided = decided.slice(0, 12).map((t) => maskSecrets(t).slice(0, 200));
+  if (ctx.decisions && !ctx.decisions.length && !camino && !decided.length) decision.push('the task says no decision: write what you decided as "Decidí: <what> ← <why>", one line each, so the user can refute it, and ask in the choice window only what is theirs (it cannot be undone, it leaves the machine, it changes behavior not asked for, or no option is clearly better)');
+  else if (ctx.decisions && !decided.length && firstAsk >= 0 && firstTaskChange >= 0 && firstAsk > firstTaskChange) lateDecision = true;
   // The findings the review reported are the items foreseen; the windows that follow are the items offered (point 32): a finding no window names was decided by the agent
   // alone. A finding counts as offered when its file (and line, when it names one) appears in a question or an option of a window asked after the report.
   const reported = taskTools.findIndex((t) => /(^|__)ReportFindings$/.test(t.name) && (t.input?.findings || []).length && !(t.input.findings || []).some((f) => f.outcome));
   if (reported >= 0) {
     const foreseen = taskTools[reported].input.findings, asked = taskTools.slice(reported + 1).filter((t) => ASK(t) && !t.error).map((t) => JSON.stringify(t.input || {})).join(' ');
     const offered = (f) => { const base = String(f.file || '').split(/[\\/]/).pop(); return !!base && asked.includes(f.line ? `${base}:${f.line}` : base); };
-    const left = foreseen.filter((f) => !offered(f));
+    const listed = (f) => { const base = String(f.file || '').split(/[\\/]/).pop(); return !!base && said.includes(f.line ? `${base}:${f.line}` : base); }; // applied or left by the agent, and told to the user
+    const left = foreseen.filter((f) => !offered(f) && !listed(f));
     if (observed) observed.options = { missing: [], ...(observed.options || {}), foreseen: foreseen.length, offered: foreseen.length - left.length };
-    if (left.length) decision.push(`the review reported ${foreseen.length} finding(s) and ${left.length} never reached the user (${left.slice(0, 4).map((f) => (f.line ? `${f.file}:${f.line}` : f.file)).join(', ')}): list them with file:line, severity and the recommended action and ask them now, 4 per call, none dropped (the user decides which apply)`);
+    if (left.length) decision.push(`the review reported ${foreseen.length} finding(s) and ${left.length} never reached the user (${left.slice(0, 4).map((f) => (f.line ? `${f.file}:${f.line}` : f.file)).join(', ')}): apply the ones with a clear fix and list every one with its file:line as "Decidí: <applied | left> <file:line> ← <why>"; ask only the ones that need the user's judgement`);
   }
   return { decision, lateDecision };
 }
@@ -1138,7 +1142,8 @@ function composeSteps(S) {
     mem.pass = false; mem.why = [why]; findings.push(why);
   }
   const launched = (S.turn?.tools || []).filter((t) => t.name === 'Agent' || t.name === 'Task');
-  if (launched.length && !ctx.subagents) findings.push(`a sub-agent was launched (${launched.length}) and the user wrote no "Subagents: yes" line (memory.md Conventions or preferences.md): the model works alone by default (recorded, not blocked)`);
+  const judged = [...(S.turn?.tools || []), ...(ctx.stretchTools || [])].some((t) => t.name === 'Skill' && /(?:^|:)judgement$/.test(String(t.input?.skill || ''))); // the skill that asks for its two agents is their permission (docs/adr/0081)
+  if (launched.length && !ctx.subagents && !judged) findings.push(`a sub-agent was launched (${launched.length}) and the user wrote no "Subagents: yes" line (memory.md Conventions or preferences.md): the model works alone by default (recorded, not blocked)`);
   if (changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
   for (const c of bangShell(reply, ctx.shell)) findings.push(`a command handed with "!" is written for the other shell (this session's is ${ctx.shell}): "${c}"`);
   if (observed.eyes?.offHost) findings.push(`an eyes call opened a page that is not local nor the design link the user wrote (${observed.eyes.offHost}): it does not count as the look of the change`);
@@ -1514,6 +1519,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const all = sessionTools(lines);
       ctx.taskTools = sessionTools(task); // the task's tool calls (review)
       ctx.stretchTools = sessionTools(stretch); // since the last close (decision)
+      ctx.taskTexts = stretch.flatMap((d) => (d.type === 'assistant' && !d.isSidechain && Array.isArray(d.message?.content) ? d.message.content : [])).filter((c) => c.type === 'text').map((c) => String(c.text || '')); // what the agent said since then ("Decidí:" lines)
       // testigos that execute (testigos.mjs): the repo typecheck when the agent ran no gate, secrets in what the task
       // wrote, and the chain (with its notes) as it stands before this record
       // ADR 0068: the hook runs no typecheck of its own (an 8 to 40 s wait on every close): the task runs its gate, and a gate that never ran is ⚠ (not finished), never skipped for its time
@@ -1611,7 +1617,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const rec = provenanceRecord(turn, gaps, ctx, { ...meta, evaluation, cost: { v: 1, byCall: costByCall(lines, since) }, models: modelsOf(lines, since) });
       try { rec.pinned = pinnedRules({ dept: gaps.dept?.declared, root: home.root, reads: all.map((t) => String(t.input?.file_path || t.input?.command || '')) }); } catch (e) { logHookError('stop-hook pinned', e); } // the rules that governed the task, by hash
       try { const p = takePrecedent(h.session_id); if (p) { rec.precedent = { task: p.task, score: p.score, chars: p.chars, files: p.files.length, used: usedOf(p, turn) }; keepPrecedent(h.session_id, null); } } catch (e) { logHookError('stop-hook precedent', e); } // what the first prompt was handed, and whether the task used it
-      try { const den = deniedSince(h.session_id, turn.startedAt || 0); if (den.length) rec.denied = den.map((d) => ({ tool: d.tool, path: d.path, at: new Date(d.at).toISOString() })); } catch (e) { logHookError('stop-hook denied', e); } // what the sensitive-path guard stopped
+      try { const den = deniedSince(h.session_id, turn.startedAt || 0); if (den.length) rec.denied = den.map((d) => ({ ...(d.asked ? { asked: true } : {}), tool: d.tool, path: d.path, at: new Date(d.at).toISOString() })); } catch (e) { logHookError('stop-hook denied', e); } // what the sensitive-path guard stopped
       try { if (ctx.commits?.length) rec.signatures = commitSignatures(home.root, ctx.commits.slice(0, 10)); } catch (e) { logHookError('stop-hook signatures', e); } // git's verdict on each commit: signed, untrusted, bad, unsigned
       try { const repos = taskRepos(ctx.taskTools, cwd, home.root, rec.id); if (repos.length) rec.repos = repos; } catch (e) { logHookError('stop-hook repos', e); } // its note goes in each
       try { if (home.dir && !home.legacy) ensureLocal(home); } catch {} // excluded from git before anything is written there

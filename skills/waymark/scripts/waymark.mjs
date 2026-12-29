@@ -18,6 +18,7 @@
 //                                           appended record (docs/adr/0055), its note and the chain untouched; the plan without --apply
 //   node waymark.mjs pack <file…>           per file, the last tasks that changed it (git log + their records): ID · agent · Aprendido · commit
 //   node waymark.mjs learned [--apply]      move memory.md's learned sections (Solved problems, Gotchas, Decisions) to engram (docs/adr/0015)
+//   node waymark.mjs look <http://localhost:…> --select "<css>" [--click "<css>"] [--width n] [--shot <file>]   what an element measures, in the browser of this machine (look.mjs)
 //   node waymark.mjs review <file…>         the task's diff against HEAD and the review checklist (the review where the agent has no code-review)
 //   node waymark.mjs memory [<section>]     one section of the project memory (Conventions, Identity, Quality gates…); none → the section names
 //   node waymark.mjs stack-new <path>       draft a stack profile for a repository with none, from its manifests, scripts and CI (docs/adr/0039)
@@ -36,9 +37,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readTail, sessionState } from './transcript.mjs';
+import { openPlans, planLine } from './lib/plan.mjs';
 import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, LOCAL_DIRS, ID } from './provenance.mjs';
 import { resolveOpen, evaluateCommitOnly } from './provenance/resolve.mjs';
 import { incidentsAt, incidents } from './incidents.mjs';
@@ -114,8 +116,15 @@ async function mcpFit(cwd) {
 
 async function skillFit() {
   if (!fs.existsSync(process.env.WAYMARK_CLAUDE_PROJECTS || path.join(os.homedir(), '.claude', 'projects'))) return '';
-  const { plan } = await import('./skill-fit.mjs');
+  // reading 30 days of sessions takes seconds: the answer is kept a day, or until the settings it speaks of change
+  const { plan, SETTINGS } = await import('./skill-fit.mjs');
+  const file = path.join(HOME(), '.skill-fit-check.json'), kept = readJson(file), at = (() => { try { return fs.statSync(SETTINGS).mtimeMs; } catch { return 0; } })();
+  if (kept?.plan && kept.settings === at && Date.now() - kept.at < 86400000) return skillFitLine(kept.plan);
   const p = plan();
+  try { fs.mkdirSync(HOME(), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ at: Date.now(), settings: at, plan: { skills: p.skills.map((x) => ({ chars: x.chars })), plugins: p.plugins.map((x) => ({ chars: x.chars })), skipped: p.skipped, days: p.days } })); } catch {}
+  return skillFitLine(p);
+}
+function skillFitLine(p) {
   const n = p.skills.length + p.plugins.length;
   if (p.skipped || !n) return '';
   const tokens = Math.round([...p.skills, ...p.plugins].reduce((a, x) => a + (x.chars || 0), 0) / 4);
@@ -153,18 +162,27 @@ function learnedLayer(cwd) {
 
 // Each registered hook run as its agent runs it, with a probe: a hook that does not answer runs nothing (a moved or
 // linked install, a path that no longer exists), and then no task is recorded.
+// the launcher and the hook script it runs are both quoted paths: everything after `node` is the argument list
+const probeArgs = (c) => [...c.replace(/^\s*node\s+/, '').matchAll(/"([^"]*)"|(\S+)/g)].map((t) => t[1] ?? t[2]);
+const probesOf = (list) => list.flatMap(({ agent, commands }) => commands.filter((c) => /^\s*node\s/.test(c)).map((c) => ({ agent, args: probeArgs(c) })));
+const PROBE = { input: '{"waymark_probe":true}', ok: '"waymark_probe":"ok"' };
+const deadLine = (dead) => (dead.length ? `hooks: not answering: ${[...new Set(dead.map(({ agent, args }) => `${agent} ${path.basename(args.find((t) => /-hook\.mjs$/.test(t)) || args[0])}`))].join(', ')} — tasks there are not recorded. Re-register them: node "${script('install-hooks.mjs')}" --agent <agent> (plan), then --apply.` : '');
 export function hooksHealth(list = registered()) {
-  const dead = [];
-  for (const { agent, commands } of list) {
-    for (const c of commands) {
-      if (!/^\s*node\s/.test(c)) continue;
-      // the launcher and the hook script it runs are both quoted paths: everything after `node` is the argument list
-      const args = [...c.replace(/^\s*node\s+/, '').matchAll(/"([^"]*)"|(\S+)/g)].map((t) => t[1] ?? t[2]);
-      const r = spawnSync(process.execPath, args, { input: '{"waymark_probe":true}', cwd: os.tmpdir(), encoding: 'utf8', timeout: 50000 });
-      if (!String(r.stdout || '').includes('"waymark_probe":"ok"')) dead.push(`${agent} ${path.basename(args.find((t) => /-hook\.mjs$/.test(t)) || args[0])}`);
-    }
-  }
-  return dead.length ? `hooks: not answering: ${[...new Set(dead)].join(', ')} — tasks there are not recorded. Re-register them: node "${script('install-hooks.mjs')}" --agent <agent> (plan), then --apply.` : '';
+  return deadLine(probesOf(list).filter(({ args }) => !String(spawnSync(process.execPath, args, { input: PROBE.input, cwd: os.tmpdir(), encoding: 'utf8', timeout: 50000 }).stdout || '').includes(PROBE.ok)));
+}
+// The same, four hooks at a time: a machine with several agents has more than a dozen.
+export async function hooksHealthy(list = registered()) {
+  const all = probesOf(list), dead = [];
+  const one = (p) => new Promise((resolve) => {
+    let out = '';
+    const c = spawn(process.execPath, p.args, { cwd: os.tmpdir(), timeout: 50000, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    c.on('error', () => resolve(false)); c.stdin.on('error', () => {}); c.stdout.on('data', (d) => { out += d; });
+    c.on('close', () => resolve(out.includes(PROBE.ok)));
+    c.stdin.end(PROBE.input);
+  });
+  const queue = [...all];
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let p = queue.shift(); p; p = queue.shift()) if (!await one(p)) dead.push(p); }));
+  return deadLine(all.filter((p) => dead.includes(p)));
 }
 
 // The task records ride as git notes on their commits; a squash or rebase merge on GitHub re-creates the commits and
@@ -356,7 +374,7 @@ export async function check(cwd = process.cwd(), agent = agentFrom()) {
   await add(() => hookless(onMachine()));
   await add(() => adapterless(onMachine()));
   await add(() => projectSkills(cwd));
-  await add(() => hooksHealth());
+  await add(() => hooksHealthy());
   await add(() => hookErrors());
   await add(() => latencyLine());
   await add(() => mergeMethods(cwd));
@@ -482,7 +500,7 @@ export function review(cwd, files) {
     const lines = text.split('\n');
     out.push(text ? `new file ${rel} (${lines.length} lines)\n${lines.slice(0, 300).map((l) => `+${l}`).join('\n')}${lines.length > 300 ? '\n+…' : ''}` : `${rel}: not found`);
   }
-  return `${out.join('\n\n')}\n\nChecklist (fix every finding before the Cierre; a finding you leave goes in Resultado: parcial):\n${REVIEW_CHECKLIST.map((c, i) => `${i + 1}. ${c}`).join('\n')}`;
+  return `${out.join('\n\n')}\n\nChecklist (answer every finding before the Cierre: Decidí: <applied | left> <file:line> ← <why>):\n${REVIEW_CHECKLIST.map((c, i) => `${i + 1}. ${c}`).join('\n')}`;
 }
 
 // One section of the project memory, or the list of its sections.
@@ -496,11 +514,11 @@ export function memorySection(cwd, name) {
 
 // One line per task record, newest first: "<id> · <agent> · <result> · <score> · <request>"; with an ID, its whole record.
 export function tasks(cwd = process.cwd(), id = null) {
-  const records = readTaskRecords(projectHome(cwd)).filter((r) => r.id);
+  const home = projectHome(cwd), records = readTaskRecords(home).filter((r) => r.id), plans = home.dir ? openPlans(home.dir).map((p) => `▶ ${p.id} · open plan: ${planLine(p)}`) : [];
   if (id) { const r = records.filter((x) => x.id === id).pop(); return r ? JSON.stringify(r, null, 2) : `no record for ${id}`; }
   const cell = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-  return records.reverse().map((r) => [r.id, r.agent || '?', cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1]) || '?', r.evaluation?.score || '—', cell(r.prompt).slice(0, 80)]
-    .join(' · ') + (r.noteMissing ? ' · (note missing)' : '')).join('\n') || 'no task recorded yet';
+  return [...plans, ...records.reverse().map((r) => [r.id, r.agent || '?', cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1]) || '?', r.evaluation?.score || '—', cell(r.prompt).slice(0, 80)]
+    .join(' · ') + (r.noteMissing ? ' · (note missing)' : ''))].join('\n') || 'no task recorded yet';
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
@@ -513,6 +531,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     for (const h of [here, ...workspaceSiblings(here.root)]) console.log(`## ${path.basename(h.root)}\n${tasks(h.root, null)}\n`);
   } else if (sub === 'tasks') {
     console.log(tasks(process.cwd(), rest[0] || null));
+  } else if (sub === 'resume') { // where the work stands: the ask, the plan, its tasks, the decisions and the next step
+    const { resumeText } = await import('./lib/resume.mjs'), home = projectHome(process.cwd());
+    console.log(resumeText(home, readTaskRecords(home), { max: 12000 }) || 'nothing recorded yet');
   } else if (sub === 'attest') {
     const { attest } = await import('./attest.mjs');
     const out = rest.indexOf('--out') >= 0 ? rest[rest.indexOf('--out') + 1] : null;
@@ -540,6 +561,12 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     console.log(rest.length ? pack(process.cwd(), rest) : `Usage: ${W} pack <file…>`);
   } else if (sub === 'review') {
     console.log(rest.length ? review(process.cwd(), rest) : `Usage: ${W} review <file…>   (the task's changed files: their diff against HEAD and the review checklist)`);
+  } else if (sub === 'doctor') {
+    const { doctor } = await import('./doctor.mjs');
+    process.exitCode = await doctor({ check, full: rest.includes('--full') });
+  } else if (sub === 'look') {
+    const { main } = await import('./look.mjs');
+    process.exitCode = await main(rest);
   } else if (sub === 'memory') {
     console.log(memorySection(process.cwd(), rest.join(' ')));
   } else if (sub === 'incidents') {
@@ -639,7 +666,7 @@ A clean copy of ${rest[0] || 'HEAD'} (a short folder Waymark owns).${r.install ?
     }
     process.exitCode = r.status ?? 1;
   } else {
-    console.log(`Usage: ${W} [check | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | memory [<section>] | incidents | localize [--apply] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);
+    console.log(`Usage: ${W} [check | doctor [--full] | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | look <http://localhost:…> --select "<css>" | memory [<section>] | incidents | localize [--apply] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);
     process.exitCode = 1;
   }
 }

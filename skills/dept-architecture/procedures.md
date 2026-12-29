@@ -19,7 +19,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 ### Structural change (always L3; own window)
 Moving files between layers, splitting or merging files, a new kind of folder.
 1. Run `W convention` first. Never start from a profile's rule.
-2. Ask it in its own choice window, apart from any other question and even when the user chose "recommended on everything" for the task. The window shows what moves (from where to where, how many files), the convention detected (where components, modals and services live and the commit that set it), and one line: "follows the convention" or "CONTRADICTS the project's convention". When it contradicts, the recommended option is not to move.
+2. Ask it in its own choice window, apart from any other question; it is never decided alone. The window shows what moves (from where to where, how many files), the convention detected (where components, modals and services live and the commit that set it), and one line: "follows the convention" or "CONTRADICTS the project's convention". When it contradicts, the recommended option is not to move.
 3. Never write into the project's own docs (ADR, AGENTS.md, README) a convention that contradicts its history without the user's explicit decision in that window.
 
 ### Refactor (L2/L3)

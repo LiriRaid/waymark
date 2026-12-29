@@ -13,7 +13,7 @@ import { profileOf } from './stack.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA = 'waymark.report/v1';
-const DEPARTMENTS = ['architecture', 'backend', 'data', 'devex', 'devops', 'frontend', 'product', 'qa', 'security', 'ux-ui'];
+const DEPARTMENTS = ['architecture', 'backend', 'data', 'devex', 'devops', 'frontend', 'product', 'qa', 'review', 'security', 'ux-ui'];
 const known = (dir, ext) => { try { return fs.readdirSync(dir).filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -ext.length)); } catch { return []; } };
 const lists = () => ({
   agents: (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'agents', 'agents.json'), 'utf8')).agents.map((a) => a.key); } catch { return []; } })(),

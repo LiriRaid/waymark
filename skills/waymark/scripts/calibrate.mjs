@@ -36,9 +36,10 @@ export function estimate(usage, model) {
     const perPct = pairs.reduce((s, p) => s + p.total / p.pct, 0) / pairs.length;
     return { pct: round(total / perPct), by: `pairs:${pairs.length}` };
   }
-  // no pairs of its own: another calibrated model of the same family (claude-*, gpt-*) gives an uncalibrated estimate
-  const family = String(model || '').match(/^[a-z]+-/)?.[0];
-  const kin = family ? readPairs().filter((p) => String(p.model || '').startsWith(family) && p.model !== model) : [];
+  // no pairs of its own (a new version of the model): the measures of its own line (claude-sonnet-*) are the nearest, since each line spends the quota at its own rate;
+  // with none, the ones of its family (claude-*, gpt-*). An estimate, and said as one
+  const of = (start) => (start ? readPairs().filter((p) => String(p.model || '').startsWith(start) && p.model !== model) : []);
+  const own = of(String(model || '').match(/^[a-z]+-[a-z]+-/)?.[0]), kin = own.length ? own : of(String(model || '').match(/^[a-z]+-/)?.[0]);
   if (kin.length) {
     const perPct = kin.reduce((s, p) => s + p.total / p.pct, 0) / kin.length;
     return { pct: round(total / perPct), by: `family:${kin[kin.length - 1].model}` };

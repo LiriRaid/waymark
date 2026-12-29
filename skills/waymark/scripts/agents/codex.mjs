@@ -40,18 +40,70 @@ const shellOf = (cmd) => {
 // A question of request_user_input(_async) → { id, question, options: [{ label }] } ("question" or "title"; options as
 // strings or { label }).
 const asQuestion = (q) => ({ id: q.id, ...question(q, { text: ['question', 'title'] }) });
+// The window closed and the user typed the number of an option ("2", "la 1", "opción 2 porfa"): a short reply that starts with it, never a number inside a sentence.
+const byNumber = (reply, options) => { const m = String(reply).match(/^(?:(?:la|el|opci[oó]n|option|la opci[oó]n)\s+)?#?([1-9])[.)]?(?:\s+(?:por\s*fa\w*|please|gracias|ok))?[.!]?$/i); return m ? options[Number(m[1]) - 1]?.label || null : null; };
 const bare = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s*\(recomendad[oa]\)\s*$/, '').replace(/\s+/g, ' ').trim();
+
+// The commands of an `exec` call (JavaScript that calls tools.exec_command({cmd, workdir}) and tools.write_stdin({session_id})), in the order it makes them.
+// Codex inside VS Code (0.169) writes no CommandExecution item: the call and its output are the only trace of what ran (docs/adr/0084).
+const literal = (args, key) => { const m = args.match(new RegExp(`["']?\\b${key}["']?\\s*:\\s*("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`(?:\\\\.|[^\`\\\\])*\`|\\d+)`)); if (!m) return null; if (m[1][0] === '"') { try { return JSON.parse(m[1]); } catch {} } return /^\d/.test(m[1]) ? m[1] : m[1].slice(1, -1).replace(/\\(.)/g, (_, c) => ({ n: '\n', t: '\t', r: '\r' })[c] ?? c); };
+export function execCalls(input) {
+  const s = String(input || ''), at = [...s.matchAll(/\btools\.(\w+)\s*\(/g)];
+  return at.map((m, i) => {
+    const args = s.slice(m.index + m[0].length, at[i + 1]?.index);
+    return { tool: m[1], cmd: m[1] === 'exec_command' ? literal(args, 'cmd') : null, dir: literal(args, 'workdir'), session: literal(args, 'session_id') };
+  });
+}
+// The result of each call of an `exec`: the objects its output printed, by their `i` or, for a single call, the one there is.
+function execResults(output, n) {
+  const out = [];
+  for (const part of Array.isArray(output) ? output : [{ text: output }]) for (const line of [String(part?.text ?? ''), ...String(part?.text ?? '').split('\n')]) {
+    let o; try { o = JSON.parse(line); } catch { continue; }
+    if (!o || typeof o !== 'object') continue;
+    const v = o.result?.value ?? o.value ?? o.result ?? o;
+    if (Number.isInteger(o.i)) out[o.i] ??= v; else if (n === 1) out[0] ??= v;
+  }
+  return out;
+}
+
+const plainOutput = (output) => (Array.isArray(output) ? output.map((x) => x?.text ?? '').join('\n') : String(output ?? ''));
 
 const ENVELOPE = /^\s*<send_user_message_question_reply>\s*([\s\S]*?)\s*<\/send_user_message_question_reply>\s*$/;
 export function toLines(rows) {
   const lines = [], asked = new Map();
   let version = null, model = null, lastTotal = 0, tail = [], choiceInTurn = false, pendingAsync = [], n = 0;
+  const itemized = rows.some((d) => d.payload?.item?.type === 'CommandExecution'), execs = new Map(), running = new Map(); // execs: the calls waiting for their output; running: a command still going, by its session
   const assistant = (ts, content, extra = {}) => lines.push({ type: 'assistant', timestamp: ts, version, message: { id: `cx-${n++}`, model, content, ...extra } });
   const result = (ts, id, isError, text) => lines.push({ type: 'user', timestamp: ts, version, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: clipOutput(text) }] } });
+  const ran = (at, id, command) => {
+    // code-review is no read in Codex: its review is `waymark.mjs review <files>` (reading the skill reviews nothing)
+    const skill = READS.test(command) && command.match(SKILL)?.[1] !== 'code-review' && command.match(SKILL)?.[1];
+    if (skill) assistant(at, [{ type: 'tool_use', name: 'Skill', id: `${id}-skill`, input: { skill } }]);
+    assistant(at, [{ type: 'tool_use', name: 'Bash', id, input: { command } }]);
+  };
   for (const d of rows) {
     const p = d.payload || {}, ts = d.timestamp;
     if (d.type === 'session_meta') { version = p.cli_version || version; continue; }
     if (d.type === 'turn_context') { model = p.model || model; continue; }
+    if (!itemized && d.type === 'response_item' && p.type === 'custom_tool_call' && p.name === 'exec') { execs.set(p.call_id, { ts, calls: execCalls(p.input) }); continue; }
+    if (d.type === 'response_item' && p.type === 'custom_tool_call_output' && execs.has(p.call_id)) {
+      const { ts: at, calls } = execs.get(p.call_id), got = execResults(p.output, calls.length);
+      calls.forEach((c, i) => {
+        const r = got[i], done = Number.isInteger(r?.exit_code);
+        if (c.cmd === null && c.session === null) return;
+        const job = c.cmd !== null ? { id: `${p.call_id}:${i}`, at, command: c.dir ? `cd "${c.dir}" && ${c.cmd}` : c.cmd, out: '' } : running.get(String(c.session));
+        if (!job) return;
+        if (c.cmd !== null) tail = [];
+        job.out += r?.output || ''; // a command still running prints in pieces, one per poll
+        // still going: it enters when its exit is seen, and never when it is not (a call with no result would read as passed)
+        if (!done && r?.session_id !== undefined) { running.set(String(r.session_id), job); return; }
+        if (!done && c.cmd === null) return;
+        ran(done && c.cmd === null ? ts : job.at, job.id, job.command);
+        result(ts, job.id, done && r.exit_code !== 0, done ? job.out : plainOutput(p.output)); // the script printed text of its own: what it says decides
+        if (c.cmd === null) running.delete(String(c.session));
+      });
+      continue;
+    }
     if (d.type === 'response_item' && p.type === 'function_call' && /^request_user_input(_async)?$/.test(p.name)) {
       let a = {};
       try { a = JSON.parse(p.arguments || '{}'); } catch {}
@@ -106,7 +158,7 @@ export function toLines(rows) {
       const reply = text.replace(/\s+/g, ' ').trim().slice(0, 300);
       for (const { id, qs } of pendingAsync) { // each question: the options the reply names, else the reply itself
         assistant(ts, [{ type: 'tool_use', name: 'AskUserQuestion', id, input: { source: 'async', questions: qs } }]);
-        const answers = Object.fromEntries(qs.map((q) => [q.question, q.options.map((o) => o.label).filter((l) => bare(l) && bare(reply).includes(bare(l))).join(',') || reply]));
+        const answers = Object.fromEntries(qs.map((q) => [q.question, (qs.length === 1 && byNumber(reply, q.options)) || q.options.map((o) => o.label).filter((l) => bare(l) && bare(reply).includes(bare(l))).join(',') || reply]));
         lines.push(answerLine(ts, id, 'answered in the next message', { source: 'async', questions: plainQuestions(qs), answers }, { version }));
       }
       // the questions each message after the turn's last action ends asking, with options (a later message without "?"
@@ -125,10 +177,7 @@ export function toLines(rows) {
     } else if (/^(CommandExecution|FileChange|McpToolCall|WebSearch)$/.test(it.type)) tail = []; // an action: what follows is the turn's final stretch
     if (it.type === 'CommandExecution') {
       const command = shellOf(it.command), started = new Date((Date.parse(ts) || 0) - ((it.duration?.secs || 0) * 1000)).toISOString();
-      // code-review is no read in Codex: its review is `waymark.mjs review <files>` (reading the skill reviews nothing)
-      const skill = READS.test(command) && command.match(SKILL)?.[1] !== 'code-review' && command.match(SKILL)?.[1];
-      if (skill) assistant(started, [{ type: 'tool_use', name: 'Skill', id: `${it.id}-skill`, input: { skill } }]);
-      assistant(started, [{ type: 'tool_use', name: 'Bash', id: it.id, input: { command } }]);
+      ran(started, it.id, command);
       result(ts, it.id, (it.exit_code ?? 0) !== 0 || it.status === 'failed', it.aggregated_output);
     } else if (it.type === 'FileChange') {
       for (const file of Object.keys(it.changes || {})) assistant(ts, [{ type: 'tool_use', name: 'Edit', id: `${it.id}:${file}`, input: { file_path: file } }]);
@@ -157,7 +206,7 @@ export function call(hook) {
 }
 
 // One line added to the reminder and to the gate's message: how this agent does what the routine names in Claude terms.
-export const note = (skillsDir) => ` In Codex: "invoke the skill <name>" = read ${String(skillsDir).replace(/\\/g, '/')}/<name>/SKILL.md (that read is recorded as the call); code-review = node ${String(skillsDir).replace(/\\/g, '/')}/waymark/scripts/waymark.mjs review <the task's files>; a re-route is a new "Waymark → L<n> · <dept>" line; the choice window is request_user_input when you have it (arguments only {"questions":[{"title":"<the question>","options":["A (Recomendado)","B"]}]}, no other field), otherwise put the options in the chat and end your turn — the user's reply counts as the decision; after request_user_input_async, end your turn too (no sleep, no wait: the answer comes as the user's next message).`;
+export const note = (skillsDir) => ` In Codex: "invoke the skill <name>" = read ${String(skillsDir).replace(/\\/g, '/')}/<name>/SKILL.md (that read is recorded as the call); code-review = node ${String(skillsDir).replace(/\\/g, '/')}/waymark/scripts/waymark.mjs review <the task's files>; a re-route is a new "Waymark → L<n> · <dept>" line; the choice window is request_user_input when you have it (arguments only {"questions":[{"title":"<the question>","options":["A (Recomendado)","B"]}]}, no other field), otherwise put the options in the chat and end your turn — the user's reply counts as the decision; request_user_input_async does not wait and its window can close with your turn: right after it write the same options in the chat, numbered, saying a number is enough, wait once up to 60 s with the turn open, and with no answer end it (the user's next message, a number included, is the decision).`;
 
 // Rollouts of the sessions opened in cwd, newest first (session_meta.cwd of each file modified in the last 14 days).
 export function sessions(cwd) {

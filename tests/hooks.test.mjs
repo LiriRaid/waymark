@@ -448,16 +448,16 @@ test('owner department by action: the dept-* invoked, not the one the text names
   assert.equal(cierreGaps(other, cierre(id), undefined, undefined, ctx).dept.declared, 'dept-backend', 'the invocation wins over the text');
 });
 
-test('level by action: the declared level is a floor raised by the files the agent changed; L3 and a one-file L0 as declared', () => {
+test('level by action: the declared level is a floor raised by the risk of what the agent changed; L3 and a one-file L0 as declared', () => {
   const { cwd } = fresh();
   const id = taskIds(cwd).next, ctx = ctxFor(cwd);
   const files = (k) => Array.from({ length: k }, (_, i) => call('Edit', { file_path: FILE.replace('.mjs', `${i}.mjs`) }));
   const turn = (route, k) => currentTurn([prompt('x'), say(`Waymark → ${route} · dept-backend`), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('AskUserQuestion'), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'), ...files(k), call('Bash', { command: 'npx tsc --noEmit' })]);
   const level = (route, k) => cierreGaps(turn(route, k), cierre(id), undefined, undefined, ctx)?.level ?? null;
   assert.deepEqual([level('L1', 2), level('L1', 5), level('L2', 1), level('L3', 1)], [1, 2, 2, 3]);
-  assert.deepEqual([level('L0', 1), level('L0', 3)], [null, 2], 'L0 keeps its skip for one file only');
+  assert.deepEqual([level('L0', 1), level('L0', 3)], [null, 1], 'L0 keeps its skip for one file only');
   const unrouted = currentTurn([prompt('x'), ...files(3)]);
-  assert.equal(cierreGaps(unrouted, 'listo', undefined, undefined, ctx)?.level, 2, 'no routing line and no Cierre: still judged by what changed');
+  assert.equal(cierreGaps(unrouted, 'listo', undefined, undefined, ctx)?.level, 1, 'no routing line and no Cierre: still judged by what changed');
 });
 test('observed: memory, procedure and review are computed from the tool calls, not declared', () => {
   const { cwd } = fresh();
@@ -797,9 +797,11 @@ test('quota: a model with no pairs of its own gets an uncalibrated estimate from
   fs.appendFileSync(pairsFile(), JSON.stringify({ model: 'claude-big-9', pct: 2, total: 2000000 }) + '\n');
   const est = estimate({ total: 3000000 }, 'claude-small-9');
   assert.ok(est.pct > 0 && est.by.startsWith('family:claude-'), `the family's pairs give it an estimate: ${JSON.stringify(est)}`);
+  fs.appendFileSync(pairsFile(), JSON.stringify({ model: 'claude-tiny-1', pct: 1, total: 100000 }) + '\n');
+  assert.deepEqual(estimate({ total: 3000000 }, 'claude-tiny-2'), { pct: 30, by: 'family:claude-tiny-1' }, 'the version before of its own line, not the mean of every model of the brand');
   assert.deepEqual(estimate({ total: 3000000 }, 'gpt-other'), { pct: null, by: 'none' }, 'another family borrows nothing');
-  const line = summaryLine('x', { steps: { Decision: true }, score: '1/1', tokens: 3e6, quotaPct: 3, quotaBy: 'family:claude-big-9' });
-  assert.match(line, /≈ 3% de la cuota \(sin calibrar, factor de claude-big-9\) · ¿qué % marcó tu cuota/);
+  const line = summaryLine('x', { steps: { Decision: true }, score: '1/1', tokens: 3e6, quotaPct: 3, quotaBy: 'family:claude-big-9', model: 'claude-small-9' });
+  assert.match(line, /≈ 3% de la cuota \(estimado con tus medidas de claude-big-9; de claude-small-9 aún no hay\) · ¿qué % marcó tu cuota/);
 });
 
 test('workspace: the card of a project shows the other projects of its workspace (open ▶ and the last closed); a generic parent is no workspace', () => {

@@ -39,6 +39,7 @@ In `procedures.md` (same folder), one section per task:
 - Structural change (always L3; own window)
 - Refactor (L2/L3)
 - Migration, new module or new project (L3)
+- Write the plan (L2/L3)
 - Review for conformance
 - Architecture Decision Record (L3)
 
@@ -73,9 +74,10 @@ In `procedures.md` (same folder), one section per task:
 | `memory` | Waymark memory: the pack the hook hands over, `W memory` / `tasks`, and `engram search` (or mem_search) | Prior decisions and root causes; what you learn goes in the Cierre's Aprendido (the hook saves it to engram) | L1 |
 | `search.codebase` | Grep/Glob/Read in the session | Mapping imports/consumers across more than 3 locations | L1 |
 | `plan.implementation` | a plan in the session (plan mode when approval is needed) | Refactors, migrations, new modules, shared/core changes | L3 |
-| `plan.judge` | `judgement` | An L3 plan, or a decision with no clearly better option, before it reaches the user | L2 |
+| `plan.judge` | `judgement` (of `dept-review`) | The plan of an L2 (one judge) or an L3 (two), or a decision with no clearly better option, before the code | L2 |
 | `docs.library` | `library-docs` (→ the docs MCP servers the user has) | Framework patterns, module systems, migration guides not verified this session | Q |
 | `framework.cli` | the stack's framework CLI/docs MCP, if the user has one (e.g. `angular-cli` for Angular); none → `library-docs` | Generators, migrations, project structure | L1 |
+| `code.health` | `code-health` | Debt, dead or duplicate code, styles and tests, over-engineering; the hook suggests it to the user after 20 tasks | L2 |
 | `review.simplify` | `simplify` | After a refactor, to remove accidental complexity | L3 |
 | `adr.tooling` | none yet → waymark `references/skills.md` | ADR scaffolding or architecture lint | — |
 

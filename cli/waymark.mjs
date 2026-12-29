@@ -25,7 +25,7 @@ Opciones de install y update:
   --dry-run      muestra el plan y no escribe nada
   --yes          no pregunta
 
-Los demás comandos van a la instalación: waymark tasks, check, cost, evaluate, verify…`, `Waymark ${VERSION} · the supply chain of your agent's work
+Los demás comandos van a la instalación: waymark resume (¿por dónde voy?), tasks, check, cost, verify…`, `Waymark ${VERSION} · the supply chain of your agent's work
 
   waymark install      leaves this command global and configures every agent of your user
   waymark update       gets the latest published version and installs it over yours
@@ -39,7 +39,7 @@ Options of install and update:
   --dry-run      shows the plan and writes nothing
   --yes          asks nothing
 
-Any other command goes to the install: waymark tasks, check, cost, evaluate, verify…`);
+Any other command goes to the install: waymark resume (where was I?), tasks, check, cost, evaluate, verify…`);
 
 const say = (s = '') => console.log(s), fail = (s) => { console.error(s); return 1; };
 const flag = (args, n) => args.includes(n);
@@ -131,7 +131,10 @@ async function main([cmd, ...args]) {
   if (cmd === 'install') return install(args);
   if (cmd === 'update') return update(args);
   if (cmd === 'uninstall') return uninstall(args);
-  if (cmd === 'doctor') { const a = await installed(['verify', '--install']), b = await installed(['check']); return a || b; }
+  if (cmd === 'doctor') { // skills older than this program have no doctor of their own
+    const S = await import('./setup.mjs'), skills = S.installedSkills();
+    if (S.versionOf(skills) && !fs.existsSync(path.join(skills, 'waymark', 'scripts', 'doctor.mjs'))) { const a = await installed(['verify', '--install']), b = await installed(['check']); return a || b; }
+  }
   return installed([cmd, ...args]);
 }
 const argv = process.argv.slice(2);

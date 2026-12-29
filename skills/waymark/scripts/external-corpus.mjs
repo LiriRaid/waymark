@@ -72,7 +72,7 @@ export async function measure(root, entry) {
   const sizes = Object.fromEntries(Z.sizes(root).filter((r) => /context card|reminder \(real\)/.test(r.name)).map((r) => [r.name, r.chars]));
   const hookErrors = [];
   for (const [file, payload] of [['session-hook.mjs', { session_id: 's-ext', cwd: root }], ['rule0-hook.mjs', { session_id: 's-ext', cwd: root, prompt: 'corrige un detalle pequeño' }]]) {
-    const r = spawnSync(process.execPath, [path.join(HERE, file)], { input: JSON.stringify(payload), encoding: 'utf8', cwd: root, env: { ...process.env, WAYMARK_HOME: home }, timeout: 20000 });
+    const r = spawnSync(process.execPath, [path.join(HERE, file)], { input: JSON.stringify(payload), encoding: 'utf8', cwd: root, env: { ...process.env, WAYMARK_HOME: home, WAYMARK_NO_OPEN: '1' }, timeout: 20000 });
     if (r.status !== 0 || /Error|Cannot find/.test(r.stderr || '')) hookErrors.push(`${file}: exit ${r.status} ${String(r.stderr).split('\n')[0]}`.trim());
   }
   const doc = firstFile(root, /^readme\.(md|rst|txt)$/i), code = entry.sample ? path.join(root, entry.sample) : null;

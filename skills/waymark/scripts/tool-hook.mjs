@@ -12,8 +12,9 @@ import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { currentTurn, routedLevel, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
-import { RUNS_EGO, eyesRefusal, requestRefs, memoryHosts } from './eyes.mjs';
+import { currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
+import { spokenHosts } from './lib/browse.mjs';
+import { singleRound, RUNS_EGO, eyesRefusal, requestRefs, memoryHosts } from './eyes.mjs';
 import { findSecrets, maskSecrets } from './provenance/secrets.mjs';
 import { loadKnownValues, clearKnownValues } from './lib/known.mjs';
 import { spawnSync } from 'node:child_process';
@@ -101,6 +102,8 @@ export function missingTrailer(command, session = 'unknown', cwd = process.cwd()
   const c = String(command || '');
   if (!isCommit(c) || /Waymark-Task:/.test(c) || /--amend\b[\s\S]*--no-edit|--no-edit[\s\S]*--amend/.test(c)) return null;
   if (/(?:\s-F|\s--file)[\s=]+(?!-(?:\s|$))\S/.test(c)) return null;
+  const at = shellRuns(c).find((p) => /\bgit\b[^\n]*\scommit\b/.test(p.text)), dir = at?.text.match(/\bgit\s+(?:-c\s+\S+\s+)*-C\s+["']?([^"'\s]+)/)?.[1] || at?.cd;
+  if (dir && !exemptPath(cwd) && exemptPath(/^(?:\/|[A-Za-z]:)/.test(dir) ? dir : path.resolve(cwd, dir))) return null; // a copy in a temporary folder is no commit of the task
   const ids = taskIds(cwd), key = `${session || 'unknown'}:${ids.next}`;
   let seen = {};
   try { seen = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch {}
@@ -338,14 +341,14 @@ function sessionHosts(session, written, file = EYES_HOSTS()) {
 function checkEyes(command, turns, session = 'unknown', memory = '', cwd = process.cwd(), known = []) { // known: hosts of this script already on the list to ask
   const files = [...String(command).matchAll(/file:\/\/\/?([^'"\s)]+)/g)].map((m) => { try { return fs.readFileSync(decodeURI(m[1]), 'utf8'); } catch { return ''; } });
   const script = [command, ...files].join('\n'), all = turns();
-  const hosts = () => [...sessionHosts(session, requestRefs(all.filter(isPrompt)).hosts), ...memoryHosts(memory), ...eyesAllowed(session), ...known];
+  const hosts = () => [...sessionHosts(session, requestRefs(all.filter(isPrompt)).hosts), ...memoryHosts(memory), ...eyesAllowed(session), ...spokenHosts({ texts: all.filter(isPrompt).map(promptText), decisions: decisionsIn(all), script }), ...known];
   let why = eyesRefusal(script, hosts());
   // a host nobody allowed is asked, never an error (ADR 0070): the user's answer in the window, read from the transcript, is kept and the call is judged again
   if (why && /^it opens /.test(why)) {
     try { if (recordGrants(grantsIn(decisionsIn(all)), { session, taskId: taskIds(cwd).next })) why = eyesRefusal(script, hosts()); } catch (e) { logHookError('tool-hook eyes grants', e); }
   }
   const host = why?.match(/^it opens (\S+?),/)?.[1];
-  if (host) return `Waymark: this ego-browser script was not run yet: ${why}. Ask the user in a choice window whose question contains "Eyes allow: ${host}" and whose options are exactly: ${EYES_WINDOW}. Their answer lets it open that exact host (this task, this session or always) and you run the script again; a tab already open, the design link of Conventions and the links of the request open by themselves.`;
+  if (host) return `Waymark: this ego-browser script was not run yet: ${why}. Ask the user in a choice window whose question contains "Eyes allow: ${host}" and whose options are exactly: ${EYES_WINDOW}. Their answer lets it open that exact host (this task, this session or always) and you run the script again; a tab already open, the design link of Conventions and what the user named or asked to go and look at open by themselves.`;
   return why ? `Waymark: this ego-browser script was not run: ${why}. The eyes look at the app as the user, already signed in (docs/adr/0047).` : null;
 }
 
@@ -461,6 +464,23 @@ export function advice(hook, agent) {
   const text = checkDecision(c.command !== undefined ? { command: c.command } : files[0], lines, session, undefined, project);
   return text ? text + agent.note(SKILLS_DIR) : '';
 }
+// The third round of ego in a row with one action each: the agent is told once how to chain them (docs/adr/0087). Read only at such a round.
+export function walkAdvice(hook, agent) {
+  const now = agent.call(hook)?.command;
+  if (now === undefined || !RUNS_EGO.test(now) || !singleRound(now)) return '';
+  const rounds = currentTurn(readTurns((b) => agent.read(hook, b))).tools.map((t) => String(t.input?.command || '')).filter((c) => RUNS_EGO.test(c));
+  if (rounds.at(-1) === now) rounds.pop(); // the transcript may hold this same call already
+  const streak = rounds.length - 1 - rounds.findLastIndex((c) => !singleRound(c));
+  return streak !== 2 ? '' : `Waymark: three rounds in a row with one action each; every one costs you a run and a reading. To see a whole site: await tour(page, { dir }), from the same file, visits every link and tab by itself. To do steps you can already name, chain them in one round, inside a frame too (targets by text or role): const { walk } = await import('file:///${SKILLS_DIR.replace(/\\/g, '/')}/browser-verify/scripts/walk.mjs'); await walk(page, [{ name, click: 'text=…' }, { name, at: [x, y] }, …], { dir }). Both wait by themselves, capture each step and print its new text; open the captures only for what must be seen, all in one response.`;
+}
+// The question a secret file is asked with where the agent has a choice window: its options say how long the yes lasts, which a permission prompt of yes and no cannot
+// (docs/adr/0091). Several files are several questions of one window; any other permission of the same command is asked after, in the prompt. '' with no secret file.
+export function secretWindow(asked) {
+  const files = asked.grants.filter((g) => g.kind === 'sensitive').map((g) => g.path);
+  if (!files.length) return '';
+  const several = files.length > 1 ? ` This command names ${files.length} such files: one question for each in the same window (${files.slice(0, 4).map((f) => `"Sensitive allow: ${f}"`).join(', ')}), at most four at a time.` : '';
+  return `${asked.text}${several} The command was not run: after a yes, run the same one again; after a "No", go on without the file.`;
+}
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Recordar by the hook (docs/adr/0015): the first edit of each project file in a task gets that file's `pack` (what
@@ -525,7 +545,7 @@ function routeOf(hook, agent, since = 0, kept = null) {
     const routed = routedDept(turn.texts, turn.tools) || inherited?.dept;
     if (routed) return { dept: routed, level };
     const calls = sessionTools(lines).filter((t) => t.name === 'Skill' && /^dept-/.test(String(t.input?.skill || '')));
-    return { dept: calls.length ? String(calls.at(-1).input.skill) : null, level };
+    return { dept: ownerCall(calls.map((t) => String(t.input.skill))).at(-1) || null, level };
   } catch { return { dept: null, level: null }; }
 }
 const ownerDept = (hook, agent) => routeOf(hook, agent).dept;
@@ -612,18 +632,19 @@ export async function packContext(hook, agent, file = PACKED()) {
 // no turn is spent on a list the hook already knew. A styles or template file adds the look at the screen.
 const UI_FILE = /\.(?:html?|css|scss|sass|less|vue|svelte|jsx|tsx)$|\.component\./i;
 // The way of working of each level (docs/adr/0071), handed with the first change: L1 is one task with its related tests; L2 and L3 are a parent task whose subtasks
-// (T<n>.1, T<n>.2) run one at a time, each with its tests written and run before its code; the whole suite only at the end of an L3 and of a large L2; the commits are
+// (T<n>.1, T<n>.2) run one at a time, each with its specs seen red in one run before its code; the whole suite only at the end of an L3 and of a large L2; the commits are
 // suggested by function and made on the user's yes, never a push or a pull request.
-const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
+const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function, what was added in the middle in its own, every changed file in one), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
+const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need, make the edits of a task in one response, and write no status text between calls.';
 const flowText = (level) => (Number(level) === 1
-  ? `At L1 the close asks for: one task, no subtasks; write the tests of the change first and run only the related tests (the files you changed), never the whole suite; then the gate of the touched files. ${COMMITS}`
-  : `Way of working at L${level}: this is a parent task. Declare its subtasks before the first change in one line, "Subtareas: T<n>.1 <what> · T<n>.2 <what>" (T<n> is this task's number; a follow-up keeps its letter, T<n>b), and run them one at a time, Subtareas answered "✔T<n>.1 …" in the Cierre: for each one write its tests, run them (only the related tests, in the foreground) and build it; then the next. When all are done, run the tests that prove the functions work together. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only at the end of a large L2 (more than 5 files or critical code), once'}. ${COMMITS}`);
+  ? `At L1 the close asks for: one task, no subtasks; write the tests of the change first and run only the related tests (the files you changed), never the whole suite; then the gate of the touched files. ${FEW} ${COMMITS}`
+  : `Way of working at L${level}: this is a parent task. Declare its subtasks before the first change in one line, "Subtareas: T<n>.1 <what> · T<n>.2 <what>" (T<n> is this task's number; a follow-up keeps its letter, T<n>b), and build them one at a time, answered "✔T<n>.1 …" in the Cierre. ${FEW} Do not explore again what the plan's *Encontrado* holds. Each task: RED, its specs written together and run once (only the related tests, in the foreground); GREEN, its code and the same run; REFACTOR only if there is something to clean. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only at the end of a large L2 (more than 5 files or critical code), once'}, in one command per repository with the typecheck and the build. The points the judgement left are answered in the Cierre: "Juicio: J1 ✔ <evidence> · J2 ✘ <file:line>". ${COMMITS}`);
 export function owedAtClose(files, level = 2) {
   if (Number(level) <= 1) return flowText(1);
   const flow = flowText(level);
   const items = ['the project gate after your last change (typecheck, lint of the touched files; the full gate and the build once, at the very end)', 'a spec next to the code you change, run before the code it tests',
-    'code-review once, when the whole task is complete, run in the foreground (a background run defers the turn)', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser, one line per element of a screenshot, in ONE ego space for the whole task (the first look is the reference; go back to the same space at every big step and for every doubt or divergence, end with a full test of operation, and close it once yourself, only when the task is complete); the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Pedido answered item by item in the Cierre'];
-  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on: it is not the end.\n${flow}`;
+    'code-review once, when the whole task is complete, in the foreground (a background run defers the turn), with the points J1 … to answer; a low-risk L2 whose points its tests prove needs none', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser (ego first; without it your own browser panel, then the project\'s Playwright, then `W look`), one line per element of a screenshot, in one pass at the end: one script that measures every element and tries the operation; a look before that only for a doubt that stops you. With ego, ONE space for the whole task, closed by you when it is complete; the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Pedido answered item by item in the Cierre'];
+  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on, with what it adds as one more subtask ("Subtareas: + T<n>.<next> <what>"): it is not the end.\n${flow}`;
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
@@ -645,6 +666,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         // a shell change in another repo: its snapshot before the command runs, so the close sees what it changed there; also when a yes is what will run it
         const c = agent.call(hook);
         if ((!asked || agent.asks) && c?.command !== undefined && changesProject(c.command)) for (const d of commandRepos(c.command, hook.cwd || process.cwd())) addRepoSnapshot(hook.session_id, d);
+        const secret = asked && agent.windows && !agent.sidechain?.(hook) ? secretWindow(asked) : ''; // a subagent has no window: its call is asked in the prompt
+        if (secret) { answer(agent, agent.out.deny(secret)); return; }
         if (asked && agent.asks) { for (const g of asked.grants) keepAsk(hook.session_id, hook.tool_use_id, g, agent.sidechain?.(hook)); answer(agent, agent.out.ask(asked.ask)); return; }
         if (asked) { answer(agent, agent.out.deny(asked.text)); return; }
         // a commit whose message lacks the task's trailer, or names an ID never offered, is told how to write it; the commit itself goes through (ADR 0067)
@@ -654,7 +677,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         // the per-prompt reminder an agent kept for the turn's first tool result (Cursor), then the pack
         let told = '';
         try { told = advice(hook, agent); } catch (e) { logHookError('tool-hook advice', e); }
-        const text = [after ? agent.takePrompt?.(hook) : '', told, trailerAdvice, await packContext(hook, agent)].filter(Boolean).join('\n\n');
+        let chain = '';
+        if (!after) try { chain = walkAdvice(hook, agent); } catch (e) { logHookError('tool-hook walk', e); }
+        const text = [after ? agent.takePrompt?.(hook) : '', told, chain, trailerAdvice, await packContext(hook, agent)].filter(Boolean).join('\n\n');
         if (text) { answer(agent, agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text)); return; }
       }
       if (agent.out.pass) answer(agent, agent.out.pass(hook.hook_event_name));

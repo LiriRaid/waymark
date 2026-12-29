@@ -70,6 +70,13 @@ export function editedLines(tools, isShellChange = () => false) {
   return n;
 }
 
+// Why a change is more than the L1 it was declared (docs/adr/0086): a critical path, or non-test code over the limits of the review. The level is risk and clarity,
+// never a count of small files, so a size no call shows raises nothing. `code` are the code files changed, `lines` the lines edited in them. → '' | the reason
+export function raisedBy({ code, lines, cfg }) {
+  const hot = code.find((f) => isCritical(f, cfg)), maxFiles = cfg.review.maxFiles ?? 4, maxLines = cfg.review.maxLines ?? 100;
+  return hot ? `critical path ${path.basename(slash(hot))}` : code.length > maxFiles ? `${code.length} files > ${maxFiles}` : lines > maxLines ? `${lines} lines > ${maxLines}` : '';
+}
+
 // → { review: boolean, reason } for a turn that changed `code` (and `changed` files of any kind) at `level`.
 // review=false carries the reason the record shows as `omitido: riesgo bajo (<reason>)`.
 export function reviewRisk({ code, changed, level, lines, cfg }) {

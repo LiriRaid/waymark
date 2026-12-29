@@ -11,6 +11,9 @@ import { topOf } from '../lib/git.mjs';
 import { headSha } from '../notes.mjs';
 
 const fileSha = (p) => { try { return sha(fs.readFileSync(p)).slice(0, 16); } catch { return null; } };
+// The text of a file whatever its line endings: git, an editor or a script that turns CRLF into LF changes no line of it.
+const textSha = (p) => { try { const b = fs.readFileSync(p); return sha(b.includes('\r\n') ? Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1') : b).slice(0, 16); } catch { return null; } };
+const same = (p, h) => textSha(p) === h || fileSha(p) === h; // the second: a snapshot an older version took
 
 // The rules that governed a task, pinned by hash (docs/adr/0027): the owner department's SKILL.md and procedures.md, routine.json,
 // the stack and architecture profiles the task read, the project's risk override and the release manifest. Hashes are the
@@ -73,7 +76,7 @@ export function gitSnapshot(cwd) {
     if (e.length < 4) continue;
     if (/^[RC]/.test(e)) i++; // rename/copy: the next entry is the source path
     const abs = path.join(root, e.slice(3));
-    files[abs] = fs.existsSync(abs) && fs.statSync(abs).isFile() ? fileSha(abs) : 'deleted';
+    files[abs] = fs.existsSync(abs) && fs.statSync(abs).isFile() ? textSha(abs) : 'deleted';
   }
   return { root, head, files };
 }
@@ -82,9 +85,9 @@ export function gitSnapshot(cwd) {
 export function snapshotDiff(before, after) {
   if (!before || !after || before.root !== after.root) return [];
   const out = new Set();
-  for (const [p, h] of Object.entries(after.files)) if (before.files[p] !== h) out.add(p);
+  for (const [p, h] of Object.entries(after.files)) if (before.files[p] !== h && !(before.files[p] && h !== 'deleted' && same(p, before.files[p]))) out.add(p);
   // Back to clean: a change only when the content differs from before (git checkout --); a commit keeps the content.
-  for (const [p, h] of Object.entries(before.files)) if (!(p in after.files) && (h === 'deleted' ? fs.existsSync(p) : fileSha(p) !== h)) out.add(p);
+  for (const [p, h] of Object.entries(before.files)) if (!(p in after.files) && (h === 'deleted' ? fs.existsSync(p) : !same(p, h))) out.add(p);
   return [...out];
 }
 

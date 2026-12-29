@@ -25,8 +25,11 @@ export function openTurn(cwd, session, now = new Date()) {
 // An agent whose turn the end-of-turn hook cannot close (OpenCode's plugin cannot stop the turn at idle) leaves its entry open for good: it counts for
 // OPEN_UNCLOSABLE_MS only, so it never raises the notice of "another session has an open turn" for two hours after it ended.
 const OPEN_UNCLOSABLE_MS = 10 * 60000;
+// A session that was closed or left writes no more: with its transcript still for SILENT_MS it is not running, and naming it would be a false notice.
+const SILENT_MS = 20 * 60000;
+const alive = (o, now) => { if (!o.transcript) return true; try { return now - fs.statSync(o.transcript).mtimeMs < SILENT_MS; } catch { return false; } };
 export function otherOpen(cwd, session, now = new Date(), maxAge = 2 * 3600000) {
-  return Object.entries(readOpen(projectHome(cwd))).filter(([k, o]) => k !== (session || 'unknown') && now - Date.parse(o.at || 0) < (o.agent === 'opencode' ? Math.min(maxAge, OPEN_UNCLOSABLE_MS) : maxAge)).map(([k, o]) => ({ session: k, ...o }));
+  return Object.entries(readOpen(projectHome(cwd))).filter(([k, o]) => k !== (session || 'unknown') && now - Date.parse(o.at || 0) < (o.agent === 'opencode' ? Math.min(maxAge, OPEN_UNCLOSABLE_MS) : maxAge) && alive(o, now)).map(([k, o]) => ({ session: k, ...o }));
 }
 
 // The ID for a new task and for a follow-up of the last one; `known` holds every ID already recorded, `committed` the IDs

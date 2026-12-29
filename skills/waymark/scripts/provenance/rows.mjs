@@ -1,4 +1,6 @@
 // Waymark · the rows tasks.md prints from records that are not a closed task's own line (docs/adr/0012).
+import { openPlans, planLine } from '../lib/plan.mjs';
+export { dropPlans } from '../lib/plan.mjs';
 
 // The user's own steps of a task the hook closed as hecho: their manual test is "pendiente tuyo", a step (deploy, PR) is "tuyo".
 export const ownedCell = (owned) => {
@@ -19,3 +21,5 @@ export function unjudgedRows(all, { cell, clip, limit = 4 }) {
   return (all || []).filter((r) => r.kind === 'unevaluated' && r.prompt && !covered(r))
     .slice(-limit).map((r) => clip(`- not evaluated · ${r.agent ? `${cell(r.agent)} ` : ''}${new Date(r.at).toLocaleString('sv').slice(0, 16)} · "${clip(cell(r.prompt), 80)}" · ${cell(String(r.cause || '').replace(/^unevaluated:/, ''))}`, 200));
 }
+// The plans still open (.waymark/plans/), each with the step to go on from: read before exploring.
+export const planRows = (dir) => openPlans(dir).slice(0, 3).map((p) => `- ${p.id} · open plan (read it before exploring): ${planLine(p)}`);

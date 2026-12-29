@@ -28,7 +28,7 @@ export const tokens = (chars) => Math.round(chars / 4);
 // The rows that do not depend on the project (README.md carries them between markers; tests/docs.test.mjs checks them).
 export const README_ROWS = [
   ['instructions block', 'every session', 'instructions block in CLAUDE.md / AGENTS.md: levels, routing, the testigos, memory'],
-  ['skill descriptions', 'every session', "Waymark's 19 skill descriptions, which the agent lists"],
+  ['skill descriptions', 'every session', "Waymark's 20 skill descriptions, which the agent lists"],
   ['reminder (full)', 'every prompt', 'the rule line of the per-prompt reminder (the task ID, stack and git line come on top)'],
   ['reminder (short)', 'every prompt after a reply that followed the routine', 'the short reminder'],
   ['protocol L2', 'an L2 task', 'the protocol an L2 reads'],

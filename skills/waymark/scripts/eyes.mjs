@@ -1,10 +1,12 @@
 // Waymark · the eyes (docs/adr/0047): what a task that changed something seen owes the screen. A build or a spec says the code compiles; only a browser
-// that measured or clicked what was built says how it looks and behaves. The provider is what the machine has: ego-browser first, Playwright where the
-// project declares it, else the agent's own browser panel. Read from the transcript's tool calls, never from words: a call counts when it measures (the
+// that measured or clicked what was built says how it looks and behaves. The provider is what the user has (docs/adr/0085): ego-browser first, then the agent's own
+// browser (the desktop app's panel, an extension), then a Playwright the project declares, then the Chrome, Edge or Chromium of the machine (look.mjs). Read from the transcript's tool calls, never from words: a call counts when it measures (the
 // computed size or style of an element, a script run in the page) or clicks (with the state after it), after the task's last change.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { waymarkHome, slash } from './lib/paths.mjs';
+import { chromiumPath } from './lib/chromium.mjs';
 
 const EXE = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
 const EGO = 'ego-browser';
@@ -27,21 +29,28 @@ export function egoCommand(env = process.env) {
 // Ego installed but not on the PATH: what `check` tells the user (the agent is handed the path meanwhile).
 export const egoOffPath = (env = process.env) => !onPath(EGO, env) && !!egoInstalled(env);
 
-// → 'ego' | 'playwright' | null: ego on PATH (or where its installer puts it), else a Playwright the project declares.
-export function eyesProvider({ root, env = process.env } = {}) {
+// Does the agent have a browser of its own in this session? The Claude desktop app always does; anywhere else, a browser tool it listed or called. Never the words of a message.
+const PANEL_LISTED = /mcp__[\w-]*(?:browser|chrome)[\w-]*__(?:navigate|preview_start|javascript_tool|read_page)\b/i;
+export function hasPanel(lines = [], env = process.env) {
+  if (env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop') return true;
+  return lines.some((d) => (d.type === 'attachment' && PANEL_LISTED.test(JSON.stringify(d.attachment || ''))) || (d.type === 'assistant' && Array.isArray(d.message?.content) && d.message.content.some((c) => c.type === 'tool_use' && PANEL.test(c.name || ''))));
+}
+// → 'ego' | 'panel' | 'playwright' | 'chromium' | null, the first the user has.
+export function eyesProvider({ root, env = process.env, panel = false } = {}) {
   if (onPath(EGO, env) || egoInstalled(env)) return 'ego';
+  if (panel) return 'panel';
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(root || '', 'package.json'), 'utf8'));
     if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((n) => /^(@playwright\/test|playwright)$/.test(n))) return 'playwright';
   } catch {}
-  return null;
+  return chromiumPath(env) ? 'chromium' : null;
 }
 
 const CSS_HTML = /\.(css|scss|sass|less|html)$/i;
 const SPEC = /\.(spec|test)\.[cm]?[jt]sx?$/i;
 // Did the user ask for the screen? Words naming ego, the browser or a look at the screen, in any prompt of the task (the screenshots and design links are
 // counted apart, by requestRefs). The eyes are due only then (the user, 2026-11-18): a UI task nobody asked to look at owes no look and shows none in its close.
-const ASKS_EYES = /\bego(?:-browser)?\b|navegador|\bbrowser\b|en pantalla|visualmente|\bojos\b|con los ojos/i;
+const ASKS_EYES = /\bego[ -]?(?:lite|browser)?(?![\p{L}\d])|navegador|\bbrowser\b|en pantalla|visualmente|\bojos\b|con los ojos/iu;
 export const asksEyes = (prompts) => (prompts || []).some((p) => ASKS_EYES.test(String(p || '')));
 
 // Is the eyes' turn due? A seen change at L2+, or an L1 of styles and templates only with no spec (a spec cannot see layout: jsdom computes none), and only
@@ -59,6 +68,8 @@ const ELEMENT = /getBoundingClientRect|getComputedStyle|\b(?:offset|client|scrol
 const ACTS = /\.(?:click|dblclick|fill|press|selectOption|check|type)\(|mouse\.click/;
 const READS = /evaluate|textContent|innerText|getAttribute|isVisible|isChecked|inputValue|\.count\(|getBoundingClientRect|getComputedStyle|snapshot\(/;
 const measuresIn = (s) => ELEMENT.test(s) || (ACTS.test(s) && READS.test(s.slice(s.search(ACTS) + 1)));
+// A round of ego that does one thing and looks: each one costs a run and a reading of its capture, two responses that read the whole context (docs/adr/0087).
+export const singleRound = (script) => /waitForTimeout\(|screenshot\(/.test(script) && !/\b(?:walk|tour)\(/.test(script) && (String(script).match(/\.(?:click|dblclick|fill|press|selectOption|goto|hover|wheel|type)\(/g) || []).length <= 1;
 const MEASURES = { test: (s) => measuresIn(String(s)) };
 const PANEL_READS = new Set(['read_page', 'get_page_text', 'javascript_tool', 'find']);
 // The program being run, at the start of a command or of a segment after ; & | ( or a line: never the words inside an echo or a grep.
@@ -75,6 +86,9 @@ const EGO_SKILL = new RegExp(EGO_START + EGO_NAMED + String.raw`\s+skill\b`, 'i'
 // Does this tool call read ego's own skill? (the Skill tool, or `ego-browser skill` in a shell; the cheap word test first, the regex only for a command that has it)
 export const readsEgoSkill = (t) => (t.name === 'Skill' && /(^|:)ego-browser$/.test(String(t.input?.skill || ''))) || (/^(Bash|PowerShell|shell)$/.test(t.name) && text(t).includes('skill') && EGO_SKILL.test(text(t)));
 const RUNS_PLAYWRIGHT = new RegExp(AT_START + String.raw`playwright(?:\.cmd)?\s+(?:test|screenshot)\b`);
+// `waymark.mjs look`: it measured when it printed an element it found
+const RUNS_LOOK = /(?:^|[;&|(]\s*|\n)\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:waymark|(?:"[^"\n]*node(?:\.exe)?"|\S*node(?:\.exe)?)\s+(?:"[^"\n]*waymark\.mjs"|'[^'\n]*waymark\.mjs'|\S*waymark\.mjs))\s+look\s/;
+const LOOKED = /"count":[1-9]/;
 const PANEL = /^mcp__[\w-]*(?:browser|chrome)[\w-]*__(\w+)$/i;
 const PANEL_ACTS = new Set(['form_input']);
 const text = (t) => String(t.input?.command ?? '');
@@ -82,7 +96,7 @@ const text = (t) => String(t.input?.command ?? '');
 // ---- where the eyes may look (decision 1c): the local dev server, plus the design link the user wrote in the request, read only ----
 const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost|[\w.-]+\.test)$/i;
 const URL_RE = /\b(?:https?:\/\/[^\s'"`)<>\]]+|file:\/\/\/?[^\s'"`)<>]+)/gi;
-const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return null; } };
+export const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return null; } };
 // The port a http(s) URL looks at ('' for a file or a bad URL).
 const portOf = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.port || (x.protocol === 'https:' ? '443' : '80') : ''; } catch { return ''; } };
 // → 'local' | 'design' | 'off' for one URL, given the hosts the user wrote in the request.
@@ -216,7 +230,7 @@ export function observeEyes(tools, { from = -1, gateAt = -1, isChange = null, pr
       if (was) keep(t.input.file_path, t.input.replace_all ? was.body.split(t.input.old_string).join(t.input.new_string) : was.body.replace(t.input.old_string, () => t.input.new_string), i);
     } else if (/^(Bash|PowerShell|shell)$/.test(t.name)) for (const [file, body] of shellScripts(text(t))) keep(file, body, i);
   });
-  let login = false, calls = 0, measures = 0, early = 0, used = null, offHost = 0, design = 0, panelAt = 'local', returns = 0, sinceChange = false;
+  let login = false, single = 0, calls = 0, measures = 0, early = 0, used = null, offHost = 0, design = 0, panelAt = 'local', returns = 0, sinceChange = false;
   let skillRead = skillSeen, readFirst = null; // skillRead: the agent read ego's own skill (`ego-browser skill`), in this turn or earlier in the task (skillSeen); readFirst: whether it had by the first ego script
   const ports = new Set(); let panelUrl = ''; // the local ports a counted look measured (a number only, never a page)
   const captures = [], spaces = new Map(); // spaces: the ego task spaces by name, { opened: times a script took it, finished }
@@ -239,10 +253,12 @@ export function observeEyes(tools, { from = -1, gateAt = -1, isChange = null, pr
         const s = scriptAt(t, i), places = urlsOf(s).map((u) => whereTo(u, allowed));
         measuring = MEASURES.test(s);
         where = places.includes('off') ? 'off' : places.includes('local') || !places.length ? 'local' : 'design'; // a script that compares the design with the local build looks at the build
+      } else if (RUNS_LOOK.test(text(t))) { kind = 'chromium'; measuring = LOOKED.test(String(outOf(t) || '')); // it opens no other host: look.mjs refuses it
       } else if (RUNS_PLAYWRIGHT.test(text(t))) { kind = 'playwright'; measuring = true; where = (text(t).match(URL_RE) || []).some((u) => whereTo(u, allowed) === 'off') ? 'off' : 'local'; }
     }
     if (!kind) { if (isChange?.(t, i)) sinceChange = true; return; }
     if (kind === 'ego') { // one space per task: which one the script takes, whether it closes it, and a return to ego after the code changed
+      if (singleRound(text(t))) single++;
       const s = scriptAt(t, i), names = [...s.matchAll(/taskSpace\(\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1]);
       for (const n of names) spaces.set(n, { opened: (spaces.get(n)?.opened || 0) + 1, finished: false });
       const last = names[names.length - 1] || [...spaces.keys()].pop();
@@ -256,7 +272,7 @@ export function observeEyes(tools, { from = -1, gateAt = -1, isChange = null, pr
     if (where !== 'local') measuring = false; // only the local build is the change; the design is a reference
     if (kind === 'ego') for (const m of scriptAt(t, i).matchAll(/screenshot\(\s*\{[^}]*?path:\s*["'`]([^"'`]+)["'`]/g)) { const p = slash(m[1]); if (p.toLowerCase().startsWith(slash(eyesRoot()).toLowerCase() + '/') && captures.length < 8 && !captures.includes(p)) captures.push(p); } // only what lands in Waymark's own folder
     calls++;
-    if (kind === 'ego' && i > from) login = LOGIN_PAGE.test(String(outOf(t) || '').split('\n').find((l) => /^\s*https?:\/\//i.test(l)) || ''); // the newest look after the last change: the app's own sign-in page, so the space holds no session
+    if ((kind === 'ego' || kind === 'chromium') && i > from) login = LOGIN_PAGE.test(String(outOf(t) || '').split('\n').find((l) => /^\s*https?:\/\//i.test(l)) || ''); // the newest look after the last change: the app's own sign-in page, so the space holds no session
     used = used || kind;
     if (measuring && i > from) {
       if (i > gateAt) measures++; else early++;
@@ -266,7 +282,7 @@ export function observeEyes(tools, { from = -1, gateAt = -1, isChange = null, pr
   const verdicts = (String(reply).match(/:[ \t]*(?:igual|parecido|falta)\b[ \t]*(?:[—–.,(-]|$)/gim) || []).length; // "<element>: igual — <measurement>" (or after the word a dot, a comma, a parenthesis, the end of the line), never the word in prose
   // the server's own compile output after the last change: an error there means the page served is the version before it, so a look does not count
   const server = devServerCompile(tools, outOf, from), served = server.compile === 'failed';
-  return { provider: used || provider, calls, ...(login ? { login: true } : {}), measures, afterLastChange: measures > 0 && !served && !login, ...(early ? { beforeGate: true } : {}), ...(server.launched ? { server: server.compile || 'unread' } : {}), references: verdicts, captures, offHost, design, ...(readFirst === null ? {} : { skillRead: readFirst }), ...(ports.size ? { ports: [...ports].slice(0, 6) } : {}), ...(spaces.size ? { spaces: [...spaces].map(([name, v]) => ({ name, ...v })), returns } : {}) };
+  return { provider: used || provider, calls, ...(single >= 3 ? { single } : {}), ...(login ? { login: true } : {}), measures, afterLastChange: measures > 0 && !served && !login, ...(early ? { beforeGate: true } : {}), ...(server.launched ? { server: server.compile || 'unread' } : {}), references: verdicts, captures, offHost, design, ...(readFirst === null ? {} : { skillRead: readFirst }), ...(ports.size ? { ports: [...ports].slice(0, 6) } : {}), ...(spaces.size ? { spaces: [...spaces].map(([name, v]) => ({ name, ...v })), returns } : {}) };
 }
 
 // ---- the captures folder: ~/.waymark/eyes/<project>/<task>/, never in the repo, gone after seven days ----
@@ -341,7 +357,9 @@ export function eyesGaps(observed, provider, captures = null, env = process.env)
   const ego = egoCommand(env);
   const how = provider === 'ego' ? `${ego} nodejs (read \`${ego} skill\` first; one space for the whole task, resumed and not opened anew, closed with finish only when the task is complete): the dev server on localhost, the viewport the task claims (Emulation.setDeviceMetricsOverride), a measurement of the element (getBoundingClientRect, getComputedStyle) or a real click with the state after it`
     : provider === 'playwright' ? 'the project\'s Playwright against the local dev server: a measurement of the element or a real click with the state after it'
-      : 'the browser panel against the local dev server: a script that measures the element, or a real click with the state after it';
+      : provider === 'chromium' ? `node "${slash(path.join(path.dirname(fileURLToPath(import.meta.url)), 'waymark.mjs'))}" look http://localhost:<port>/<path> --select "<css>" [--click "<css>"] [--width 390]: it opens the page in the browser of this machine and prints what each element measures (a page behind a login cannot be seen this way: write Ojos: no (<why>))`
+        : 'your own browser panel against the local dev server: a script that measures the element (javascript_tool), or a real click with the page read after it';
+  if (observed?.login && observed.provider === 'chromium') return ['the page asks for a login, and the browser of this machine opens with no session: write Ojos: no (<why>) and give the user a one-line check'];
   if (observed?.login) return [SIGN_IN_GAP + ' (no session in it): this is not a gap you can close and not a Cierre yet. Ask it in the choice window ("Ya inicié sesión" / "Aún no"), wait for the answer with no Cierre, and when they answer go back to the same space and measure what you built'];
   const gate = (observed?.beforeGate ? 'a look made before the gate passed since your last change does not count; ' : '') + (observed?.server === 'failed' ? 'the dev server you started printed a compile error after your last change, so the page it serves is the version before it: fix that error and read its output again; ' : '');
   return [`the task changed something seen and no browser measured or clicked it after the last change (a build or a spec does not see the screen): ${gate}run the project's typecheck or build first and read its result (and the dev server's own compile output where the project has one: it shows the version being served is the new one), and if it fails the change cannot be seen until it is fixed: fix it first and do not open the browser to find the error. Then ${how}${where}; or write Ojos: no (<why the screen cannot be checked>)`];

@@ -1,0 +1,31 @@
+{
+  "name": "@liriraid/waymark",
+  "version": "2.0.23",
+  "description": "The supply chain of AI-agent work: provenance, evidence and verification for every change a coding agent makes.",
+  "license": "MIT",
+  "bin": {
+    "waymark": "cli/waymark.mjs"
+  },
+  "files": [
+    "cli",
+    "skills",
+    "docs/cli.md",
+    "docs/permissions-and-decisions.md",
+    "INSTALL.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "homepage": "https://github.com/LiriRaid/waymark#readme",
+  "bugs": {
+    "url": "https://github.com/LiriRaid/waymark/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LiriRaid/waymark.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

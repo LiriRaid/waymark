@@ -11,7 +11,7 @@ Two weeks of real use of 2.0.22 (Claude Code, Codex, OpenCode, Antigravity) were
 - **`judgement` (ADR 0081).** Two agents argue over an L3 plan or a hard decision, and one plan comes out.
 - **`loading-states` and six points for a slow screen (ADR 0081).** The two things that were corrected most in the real use.
 - **A command line (ADR 0082).** `pnpm dlx @liriraid/waymark install` (or `npx`) leaves the global command and configures every agent of your user; `waymark update`, `doctor` and `uninstall` do the rest.
-- **The update notice reaches you (ADR 0082).** The hook shows it, once per session and version, also when the version comes out with the session open. An install of 2.0.21 or older cannot show it: update it once by hand.
+- **The update notice reaches you (ADR 0082).** The hook shows it, once per session and version, also when the version comes out with the session open, and `waymark` says it in the terminal. It reads the version from npm, so it is announced only when it can be installed. An install of 2.0.21 or older cannot show it: update it once by hand.
 
 **Fixes**
 - The advice on a commit with no `Waymark-Task` trailer was computed and never delivered; now it reaches the agent.

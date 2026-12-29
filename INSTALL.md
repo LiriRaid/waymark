@@ -2,7 +2,7 @@
 
 Waymark is the supply chain of AI-agent work: provenance, evidence and verification for every change an agent makes to the user's code. It learns on this machine only; nothing it records leaves it unless the user sends it (`docs/adr/0042`).
 
-> **There is a program for this: `npx @liriraid/waymark install`** (update: `npx @liriraid/waymark@latest update`; `docs/adr/0082`). It does §2 to §8 for every agent it finds, with a backup. Follow the sections below when the user prefers that you do it, when npm is not available, or when another framework already governs an agent (§1.1).
+> **There is a program for this: `pnpm dlx @liriraid/waymark install`, or `npx @liriraid/waymark install`** (update: `waymark update`; `docs/cli.md`). It does §2 to §6 and the hooks and `sync` of §7 for every agent it finds, with a backup, and leaves the `waymark` command global. It does not remove third-party skills, install engram or register MCP servers: offer those after it. Follow the sections below when the user prefers that you do it, when npm is not available, or when another framework already governs an agent (§1.1).
 >
 > **You are a coding agent (Claude Code, Codex, Cursor, Gemini CLI, OpenCode or similar) and the user asked you to install, update or uninstall Waymark.** Follow this document step by step. You do the work with your own file and shell tools.
 >

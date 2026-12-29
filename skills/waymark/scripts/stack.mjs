@@ -126,6 +126,8 @@ export function binEntry(root, bin) {
   return `node_modules/${fs.existsSync(path.join(root, 'node_modules', linked)) ? linked : target}`;
 }
 
+// a published package that declares nothing to install or run; an empty manifest is a project about to start, where the manager still matters
+const declares = (root) => { try { const p = JSON.parse(read(path.join(root, 'package.json'))); return !p.version || ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].some((k) => Object.keys(p[k] || {}).length) || Object.keys(p.scripts || {}).length > 0; } catch { return true; } };
 // One line for the agent's context, e.g. "pnpm 11.5.0 · @angular/core 21.0.3 · vitest 4.0.8 · run with `pnpm exec <bin>` /
 // `pnpm run <script>`". With { direct } (directBins), binaries run with node. '' when there is no manifest.
 export function stackLine(root, { direct = false } = {}) {
@@ -133,6 +135,7 @@ export function stackLine(root, { direct = false } = {}) {
   if (!s) return '';
   const deps = s.deps.slice(0, 6).map(([n, v]) => `${n} ${v}`);
   if (!s.pm) return [s.other, ...deps].join(' · ');
+  if (s.from === 'default' && !declares(root)) return ''; // nothing to install, so no manager to ask about
   if (s.from === 'default') return [`package manager unknown (no packageManager, no lockfile): ask the user before installing`, ...deps].join(' · ');
   const tsc = direct && binEntry(root, 'tsc');
   const run = direct

@@ -66,7 +66,7 @@ export async function measureRepo(root, { home = fs.mkdtempSync(path.join(os.tmp
   }
   const hookErrors = [], out = {};
   for (const [file, payload] of [['session-hook.mjs', { session_id: 's-ref', cwd: root }], ['rule0-hook.mjs', { session_id: 's-ref', cwd: root, prompt: 'corrige un detalle pequeño' }]]) {
-    const r = spawnSync(process.execPath, [path.join(SCRIPTS, file)], { input: JSON.stringify(payload), encoding: 'utf8', cwd: root, env: { ...process.env, WAYMARK_HOME: home }, timeout: 30000 });
+    const r = spawnSync(process.execPath, [path.join(SCRIPTS, file)], { input: JSON.stringify(payload), encoding: 'utf8', cwd: root, env: { ...process.env, WAYMARK_HOME: home, WAYMARK_NO_OPEN: '1' }, timeout: 30000 });
     if (r.status !== 0 || /Error|Cannot find/.test(r.stderr || '')) hookErrors.push(`${file}: exit ${r.status} ${String(r.stderr).split('\n')[0]}`.trim());
     try { out[file] = JSON.parse(r.stdout || '{}').hookSpecificOutput?.additionalContext || ''; } catch { out[file] = ''; }
   }

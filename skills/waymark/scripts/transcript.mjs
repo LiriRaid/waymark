@@ -360,8 +360,8 @@ export function sessionState(lines) {
 // a re-route is also a tool call: the owner dept-* skill invoked with args "L<n>", which always comes after the
 // turn's first text and therefore wins.
 // "Waymark → L0|Q" (the template's "L<n>|Q" with L0 kept) is a question.
-// The department may come without its prefix ("· frontend"): only the ten department names count as one.
-const ROUTE = /^[ \t]*Waymark →\s*(L([0-3])(?:\s*(?:\||or)\s*Q)?|Q)\b(?:\s*·\s*((?:dept-)?(?:architecture|backend|data|devex|devops|frontend|product|qa|security|ux-ui))\b(?!-))?/gm;
+// The department may come without its prefix ("· frontend"): only the eleven department names count as one.
+const ROUTE = /^[ \t]*Waymark →\s*(L([0-3])(?:\s*(?:\||or)\s*Q)?|Q)\b(?:\s*·\s*((?:dept-)?(?:architecture|backend|data|devex|devops|frontend|product|qa|review|security|ux-ui))\b(?!-))?/gm;
 const routes = (texts) => [...texts.join('\n').matchAll(ROUTE)];
 const isQ = (m) => m[1] === 'Q' || /^L0\s*(?:\||or)\s*Q$/.test(m[1]);
 const reroute = (tools = []) => {
@@ -430,6 +430,8 @@ export function openTaskRoute(lines, prompts = 2) {
 }
 
 // Department named in the last routing line ("Waymark → L2 · dept-frontend (+dept-ux-ui) · …") or re-route call, or null.
+// dept-review comes at the end of another department's task, to judge it: it owns a task only when the route names it or no other department was called.
+export const ownerCall = (names, line = null) => { const own = names.filter((d) => d !== 'dept-review'); return line === 'dept-review' || !own.length ? names : own; };
 export function routedDept(texts, tools) {
   const t = reroute(tools);
   if (t) return t.dept;

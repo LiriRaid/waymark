@@ -62,6 +62,11 @@ test('25: a project with no test, no types and no build says so once; a row some
   assert.match(got['test (full)'][0], /^none \(no test file/); assert.deepEqual(got.build, ['make web', 'the user']);
 });
 
+test('25: a test file that no script runs still has its command', () => {
+  const d = repo({ 'total.js': 'module.exports = 1;\n', 'total.test.js': "require('node:assert').equal(require('./total.js'), 1);\n" }); prepare(d);
+  assert.equal(rows(d)['test (full)'][0], 'node --test'); assert.match(rows(d)['test (full)'][1], /· \d+ s$/);
+});
+
 test('25: a watcher is run once: vitest, karma and jest scripts end by themselves', () => {
   const cmd = (scripts, dev = {}) => { const d = repo({ ...APP, 'package.json': JSON.stringify({ scripts, devDependencies: dev }) }); prepare(d, { run: false }); return rows(d)['test (full)'][0]; };
   assert.match(cmd({ test: 'vitest' }, { vitest: '3' }), /vitest run$/);

@@ -38,7 +38,7 @@ function declared(root, tests) {
   const eco = detectEcosystems(root)[0], gates = eco?.gates(root) || {}, none = (g) => `none (no ${g} is configured in this project)`;
   const cell = (g, name) => (!gates[g] ? none(name) : gates[g][0] === 'none' ? `none (${gates[g][1] || 'the project has none'})` : gates[g][0]);
   const related = relatedCommand(root);
-  return { typecheck: cell('typecheck', 'typecheck'), 'lint (changed files)': cell('lint', 'linter'), ...(related ? { 'test (related)': related } : {}), 'test (full)': tests.length ? once(cell('test', 'test command'), root) : 'none (no test file in this project)', build: cell('build', 'build') };
+  return { typecheck: cell('typecheck', 'typecheck'), 'lint (changed files)': cell('lint', 'linter'), ...(related ? { 'test (related)': related } : {}), 'test (full)': !tests.length ? 'none (no test file in this project)' : gates.test ? once(cell('test', 'test command'), root) : tests.every((f) => /\.[cm]?js$/.test(f)) ? 'node --test' : '', build: cell('build', 'build') };
 }
 
 // → { lines: what was found, one per row, for the person }
@@ -53,6 +53,7 @@ export function prepare(root, { run = true, again = false, log = () => {} } = {}
   let failing = null;
   for (const [gate, cmd] of Object.entries(declared(root, tests))) {
     const had = was.get(gate), mine = !had?.cmd || rowProblem(had.cmd, root) || ((again || changed) && /^\d{4}-\d\d-\d\d · \d+ s|^to confirm|fails at HEAD|changes pending|not run here/.test(had.verified)) || ((again || changed) && /^none \(no /.test(had.cmd));
+    if (!cmd) { say(`${gate}: there are tests and nothing says how to run them; write the command in its row`); continue; }
     if (!mine) { say(`${gate}: ${had.cmd} (kept)`); continue; }
     if (/^none\b/.test(cmd) || !run || /<files?>/.test(cmd)) { rows.set(gate, [cmd, /^none\b/.test(cmd) ? day() : 'to confirm']); say(`${gate}: ${cmd}`); continue; }
     const out = path.join(os.tmpdir(), `wm-prepare-${process.pid}-${rows.size}.txt`), r = runGate({ cmd: `(${cmd}) > "${out}" 2>&1`, from: 'prepare', env }, root, LIMIT_MS), text = read(out);

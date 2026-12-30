@@ -14,7 +14,7 @@ import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { projectHome, readTaskRecords, readRecords, aprendidoOf, workspaceSiblings, expireOpen, refreshTasks, rebuildFromGit, readRelay, RELAY_MARK, logHookError, gitError, PROBE_OK } from './provenance.mjs';
+import { excludeLocal, projectHome, readTaskRecords, readRecords, aprendidoOf, workspaceSiblings, expireOpen, refreshTasks, rebuildFromGit, readRelay, RELAY_MARK, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { repairNotes, noteLateCommits, hasFetchSpec, mergeNotes, ensureFetchSpec, hasRemote, fetchNotes, defaultRemote } from './notes.mjs';
 import { learnedLines } from './engram.mjs';
 import { census, fillMemory } from './convention.mjs';
@@ -260,6 +260,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         held = home.dir && !home.legacy ? heldPrompt(home) : ''; // the context brake's message (docs/adr/0016), once
         // a project skill lives once in .agents/skills (every agent); Claude Code gets a link in .claude/skills
         const linked = home.dir && !home.legacy ? linkProjectSkills(home.root) : [];
+        if (linked.length) excludeLocal(home.root); // the folder it just made is local, also before .waymark/ exists
         if (linked.length) text += `\nProject skills (one copy in .agents/skills, linked for Claude Code): ${linked.join('; ')}`;
       } catch (e) { logHookError('session-hook', e); }
     } catch (e) { logHookError('session-hook', e); text = ''; }

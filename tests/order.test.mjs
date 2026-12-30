@@ -98,6 +98,11 @@ test('4: subtasksOf and pointsOf read both forms, so the testigos, the card and 
   assert.deepEqual(pointsOf(CLOSE).map((p) => [p.id, p.state]), [['J1', 'done'], ['J2', 'failed']]);
 });
 
+test('4: commits suggested inside "Sigue" are commits, not something learned', async () => {
+  const { commitsSuggested } = await import(`file://${SCRIPTS}/lib/flow.mjs`), c = canon('## Cierre · 2026-12-30 · T1 · x\n**Resultado:** ✔ hecho\n**Evidencia**\n- Observado: y\n**Aprendido**\n- a ← b\n**Sigue**\n- probar en Node 14\n- Commits sugeridos (dime si lo hago):\n  - `fix(total): cantidad` — `total.js`');
+  assert.match(c, /^Aprendido: a ← b; siguiente: probar en Node 14$/m); assert.equal(commitsSuggested(c).length, 1, c);
+});
+
 test('4: the new close says to the hook, the record and engram the same the old one did; the old one passes as it is', () => {
   const c = canon(CLOSE), line = (k) => c.match(new RegExp(`^${k}: *(.+)$`, 'm'))?.[1];
   assert.equal(line('Resultado'), 'hecho'); assert.match(line('Evidencia'), /^observada 90 con cupón y 100 sin él \(check: el correo de compra/);

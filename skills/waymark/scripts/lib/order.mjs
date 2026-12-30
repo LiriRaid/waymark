@@ -80,7 +80,7 @@ export function readPlan(text, n) {
     if (x.kind !== 'section') continue;
     if (x.key === 'judge') for (const b of [...bullets(x.lines), ...x.lines.filter((l) => /^\s*(?:[✔✘]\s*)?J\d/.test(clean(l)))]) { const j = pointOf(b); if (j) points.set(j.id, { ...points.get(j.id), ...j, ...(j.state === 'open' && points.get(j.id)?.state ? { state: points.get(j.id).state } : {}) }); }
     else if (x.key === 'decisions') for (const b of bullets(x.lines).map(clean).filter((b) => !/^(?:Decid[ií]|Necesito que elijas):/.test(b) && /←|<-/.test(b))) { if (!decided.has(b)) { decided.add(b); p.decisions.push({ kind: 'decided', text: b }); } }
-    else if (x.key && x.key !== 'tasks') { const l = bullets(x.lines); if (l.length) p[x.key] = l; }
+    else if (x.key && x.key !== 'tasks') { const cut = x.lines.findIndex((l) => /^[ \t]*(?:[-*][ \t]+)?Commits sugeridos\b/i.test(clean(l))), l = bullets(cut < 0 ? x.lines : x.lines.slice(0, cut)); if (l.length) p[x.key] = l; }
     else if (/^avance$/.test(fold(x.name))) for (const s of oldSubtasks(x.lines.join(' · '), n, true)) put(s);
     else if (x.key === 'tasks') for (const l of x.lines) { const m = clean(l).match(/^[-*]\s*([✔▶✘])?\s*T(\d+)\.(\d+)\s+(.+)$/); if (m && Number(m[2]) === Number(n)) { const [title, ...more] = m[4].split(/\s+·\s+/); put({ id: `T${m[2]}.${m[3]}`, title, state: MARK[m[1]] || 'open', ...Object.fromEntries(more.flatMap((o) => { const k = o.match(/^(files|proven by|needs):\s*(.+)$/i); return k ? [[{ files: 'where', 'proven by': 'done', needs: 'after' }[k[1].toLowerCase()], k[2]]] : []; })) }); } }
     else if (/^pedido$/.test(fold(x.name))) { const t = x.lines.join('\n').trim(); if (t && !p.asked) p.asked = t; }
@@ -112,7 +112,7 @@ export function canon(reply) {
     if (x.kind === 'title') out.push(`## ${x.text}`);
     else if (x.kind === 'field') out.push(`${clean(x.name)}: ${x.value.replace(/^[✔✘]\s*/, '')}`);
     else if (x.kind === 'section') {
-      const b = bullets(x.lines.slice(0, x.lines.findIndex((l) => /^[ \t]*(?:Commits sugeridos|Tests|Review|Build|Ojos|Secretos|Pedido):/.test(clean(l))) >>> 0));
+      const b = bullets(x.lines.slice(0, x.lines.findIndex((l) => /^[ \t]*(?:Commits sugeridos|Tests|Review|Build|Ojos|Secretos|Pedido)\b[^:]*:/.test(clean(l).replace(/^[-*][ \t]+/, ''))) >>> 0));
       if (x.key === 'tasks') { const s = x.lines.map(boxOf).filter(Boolean); if (s.length) out.push(`Subtareas: ${s.map((v) => `${v.state === 'done' ? '✔' : v.state === 'failed' ? '✘' : '▶'}${v.id} ${v.title}${v.proof ? ` — ${v.proof}` : ''}`.replace(/\s·\s/g, ', ')).join(' · ')}`); }
       else if (x.key === 'evidence' && b.length) {
         const said = (re) => b.map(clean).map((l) => l.match(re)?.[1]).filter(Boolean), seen = said(/^Observad[oa]s?:\s*(.+)$/i), check = said(/^Por comprobar:\s*(.+)$/i), rest = b.map(clean).filter((l) => !/^(?:Observad[oa]s?|Por comprobar|Inferid[oa]s?):/i.test(l)), inferred = said(/^Inferid[oa]s?:\s*(.+)$/i);
@@ -121,7 +121,7 @@ export function canon(reply) {
       else if (x.key === 'decisions') out.push(...b.map((l) => `Decidí: ${clean(l).replace(/^Decid[ií]:\s*/, '')}`));
       else if (x.key === 'learned') out.push(`Aprendido: ${one(b)}`);
       else if (x.key === 'next' && b.length) { const i = out.findIndex((l) => /^Aprendido: /.test(l)); if (i >= 0) out[i] += `; siguiente: ${one(b)}`; else out.push(`Aprendido: siguiente: ${one(b)}`); }
-    } else if (/^[ \t]*(?:Commits sugeridos|Tests|Review|Build|Ojos|Secretos|Documentaci[oó]n|Pedido|no comprobado)\b/i.test(clean(x.text)) || stop) { stop = !/^\s*$/.test(x.text) || stop; tail.push(x.text); }
+    } else if (/^[ \t]*(?:Commits sugeridos|Tests|Review|Build|Ojos|Secretos|Documentaci[oó]n|Pedido|no comprobado)\b/i.test(clean(x.text).replace(/^[-*][ \t]+/, '')) || stop) { stop = !/^\s*$/.test(x.text) || stop; tail.push(x.text); }
     else if (!x.in && x.text.trim()) tail.push(x.text);
   }
   return `${text.slice(0, at)}${out.join('\n')}\n${tail.join('\n')}`.trimEnd();

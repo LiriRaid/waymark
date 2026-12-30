@@ -2898,6 +2898,11 @@ test('one real copy per shared skill: .agents/skills holds it, Claude Code gets 
   assert.ok(linked('flujo-add-section'));
   assert.equal(read('.claude/skills', 'flujo-add-section'), 'by codex', 'Claude Code reads the one real file through the link');
   assert.deepEqual(linkProjectSkills(root, { claude: true, backup }), [], 'linked: nothing to do');
+  // 2.0.25: a skills folder that is itself a link (a shared folder, another repository) is never emptied through it
+  const shared = path.join(root, '..', `${path.basename(root)}-shared`), other = path.join(root, '..', `${path.basename(root)}-other`); temps.push(shared, other);
+  fs.mkdirSync(path.join(shared, 'mine'), { recursive: true }); fs.writeFileSync(path.join(shared, 'mine', 'SKILL.md'), 'x'); fs.mkdirSync(path.join(other, '.claude'), { recursive: true });
+  fs.symlinkSync(path.resolve(shared), path.join(other, '.claude', 'skills'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.deepEqual(linkProjectSkills(other, { claude: true, backup }), []); assert.equal(fs.lstatSync(path.join(shared, 'mine')).isSymbolicLink(), false); assert.ok(!fs.existsSync(path.join(other, '.agents')));
   // an old copy (ADR 0016's mirror) with newer content from Claude: its content wins, the older folder is kept aside
   fs.rmSync(path.join(root, '.claude/skills/flujo-add-section'), { recursive: false, force: true });
   put('.claude/skills', 'flujo-add-section', 'improved by claude', new Date('2026-10-06T12:00:00Z'));

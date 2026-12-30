@@ -131,10 +131,14 @@ export function ensureLocal(home) {
   fs.mkdirSync(home.dir, { recursive: true });
   const readme = path.join(home.dir, 'README.md');
   if (!fs.existsSync(readme)) { try { ignoreOnce(home.root); } catch (e) { logHookError('project gitignore', e); } fs.writeFileSync(readme, README); }
-  const file = excludeFile(home.root);
+  return excludeLocal(home.root);
+}
+// The agents' local folders in this clone's exclude; alone when Waymark makes one of them before .waymark/ exists (a project skill moved to .agents/skills).
+export function excludeLocal(root) {
+  const file = excludeFile(root);
   if (!file) return false;
   let own = '', text = '';
-  try { own = fs.readFileSync(path.join(home.root, '.gitignore'), 'utf8'); } catch {}
+  try { own = fs.readFileSync(path.join(root, '.gitignore'), 'utf8'); } catch {}
   try { text = fs.readFileSync(file, 'utf8'); } catch {}
   const missing = LOCAL_DIRS.filter(([dir]) => (dir === '.waymark/' || !listed(own, dir)) && !listed(text, dir));
   if (!missing.length) return true;

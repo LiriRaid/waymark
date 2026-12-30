@@ -79,6 +79,7 @@ test('8: a memory the hook could not hand is the hook\'s, not the task\'s: no ma
 
 test('8: the whole suite counts when it ran in the background and its notice says it passed, and when it is the project\'s own script', () => {
   for (const c of ['node scripts/gate-tests.mjs', 'node scripts/gate-tests.mjs --once', 'bash scripts/run-tests.sh', 'node --test tests/*.test.mjs']) assert.ok(runsWholeSuite(c), c);
+  assert.ok(shellRuns('node total.test.js && node --check a.js')[0].test, 'a test file run by itself is a test');
   for (const c of ['node scripts/build.mjs', 'node tests/orders.test.mjs', 'cat scripts/gate-tests.mjs', 'node --test tests/a.test.mjs']) assert.ok(!runsWholeSuite(c), c);
   const d = repo(), log = path.join(base, `o${++n}.txt`);
   const suite = (text, exit) => {

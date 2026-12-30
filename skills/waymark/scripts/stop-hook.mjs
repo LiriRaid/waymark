@@ -33,7 +33,7 @@ import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { SIGN_IN_GAP, RUNS_EGO, readsEgoSkill, eyesProvider, hasPanel, asksEyes, eyesDue, observeEyes, memoryHosts, eyesGaps, eyesDir, referenceGaps, requestRefs } from './eyes.mjs';
 import { projectKind } from './report.mjs';
-import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE } from './runs.mjs';
+import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE, TEST_SCRIPT } from './runs.mjs';
 import { base as idBase } from './provenance/ids.mjs';
 import { pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { subtasksOf, commitsSuggested, outsideCommits, subagentsRule } from './lib/flow.mjs';
@@ -138,8 +138,8 @@ export function testTargets(command) {
   const out = [];
   for (const p of shellRuns(command)) {
     if (!p.test) continue;
-    const w = [...String(p.text).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]), at = w.findIndex((x) => TEST_TOOL.test(path.basename(x)) || OWN_SUITE.test(x));
-    for (let i = at + 1; at >= 0 && i < w.length; i++) {
+    const w = [...String(p.text).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]), tool = w.findIndex((x) => TEST_TOOL.test(path.basename(x)) || OWN_SUITE.test(x)), at = tool >= 0 ? tool : w.findIndex((x) => TEST_SCRIPT.test(x)) - 1; // a test file run by itself is its own target
+    for (let i = at + 1; at >= (tool >= 0 ? 0 : -1) && i < w.length && (tool >= 0 || w.some((x) => TEST_SCRIPT.test(x))); i++) {
       const x = w[i];
       if (REDIRECT.test(x)) { if (/^\d?(?:>{1,2}|<)$/.test(x)) i++; continue; } // `> "file"`, `>file`, `2>&1`: where the output goes, not what runs
       if (VALUE_FLAGS.test(x)) i++;
@@ -1234,7 +1234,7 @@ function composeSteps(S) {
   const launched = (S.turn?.tools || []).filter((t) => t.name === 'Agent' || t.name === 'Task');
   const judged = [...(S.turn?.tools || []), ...(ctx.stretchTools || [])].some((t) => t.name === 'Skill' && /(?:^|:)judgement$/.test(String(t.input?.skill || ''))); // the skill that asks for its two agents is their permission (docs/adr/0081)
   if (launched.length && !ctx.subagents && !judged) findings.push(`a sub-agent was launched (${launched.length}) and the user wrote no "Subagents: yes" line (memory.md Conventions or preferences.md): the model works alone by default (recorded, not blocked)`);
-  if (changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
+  if (changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !ctx.commits?.length && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
   const loose = changed.length && !taskOpen(reply) && !ctx.commits?.length ? outsideCommits(changed, commitsSuggested(reply)) : [];
   if (loose.length) findings.push(`${loose.length} changed file(s) in no suggested commit (${loose.slice(0, 5).map((f) => path.basename(f)).join(', ')}): add them to the commit of their function, or give them their own (recorded, not blocked)`);
   for (const c of bangShell(reply, ctx.shell)) findings.push(`a command handed with "!" is written for the other shell (this session's is ${ctx.shell}): "${c}"`);

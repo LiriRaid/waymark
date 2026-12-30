@@ -23,7 +23,7 @@ export function subtasksOf(text, n) {
 // → [{ message, files }]
 export function commitsSuggested(text) {
   const lines = String(text || '').replace(/\*\*|__/g, '').split('\n');
-  const at = lines.findIndex((l) => /^[ \t]*Commits sugeridos:[ \t]*$/i.test(l));
+  const at = lines.findIndex((l) => /^[ \t]*(?:[-*][ \t]+)?Commits sugeridos\b[^:\n]*:?[ \t]*$/i.test(l));
   if (at < 0) return [];
   const out = [];
   for (const l of lines.slice(at + 1)) {

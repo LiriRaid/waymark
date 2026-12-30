@@ -28,6 +28,7 @@ The end-of-turn hook executes, never reads prose, never blocks: it records each 
 - **Gates** — while working, only the touched files; at the end, per repo, the typecheck and (L2+) the build once. 2nd failed attempt → `waymark/references/protocol/stuck.md`.
 - **Docs** — unverified library API → `library-docs` or the installed package source, cited.
 - **Comments**: how the code works, no history.
+- **Other projects** — a project or repository taken as reference is never named in a file, commit, PR or doc: "se tomó como referencia un proyecto ya trabajado", unless the user's words allow it. In the chat, say what you read.
 - **Coexistence** — obey `~/.waymark/coexistence.md`; never edit the other framework's files.
 
 ## Index

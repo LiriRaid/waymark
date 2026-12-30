@@ -23,6 +23,7 @@ import { pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnaps
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { recordSpend } from './statusline.mjs';
 import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos } from './lib/paths.mjs';
+import { projectNames, othersOf, namesIn } from './lib/names.mjs';
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
 import { census, groupOf, judgeMove } from './convention.mjs';
@@ -71,7 +72,74 @@ export function checkDecision(target, lines, session = 'unknown', stateFile = pa
 // through a heredoc that mentions `git commit` is no commit. The message and its trailer are read on the whole command.
 // `git` must start the command (after ; && | or a subshell, env assignments allowed) and only its global options may stand
 // before `commit`: `git config --get commit.gpgsign`, `git -c commit.gpgsign=false status` and `echo git commit` are no commit.
-const isCommit = (command) => /(?:^|[;&|(]\s*|\n\s*)(?:[A-Za-z_]\w*=\S*\s+)*git(?:\s+(?:-c\s+\S+|-C\s+\S+|--[\w-]+(?:=\S+)?))*\s+commit(?![\w-])/.test(shellSkeleton(command, { quotes: false }));
+// Text in quotes is blanked too (a search for "x|git commit" commits nothing), except what a shell is handed to run (`bash -c "git commit …"`).
+const COMMIT = String.raw`(?:[A-Za-z_]\w*=\S*\s+)*git(?:\s+(?:-c\s+(?:"[^"]*"|'[^']*'|\S+)|-C\s+(?:"[^"]*"|'[^']*'|\S+)|--[\w-]+(?:=\S+)?))*\s+commit(?![\w-])`;
+const COMMITS_NOW = new RegExp(String.raw`(?:^|[;&|(]\s*|\n\s*)${COMMIT}`), COMMITS_IN_SHELL = new RegExp(String.raw`\b(?:ba|z|da)?sh(?:\.exe)?\s+(?:-\w+\s+)*-\w*c\s+(["'])(?:(?!\1)[\s\S])*?(?<![^\s;&|("'])${COMMIT}`);
+export const isCommit = (command) => COMMITS_NOW.test(shellSkeleton(command)) || COMMITS_IN_SHELL.test(shellSkeleton(command, { quotes: false }));
+// The folder a commit runs in: a `cd` before it or `git -C <dir>`, else the call's own.
+function commitDir(command, cwd) {
+  const at = shellRuns(command).find((p) => /\bgit\b[^\n]*\scommit\b/.test(p.text)), dir = at?.text.match(/\bgit\s+(?:-c\s+\S+\s+)*-C\s+["']?([^"'\s]+)/)?.[1] || at?.cd;
+  return dir ? path.resolve(cwd, unixPath(String(dir).replace(/^["']|["']$/g, ''))) : cwd;
+}
+
+// Another project of the user named in this one (docs/adr/0093): said when a file is written, once per file and session, and again at the commit or the pull
+// request that would carry it out, with its line. Advice only: the call goes on, and the user may allow the name. → the advice, or null.
+const OUT_TEXT = /\bgh(?:\.exe)?\s+(?:pr|issue|release)\s+(?:create|edit|comment)\b/;
+export function checkNames(c, hook, stateFile = path.join(process.env.WAYMARK_HOME || path.join(os.homedir(), '.waymark'), '.names-gate.json'), after = false) { // after: the call ran already (an agent whose context comes with the tool's result), so the commit is read from HEAD
+  const cwd = hook.cwd || process.cwd(), command = c?.command, commits = command !== undefined && isCommit(command);
+  if (command !== undefined ? !commits && !OUT_TEXT.test(command) : !c?.files?.length) return null;
+  const all = projectNames();
+  if (!all.length) return null;
+  const others = (dir) => { const h = projectHome(dir); let memory = ''; try { memory = fs.readFileSync(h.memory, 'utf8'); } catch {} return othersOf(h.root || dir, memory, all); };
+  const RULE = 'A file, commit or pull request never names another project of the user, nor its path or client: describe it ("se tomó como referencia un proyecto ya trabajado"), unless the user allowed the name in their words. In the chat you may name it.';
+  if (command === undefined) {
+    const file = c.files.find((f) => !exempt(f, cwd));
+    if (!file) return null;
+    const { old_string, file_path, notebook_path, path: _, ...input } = hook.tool_input || {};
+    const text = JSON.stringify(input, (k, v) => (/^(?:old_?str(?:ing)?|oldText|old_text|file_?path|filePath)$/i.test(k) ? undefined : v)).replace(/\\[nrt]/g, ' ');
+    if (!all.some((n) => n.re.test(text))) return null; // the common edit reads no more than the list
+    const found = namesIn(text, others(path.dirname(path.resolve(cwd, file))));
+    if (!found.length) return null;
+    const key = `${hook.session_id || 'unknown'}:${norm(path.resolve(cwd, file))}`;
+    let seen = {};
+    try { seen = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch {}
+    if (seen[key]) return null;
+    for (const [k, at] of Object.entries(seen)) if (Date.now() - at > 7 * 86400000) delete seen[k];
+    seen[key] = Date.now();
+    try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
+    return `Waymark: this change to ${path.basename(file)} names another project of the user (${found.map((n) => n.name).join(', ')}). ${RULE} The change goes on; correct it now.`;
+  }
+  const dir = commits ? commitDir(command, cwd) : cwd, names = others(dir), where = [];
+  const say = (text, at) => { for (const n of namesIn(text, names)) if (where.length < 8) where.push(`${at} (${n.name})`); };
+  if (commits) for (const { file, line, text } of committedLines(command, dir, after)) say(text, `${file}:${line}`);
+  say(String(command).slice(Math.max(0, String(command).search(commits ? /\bcommit\b/ : OUT_TEXT))), commits ? 'the message' : 'the text');
+  return where.length ? `Waymark: this ${commits ? 'commit' : 'text'} names another project of the user: ${[...new Set(where)].join(', ')}. ${RULE} It goes through${commits ? '; correct the line and amend the commit (git commit --amend) before it is pushed' : '; edit it now'}.` : null;
+}
+// The lines a commit adds → [{ file, line, text }]: what is staged, and with `git add` or `-a` in the same command what they will stage, a new file included.
+function committedLines(command, dir, after = false) {
+  const git = (...a) => { const r = spawnSync('git', a, { cwd: dir, encoding: 'utf8', timeout: 5000, maxBuffer: 32 * 1024 * 1024 }); return r.status === 0 ? r.stdout : ''; };
+  const out = [], diff = (text) => {
+    let file = '', line = 0;
+    for (const l of text.split('\n')) {
+      if (l.startsWith('+++ ')) { file = l.slice(4).replace(/^b\//, '').replace(/\t$/, ''); out.push({ file, line: 1, text: file }); } else if (l.startsWith('@@')) line = Number(l.match(/\+(\d+)/)?.[1]) || 1;
+      else if (l.startsWith('+')) out.push({ file, line: line++, text: l.slice(1) });
+    }
+  };
+  const FORM = ['-U0', '--no-color', '--no-ext-diff', '--no-renames'];
+  if (after) { diff(git('show', '--format=', ...FORM, 'HEAD')); return out; }
+  diff(git('diff', '--cached', ...FORM));
+  const runs = shellRuns(command), adds = runs.filter((p) => /\bgit\b[^\n]*\sadd\b/.test(p.text)), all = runs.some((p) => /\sadd\s+(?:-A\b|--all\b|-u\b|\.(?:\s|$))/.test(p.text)) || runs.some((p) => /\scommit\b[^\n]*\s-[a-z]*a/.test(p.text));
+  if (!all && !adds.length) return out;
+  const named = all ? [] : adds.flatMap((p) => p.text.split(/\sadd\s+/)[1]?.match(/"[^"]*"|'[^']*'|\S+/g) || []).filter((w) => !w.startsWith('-')).map((w) => w.replace(/^["']|["']$/g, ''));
+  if (!all && !named.length) return out;
+  diff(git('diff', ...FORM, '--', ...named));
+  if (!adds.length) return out;
+  for (const f of git('ls-files', '-o', '--exclude-standard', '-z', '--', ...named).split('\0').filter(Boolean).slice(0, 200)) {
+    out.push({ file: f, line: 1, text: f });
+    try { const p = path.join(dir, f); if (fs.statSync(p).size < 512 * 1024) fs.readFileSync(p, 'utf8').split('\n').forEach((text, i) => out.push({ file: f, line: i + 1, text })); } catch {}
+  }
+  return out;
+}
 
 // Commit trailer: a "Waymark-Task: <id>" the end-of-turn hook would record under another ID (a follow-up letter whose
 // task shares no staged file, or an ID never offered) is denied with the right one, so a commit and its record carry
@@ -679,7 +747,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         try { told = advice(hook, agent); } catch (e) { logHookError('tool-hook advice', e); }
         let chain = '';
         if (!after) try { chain = walkAdvice(hook, agent); } catch (e) { logHookError('tool-hook walk', e); }
-        const text = [after ? agent.takePrompt?.(hook) : '', told, chain, trailerAdvice, await packContext(hook, agent)].filter(Boolean).join('\n\n');
+        let named = '';
+        if (!after || !agent.preContext) try { named = checkNames(agent.call(hook), hook, undefined, after) || ''; } catch (e) { logHookError('tool-hook names', e); }
+        const text = [after ? agent.takePrompt?.(hook) : '', told, chain, named, trailerAdvice, await packContext(hook, agent)].filter(Boolean).join('\n\n');
         if (text) { answer(agent, agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text)); return; }
       }
       if (agent.out.pass) answer(agent, agent.out.pass(hook.hook_event_name));

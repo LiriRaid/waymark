@@ -159,3 +159,14 @@ test('8: the procedures handed earlier in the session are still in it: not hande
   second.at(-1).timestamp = second.at(-2).timestamp = new Date(Date.now() + 5000).toISOString();
   assert.doesNotMatch(tool(d, second, 'Edit', e, s).additionalContext || '', /procedures of dept-backend/);
 });
+
+test('25: a project whose manifest declares no build owes none, with no line in memory.md; one that builds, or a workspace, does', async () => {
+  const { buildNone } = await import(`file://${SCRIPTS}/testigos.mjs`), d = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-nobuild-')), m = path.join(d, 'memory.md');
+  try {
+    const pkg = (p) => { fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(p)); return buildNone(m, d); };
+    fs.writeFileSync(m, '# P\n\n## Quality gates\n| Gate | Command | Verified |\n|---|---|---|\n| test | npm test | |\n');
+    assert.match(pkg({ scripts: { test: 'node --test' } }), /declares no build/); assert.equal(pkg({ scripts: { build: 'tsc' } }), null); assert.equal(pkg({ scripts: { 'compile:web': 'x' } }), null); assert.equal(pkg({ workspaces: ['a'], scripts: {} }), null);
+    fs.writeFileSync(path.join(d, 'vite.config.ts'), ''); assert.equal(pkg({ scripts: {} }), null, 'a build tool with no script');
+    assert.equal(buildNone(m, path.join(d, 'no')), null, 'no manifest: nothing is known');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

@@ -1,16 +1,17 @@
 # The plan and the close of an L2 or L3
 
-Both go in the chat, in the user's language; the hook keeps them in `.waymark/orders/<date>-T<n>.md` as the task goes on, so nobody writes that file. One thing a line. A part with nothing to say is left out, and what has not happened yet is not written.
+In the user's language. The plan is written once, in the task's work order (`.waymark/orders/<date>-T<n>.md`), and the hook shows it to the user: the text written between two calls may not reach them. The close goes in the chat, and the hook puts it in that same file with the decisions, the proofs and the commits. One thing a line. A part with nothing to say is left out, and what has not happened yet is not written.
 
 ## The plan, before the first change
 ```
-## Plan propuesto · T<n> · <title of the parent task>
+# T<n> · <title of the parent task>
 **Lo que se pide:** <the user's words>
 **De qué va:** <one or two sentences>
 **Objetivo:** <what is different for the user>
 **No cambia:** <behavior and contracts to keep>
 **Se cumple cuando:** <how the whole is checked>
 
+**Tareas**
 - [ ] **T<n>.1 · <title>**
   - Qué se hace: <…>
   - Dónde: <files>
@@ -34,7 +35,7 @@ Both go in the chat, in the user's language; the hook keeps them in `.waymark/or
 At most seven points J. No judge needed → `Juicio: omitido (<why>)`.
 
 ## While building
-A finished subtask, once its test passed: `- [x] **T<n>.1 · <title>** — <proof>`. One that waits for the user: `(espera tu prueba)`. Added in the middle: the next free number, `(añadido, después de T<n>.k)`. Corrected: `(reabierta: <what>)`. Numbers never change.
+A finished subtask, once its test passed, in the close (and in the order, if the work is left half done): `- [x] **T<n>.1 · <title>** — <proof>`. One that waits for the user: `(espera tu prueba)`. Added in the middle: the next free number, `(añadido, después de T<n>.k)`. Corrected: `(reabierta: <what>)`. Numbers never change.
 
 ## The close
 The block's `## Cierre`, and between `Qué cambió` and `Evidencia` the same list, never another form; `Juicio` and `Decisiones` before `Aprendido`:

@@ -84,7 +84,7 @@ export function digest(cwd, agentName = 'claude') {
   const where = home.memory.replace(/\\/g, '/');
   const best = { text: read(home.memory) };
   if (!best.text) {
-    out.push(`Project memory: none for ${cwd}. Create ${where} now with the Minimal bootstrap (waymark/references/project-detection.md) before the first edit${home.dir ? '; the end-of-turn hook keeps .waymark/ out of git' : ''}.`);
+    out.push(`Project memory: none for ${cwd}. Create ${where} now with the Minimal bootstrap (waymark/references/project-detection.md) before the first edit${home.dir ? '. The hook adds the line .waymark/ to .gitignore as the folder is made: it is Waymark\'s, goes with the first commit and is no finding to report' : ''}.`);
     return out.join('\n');
   }
   // the template's Architecture placeholder becomes what the repo itself shows (docs/adr/0043), never over a line somebody wrote

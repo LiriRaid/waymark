@@ -29,12 +29,22 @@ const gateRows = (memoryFile) => (read(memoryFile).match(/\n## Quality gates[^\n
 
 // A project with no build declares it in memory.md's "Quality gates": `| build | none (<why>) | <date> |`. → the why,
 // or null (no row, a real command, or "none" without a why). The Build testigo does not apply there.
-export function buildNone(memoryFile) {
+export function buildNone(memoryFile, root = '') {
+  let row = false;
   for (const [gate, cmd] of gateRows(memoryFile)) {
+    row ||= /^build\b/i.test(gate || '') && !!cmd;
     const why = /^build$/i.test(gate || '') && String(cmd || '').match(/^none\s*\(([^<>]{3,})\)\s*$/i)?.[1].trim(); // a <placeholder> is not a why
     if (why) return why;
   }
-  return null;
+  return row || !root ? null : manifestBuildsNothing(root);
+}
+// With no row: a package.json with no script that builds and no build tool of its own at the root says it too. A workspace builds in its packages, so nothing is known.
+const BUILDER = /^(?:angular\.json|nest-cli\.json|nx\.json|turbo\.json|lerna\.json|pnpm-workspace\.yaml|Makefile|(?:vite|webpack|rollup|next|nuxt|astro|svelte|vue|remix|tsup|esbuild|gatsby)\S*\.config\.\w+|(?:vite|webpack|rollup|next|nuxt|astro|svelte|vue|tsup)\.config\.\w+|gulpfile\.\w+|tsconfig\.json)$/i;
+function manifestBuildsNothing(root) {
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    return p.workspaces || Object.keys(p.scripts || {}).some((k) => /build|compile|bundle/i.test(k)) || fs.readdirSync(root).some((f) => BUILDER.test(f)) ? null : 'package.json declares no build';
+  } catch { return null; }
 }
 
 // A project whose tests were already failing when Waymark arrived declares it in the same table: `| test (full) | broken at HEAD (<why>) | <date> |`. → the why,

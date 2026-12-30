@@ -186,7 +186,7 @@ test('5: a real task leaves its order from the first change to the close, and an
   late = 100; // what follows the prompt the hook saw
   const lines = [...user('que el total aplique el 10 %'), ...say(`Waymark → L2 · dept-backend · skills: ninguna\n\n${P1}`), ...call('Skill', { skill: 'dept-backend' })];
   hook('tool-hook.mjs', d, s, lines, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(d, 'src/total.test.mjs'), old_string: 'a', new_string: 'b' } });
-  assert.match(fs.readFileSync(file, 'utf8'), /- \[ \] \*\*T1\.1 · Aplicar el descuento/, 'opened with the plan');
+  assert.match(fs.readFileSync(file, 'utf8'), /- \[ \] \*\*T1\.1 · Aplicar el descuento[^]*\*\*Archivos\*\*\n- src\/total\.test\.mjs/, 'opened with the plan and the file it starts with');
   lines.push(...edit(d, 'src/total.test.mjs'), ...call('Bash', { command: 'node --test src/total.test.mjs' }, 'ℹ fail 1'), ...edit(d, 'src/total.mjs'), ...say('- [x] **T1.1 · Aplicar el descuento** — en verde'));
   hook('tool-hook.mjs', d, s, lines, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'node --test src/total.test.mjs' } });
   assert.match(fs.readFileSync(file, 'utf8'), /- \[x\] \*\*T1\.1/); assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /Resultado/);
@@ -198,6 +198,68 @@ test('5: a real task leaves its order from the first change to the close, and an
   assert.match(rec.cierre, /^Evidencia: observada 90/m, 'the record reads as before'); assert.deepEqual(rec.subtasks.map((x) => x.state), ['done', 'done']);
   assert.match(out.systemMessage, /^Waymark · T1 · completa\n✔ Cierre {3}✔ Evidencia/); assert.match(out.systemMessage, /¿Quedó como lo pediste\? Responde «sí»$/);
   assert.deepEqual(openOrders(path.join(d, '.waymark')), []); late = -60000;
+});
+
+test('5: in a project with no memory yet the order still opens at the first change: the number is given there, and the close keeps it', () => {
+  const d = repo(), s = 's-new', dir = path.join(d, '.waymark'), kept = fs.readFileSync(path.join(dir, 'memory.md'), 'utf8'), file = path.join(dir, 'orders', `${DAY}-T1.md`);
+  fs.rmSync(dir, { recursive: true });
+  hook('rule0-hook.mjs', d, s, [user('que el total aplique el 10 %')], { hook_event_name: 'UserPromptSubmit', prompt: 'que el total aplique el 10 %' });
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'memory.md'), kept); late = 100; // the agent writes the memory after its prompt
+  const lines = [...user('que el total aplique el 10 %'), ...say(`Waymark → L2 · dept-backend\n\n${P1}`), ...call('Skill', { skill: 'dept-backend' })];
+  hook('tool-hook.mjs', d, s, lines, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(d, 'src/total.test.mjs'), old_string: 'a', new_string: 'b' } });
+  assert.match(fs.readFileSync(file, 'utf8'), /- \[ \] \*\*T1\.1 · Aplicar el descuento/); assert.match(fs.readFileSync(path.join(dir, 'open.json'), 'utf8'), /T1/, 'and it is open for the next session');
+  assert.match(hook('rule0-hook.mjs', d, 's-after', [user('¿por dónde voy?')], { hook_event_name: 'UserPromptSubmit', prompt: '¿por dónde voy?' }).hookSpecificOutput.additionalContext, /T1\.1 · Aplicar el descuento/); late = -60000;
+});
+
+test('4: the plan is written in the order before the work: its file and form are told when the department loads, and again at the first change if it is missing', () => {
+  const ask = (lines, name, input, d, s) => hook('tool-hook.mjs', d, s, lines, { hook_event_name: 'PreToolUse', tool_name: name, tool_input: input }).hookSpecificOutput?.additionalContext || '', d = repo(), edits = { file_path: path.join(d, 'src/total.mjs'), old_string: 'a', new_string: 'b' };
+  const bare = (level) => [...user('que el total aplique el 10 %'), ...say(`Waymark → ${level} · dept-backend`)], done = call('Skill', { skill: 'dept-backend', args: 'L2' }), at = `/.waymark/orders/${DAY}-T1.md`;
+  const two = ask(bare('L2'), 'Skill', { skill: 'dept-backend', args: 'L2' }, d, 's-p1'); assert.ok(two.includes(at), two); assert.match(two, /before the first change[^]*# T1 ·[^]*- \[ \] \*\*T1\.1/);
+  const one = ask(bare('L1'), 'Skill', { skill: 'dept-backend', args: 'L1' }, d, 's-p2'); assert.ok(one.includes(at)); assert.match(one, /# T1 ·[^]*Objetivo/); assert.doesNotMatch(one, /T1\.1/); assert.doesNotMatch(ask(bare('Q'), 'Skill', { skill: 'dept-backend' }, d, 's-p3'), /before the first change/);
+  assert.match(ask(user('que el total aplique el 10 %'), 'Skill', { skill: 'dept-backend', args: 'L2' }, d, 's-p7'), /T1\.1/, 'its message is not on disk yet: the call says the level');
+  for (const l of ['L2', 'L1']) assert.match(ask([...bare(l), ...done], 'Edit', edits, d, `s-p-${l}`), /this task has no plan yet[^]*\/orders\/[^]*Objetivo/);
+  const p = repo(); assert.doesNotMatch(ask([...user('x'), ...say(`Waymark → L2 · dept-backend\n${P1}`), ...done], 'Edit', { ...edits, file_path: path.join(p, 'src/total.mjs') }, p, 's-p6'), /no plan yet/, 'an agent whose words arrive said it in the chat');
+});
+
+test('4: the plan the agent writes in the order is shown to the user, and what the hook adds later keeps it', () => {
+  const d = repo(), s = 's-own', file = path.join(d, '.waymark', 'orders', `${DAY}-T1.md`), content = `# T1 · Totales\n**Objetivo:** el cliente ve el total\n**No cambia:** el recibo\n\n**Tareas**\n- [ ] **T1.1 · Descuento**\n  - Dónde: src/total.mjs\n- [ ] **T1.2 · Recibo**\n`;
+  const lines = [...user('que el total aplique el 10 %'), ...say('Waymark → L2 · dept-backend'), ...call('Skill', { skill: 'dept-backend', args: 'L2' })];
+  const out = hook('tool-hook.mjs', d, s, lines, { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: file, content } });
+  assert.match(out.systemMessage, /^Waymark · plan de T1\nTotales\nObjetivo: el cliente[^]*- \[ \] T1\.1 · Descuento/); assert.doesNotMatch(out.systemMessage, /\*\*/);
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content);
+  const next = hook('tool-hook.mjs', d, s, lines, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(d, 'src/total.mjs'), old_string: 'a', new_string: 'b' } });
+  assert.doesNotMatch(next.hookSpecificOutput.additionalContext, /no plan yet/); const t = fs.readFileSync(file, 'utf8'); assert.match(t, /\*\*Objetivo:\*\* el cliente[^]*T1\.1 · Descuento[^]*Dónde: src\/total\.mjs[^]*T1\.2 · Recibo[^]*Tus mensajes[^]*10 %/);
+  const close = `## Cierre · ${DAY} · T1 · Totales\n**Resultado:** ✔ hecho\n**Tareas**\n- [x] **T1.1 · Descuento** — en verde\n- [x] **T1.2 · Recibo** — en verde\n**Evidencia**\n- Observado: x\n**Aprendido**\n- a ← b`;
+  hook('stop-hook.mjs', d, s, [...lines, ...edit(d, 'src/total.mjs'), ...say(close)], { hook_event_name: 'Stop', last_assistant_message: close });
+  assert.match(fs.readFileSync(file, 'utf8'), /Objetivo:\*\* el cliente[^]*✔ hecho[^]*\[x\] \*\*T1\.1 · Descuento\*\* — en verde\n  - Dónde: src\/total\.mjs/);
+});
+
+test('16: a message sent while the agent works is one of the task\'s asks: the order and the record keep it', () => {
+  const d = repo(), s = 's-queue', more = 'agrega que el cupón no pase del 50 %', queued = (prompt, commandMode = 'prompt') => ({ type: 'attachment', timestamp: now(), attachment: { type: 'queued_command', commandMode, prompt } });
+  const lines = [user('que el total aplique el 10 %'), say(`Waymark → L2 · dept-backend\n${P1}`), call('Skill', { skill: 'dept-backend' }), edit(d, 'src/total.test.mjs'), queued([{ type: 'text', text: more }]), queued('<task-notification>fin</task-notification>', 'task-notification'), edit(d, 'src/total.mjs'), say(C1)];
+  hook('stop-hook.mjs', d, s, lines, { hook_event_name: 'Stop', last_assistant_message: C1 });
+  const t = fs.readFileSync(path.join(d, '.waymark', 'orders', `${DAY}-T1.md`), 'utf8'); assert.match(t, /Tus mensajes[^]*10 %»[^]*«agrega que el cupón no pase del 50 %»/); assert.doesNotMatch(t, /task-notification/);
+  assert.deepEqual(readTaskRecords(projectHome(d)).filter((r) => r.id).at(-1).prompts, ['que el total aplique el 10 %', more]);
+});
+
+test('5: an order with no plan yet takes its title from the ask, whole', () => {
+  const d = dirOf('title'), t = (p) => writeOrder(d, { id: `2026-10-0${++n2} · T1`, prompts: [p] }).text.split('\n')[0];
+  let n2 = 0;
+  assert.equal(t('Agrega a la tienda: 1. la cantidad 2. un cupón'), '# T1 · Agrega a la tienda'); assert.equal(t('sube node a 24.1 en el CI. Nada más'), '# T1 · sube node a 24.1 en el CI');
+});
+
+test('5: what the agent wrote in the order in another form is kept: nothing it wrote is lost when the hook adds its part, however many times', () => {
+  const d = dirOf('keeps'), id = '2026-10-09 · T1', file = orderFile(d, id); fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `# T1 · Separar\n**Objetivo:** dos carpetas\nUna frase suelta del agente.\n\n**Lo que revisó el juez** (dos jueces)\n- **J1** · importa la ruta nueva → T1.2\n\n**Encontrado**\n- a.mjs:1 importa b\n\n**Decisiones**\n- Un solo índice, sin uno por carpeta\n\n**Tareas**\n- [ ] **T1.1 · Mover**\n  - Dónde: a.mjs\n  - Riesgo: rutas relativas\n- [x] **T1.2 · Recibo** (su prueba pasa)\n- [x] **T1.3 · Documentar:** README actualizado\n`);
+  const close = '## Cierre · 2026-10-09 · T1 · Separar\n**Resultado:** ✔ hecho\n**Decisiones**\n- Decidí: Un solo índice, sin uno por carpeta ← lo pediste\n**Evidencia**\n- Observado: x\n**Aprendido**\n- a ← b';
+  writeOrder(d, { id, prompts: ['separa la tienda'] }); const { text } = writeOrder(d, { id, reply: close, result: 'hecho' });
+  for (const s of ['Una frase suelta del agente.', '**J1** · importa la ruta nueva → T1.2', 'a.mjs:1 importa b', '  - Riesgo: rutas relativas', '**T1.2 · Recibo** — su prueba pasa', '**T1.3 · Documentar** — README actualizado', 'Decidí: Un solo índice, sin uno por carpeta ← lo pediste']) assert.ok(text.includes(s), `${s}\n---\n${text}`);
+  assert.equal(text.match(/Un solo índice/g).length, 1, 'a decision said again with its reason is one'); assert.equal(text.match(/frase suelta/g).length, 1);
+});
+
+test('4: the proof of a box may come after a colon', () => {
+  const p = readPlan('## Plan · T5 · x\n- [x] **T5.1 · Uno**: 8 de 8 pruebas\n- [x] **T5.2 · Dos** (añadido): en verde — y a mano', 5);
+  assert.deepEqual(p.subtasks.map((x) => x.proof), ['8 de 8 pruebas', 'en verde — y a mano']); assert.equal(p.subtasks[1].added, true);
 });
 
 test('5: a question leaves no order; a small task with no subtasks leaves its ask and its result', () => {

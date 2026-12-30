@@ -4,7 +4,7 @@
 
 Only L0 skips it (a color, a text, a typo, one exact value); "quick fix" is L1. Write in the user's language.
 
-**First text of the turn:** `Waymark → L<n> or Q · dept-<owner> · skills: <only skills you will invoke>`; then, if that department is not loaded in this session, its `dept-*` skill as your first tool call, beside the first read. The hook takes the owner from the department loaded and raises an L1 only for its risk. A Q that turns into a change → invoke the owner `dept-*` skill with args `L<n>`. Q: read-only, grounded in `file:line` or docs, no Cierre.
+**First text of the turn:** `Waymark → L<n> or Q · dept-<owner> · skills: <only skills you will invoke>`; then, if that department is not loaded in this session, its `dept-*` skill as your first tool call, beside the first read. The hook takes the owner from the department loaded. A Q that turns into a change → invoke the owner `dept-*` skill with args `L<n>`. Q: read-only, grounded in `file:line` or docs, no Cierre.
 **Before the first change** (for you):
 ```
 Pedido: <the ask, one line> · Captura: <what each image shows + the element it points to | sin captura> [· Copia: <only what was named from X>] [· Capa: <layer the user set>] [· Cambia: <behavior not asked to change> → ask first] [· Repos: <other repos it touches>]
@@ -12,15 +12,15 @@ Reutiliza: <piece + path from Project map → Reusables | ninguno → patrón de
 ```
 Two readings that change the result, or evidence against the user's layer → ask first.
 **Decide what you can recommend; ask only what is the user's.** First the task's section of `procedures.md` (handed by the hook). Take the option you recommend, saying it: `Decidí: <what> ← <why>`. Ask, in one choice-window call (≤4, recommended marked), only what cannot be undone, leaves the machine, changes behavior not asked for, or has no clearly better option (that → `judgement` first). Review findings with a clear fix: apply them and list each `file:line`. A secret file, another repo, a push: run it, the hook asks. Eyes: localhost, no credentials. Local API: the user restarts it unless Conventions say you do.
-**The plan, before the first change, and the close are read at a glance**: one thing a line, never items in a row inside a paragraph; an empty part is left out. L1:
+**The plan and the close are read at a glance**: one thing a line, never in a row inside a paragraph; an empty part is left out. Write the plan in the task's order, `.waymark/orders/<YYYY-MM-DD>-T<n>.md`, before the first change: the hook shows it to the user. L1:
 ```
-## Plan · T<n> · <title>
+# T<n> · <title>
 **Objetivo:** <what is different for the user>
 - Qué se hace: <…>
 - Dónde: <files>
 - Listo cuando: <what can be checked>
 ```
-L2+: with subtasks, by `waymark/references/protocol/l2.md`. The hook keeps it in `.waymark/orders/`. Q: the answer first, then what was found, a bullet each with its `file:line`. The level moves only in the middle, said: `Sube a L<n>: <why>`.
+L2+: with a box a subtask, `- [ ] **T<n>.1 · <title>**` (`waymark/templates/plan.template.md`), and the close repeats them, with every `Decidí:`. Q: the answer first, then what was found, a bullet each with its `file:line`. The level moves only mid-task, said: `Sube a L<n>: <why>`.
 **Close every change with** (task ID from the hook), once, last, after code-review and its findings; a step only the user can do: ask and wait, no Cierre; a migration: ask, on a yes run it:
 ```
 ## Cierre · <YYYY-MM-DD · T<n>[a-z]> · <title>
@@ -35,11 +35,11 @@ L2+: with subtasks, by `waymark/references/protocol/l2.md`. The hook keeps it in
 - <next step>
 ```
 What could not be done, with its reason: `Tests: no (<why>)`, `Build: no`, `Ojos: no`; what the user left out: `Tests | Review: omitido (usuario: "<3+ of their words>")`.
-The hooks never block: they hand the memory and the procedures, tell what the task still owes when you check your work (do it then), and record each testigo of `waymark/routine.json` by what ran, never by prose. A commit carries `Waymark-Task: <task ID>` in the message's last paragraph, next to Co-Authored-By.
+The hooks never block: they hand the memory and the procedures, tell what the task still owes when you check your work (do it then), and record each testigo (`waymark/routine.json`) by what ran. A commit carries `Waymark-Task: <task ID>` in the message's last paragraph, next to Co-Authored-By.
 - **Memory** — the session card; obey its *Environment*. Hooks installed, no card and no hook line → not running: say it, run `node "<skills-dir>/waymark/scripts/waymark.mjs" check` (= W). Project memory: `<project>/.waymark/memory.md`; read `.waymark/tasks.md` first. Missing → create it (`waymark/references/project-detection.md` → *Minimal bootstrap*). Never edit *Work in progress* (hook-written). Lessons go in the Aprendido; the hook saves them to engram (never `mem_save`).
 - **Departments** — `waymark/skill-registry.md` only for a capability with no installed provider.
 - **Evidencia** — observe the real state; code read is not observed.
-- **Pace** — reads together, a task's edits in one response, no text between calls.
+- **Pace** — reads together, a task's edits in one response, no text between calls: it may not reach the user.
 - **Gates** — while working, only the touched files; at the end, per repo, the typecheck and (L2+) the build once. 2nd failed attempt → `waymark/references/protocol/stuck.md`.
 - **Docs** — unverified library API → `library-docs` or the installed package source, cited.
 - **Comments**: how the code works, no history.

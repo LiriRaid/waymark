@@ -17,8 +17,8 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **The affected tests close a task (ADR 0097).** `waymark affected` names the tests of what changed and of what uses it. The whole suite is asked for only at the end of an L3 or when something shared changed, never by counting files. A change of a function updates the test it already has.
 - **`code-health` finds the tests that no longer say what the function does (ADR 0097):** of what nobody uses, half made, left behind by their piece, repeated, and how to prove the ones that pass with the function broken.
 - **`.waymark/` is out of git from the moment it is made (ADR 0098).** Its line goes to your project's `.gitignore`, once, before the first file is written, so a `git add .` in that same turn never takes your project's memory.
-- **Plans and closes that are read at a glance (ADR 0099).** The parent task first, then a box a line for each subtask, with its proof when it is done; decisions and what the judge said, a line each. The notice at the end says first whether the task is complete and what is missing, in words, with no model name and no command.
-- **A work order per task (ADR 0100).** `.waymark/orders/` keeps what you asked, the plan, its progress, the decisions and the proofs of each task, written by the hook as the work goes on. One with something left is always shown; the plans of 2.0.24 go on where they were. You are asked once whether a clean copy goes in your project.
+- **Plans and closes that are read at a glance (ADR 0099).** Your agent writes the plan in the task's order before the first change and the hook shows it to you; the parent task first, then a box a line for each subtask, with its proof when it is done; decisions and what the judge said, a line each. The notice at the end says first whether the task is complete and what is missing, in words, with no model name and no command.
+- **A work order per task (ADR 0100).** `.waymark/orders/` keeps what you asked, the plan, its progress, the decisions and the proofs of each task, written by the hook as the work goes on. One with something left is always shown; the plans of 2.0.24 go on where they were, and "continúa" in another session keeps the task's number. You are asked once whether a clean copy goes in your project.
 - **Add something in the middle and it goes to its place (ADR 0100).** Inside the subtask it belongs to, in a new one if that was done, or reopening the one you did not like; everything planned is still finished.
 
 **Fixes**
@@ -29,6 +29,9 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - A question asked in the middle of a task was marked as a late decision (✘).
 - A command that named the temp folder was taken for one that does not change the project, whatever else it wrote.
 - The procedures of a department were handed again at every task of the same session.
+- What you wrote while the agent was working did not reach the task's record.
+- A numbered list written in one line ("1. … 2. … 3. …") was taken for a small task.
+- A project whose manifest has no build was asked for one.
 
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.

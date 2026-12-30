@@ -23,6 +23,7 @@ import { spawnSync } from 'node:child_process';
 import { sessionState, closingQuestions, inheritedRoute } from './transcript.mjs';
 import { browseAsked } from './lib/browse.mjs';
 import { asksWhere, resumeText } from './lib/resume.mjs';
+import { openPlans } from './lib/plan.mjs';
 import { taskIds, saveSnapshot, ensureLocal, markOpen, openTurn, confirmTasks, appendRecord, refreshTasks, otherOpen, markTaskStart, taskStartMark, taskOffer, taskInProgress, pinnedCwd, pendingSteps, projectHome, workspaceSiblings, aprendidoOf, RELAY_MARK, readRecords, readTaskRecords, logHookError, PROBE_OK } from './provenance.mjs';
 import { precedentFor, keepPrecedent } from './precedent.mjs';
 import { changesProject } from './runs.mjs';
@@ -91,9 +92,19 @@ export function subjectTask(text) {
 }
 const endsAsking = (text) => !!text && (closingQuestions(text).length > 0 || OFFER.test(text.split('\n').slice(-4).join('\n')));
 // The IDs this turn offers: `followUp` only when the ask continues or redoes a task (null otherwise); `reply` is the session's last reply.
+// "continúa" (or "sigue con T4") in a session that has closed nothing: the order it goes on with, the newest left open, or the one named. → its line of openPlans, or null.
+function orderToResume(cwd, session, text, named) {
+  if (!named && !CONTINUES.test(text)) return null;
+  const home = projectHome(cwd);
+  if (!home.dir || home.legacy || (session && lastOfSession(cwd, session)?.id)) return null;
+  return openPlans(home.dir).find((o) => !named || o.id.endsWith(` · T${named}`)) || null;
+}
 export function taskTurn(cwd, now = new Date(), { session = null, prompt = '', reply = '' } = {}) {
   const ids = taskIds(cwd, now), text = String(prompt || ''), bare = (id) => String(id || '').replace(/[a-z]$/, '');
   const n = subjectTask(text);
+  let order = null;
+  try { order = orderToResume(cwd, session, text, n); } catch (e) { logHookError('rule0-hook resume', e); }
+  if (order) { const again = ids.known.has(order.id); return { next: again ? ids.next : order.id, followUp: again ? ids.follow(order.id) : null, goesOn: true, why: ` This ask goes on with the work order ${order.id}: its number is this task's, its subtasks keep theirs, and the Cierre has every one.` }; } // before the last task's: what was left half done is the task
   const named = n ? [...ids.known].filter((k) => bare(k).endsWith(` · T${n}`)).sort().pop() : null;
   if (named) return { next: ids.next, followUp: ids.follow(named), why: '' };
   if (!ids.followUp) return { next: ids.next, followUp: null, why: '' };
@@ -262,7 +273,9 @@ export function asksChange(prompt) {
   if (!CHANGE_VERB.test(text)) return false;
   return !ASKS_ONLY.test(text) || POLITE.test(text.slice(0, 60));
 }
-const askedLevel = (prompt) => (!asksChange(prompt) ? 0 : BIG.test(prompt) ? 3 : (String(prompt).match(STEP) || []).length >= 3 ? 2 : 1);
+// "Agrega: 1. el total 2. el cupón 3. el recibo", numbered inside one line → how many numbers follow each other from 1.
+const inARow = (prompt) => { let n = 0; for (const m of String(prompt).matchAll(/(?:^|\s)(\d{1,2})[.)]\s+\S/g)) if (Number(m[1]) === n + 1) n++; return n; };
+const askedLevel = (prompt) => (!asksChange(prompt) ? 0 : BIG.test(prompt) ? 3 : Math.max((String(prompt).match(STEP) || []).length, inARow(prompt)) >= 3 ? 2 : 1);
 export function changeLine(prompt) {
   const level = askedLevel(prompt);
   return !level ? '' : ` The request asks for a change: route it as L${level} (not Q; Q is read-only) and re-route if it grows.`;
@@ -381,13 +394,16 @@ export function reminder(hook, agent) {
   let held = null;
   try { held = brake(hook, agent, st); } catch {}
   const session = hook.session_id || 'unknown';
-  let ids = '', other = '', unclosed = false, offered;
+  let ids = '', other = '', unclosed = false, offered, goesOn = false, keep = {}, resumed = '';
   const started = taskStartMark(session); // read once: a later prompt of a task in progress has it, the task's first has none
   try {
     const t = taskTurn(cwd, new Date(), { session, prompt: agent.promptless ? '' : hook.prompt, reply: replyText(lines) });
     const kept = started ? taskOffer(session) : undefined; // a later prompt of a task in progress keeps its first prompt's offer
     if (kept !== undefined) { t.followUp = kept; t.why = ''; } else taskOffer(session, t.followUp);
-    offered = t.followUp; ids = ` ID: new ${t.next}${t.followUp ? `; follow-up ${t.followUp}` : ''}.${t.why}`;
+    const held = started ? openTurn(cwd, session) : null; // a later prompt of a task in progress keeps its number too, also after midnight
+    if (held?.next && held.next !== t.next && !readTaskRecords(projectHome(cwd)).some((r) => r.id === held.next)) t.next = held.next;
+    goesOn = !!(t.goesOn || held?.goesOn); if (t.goesOn) resumed = (t.followUp || t.next).replace(/[a-z]$/, ''); keep = { next: t.next, goesOn };
+    offered = t.followUp; ids = ` ID: ${goesOn && !t.followUp ? '' : 'new '}${t.next}${t.followUp ? `; follow-up ${t.followUp}` : ''}.${t.why}`;
   } catch {}
   try { other = otherSessionLine(cwd, session); } catch {}
   try { other += siblingsLine(cwd, session); } catch (e) { logHookError('rule0-hook siblings', e); }
@@ -397,7 +413,7 @@ export function reminder(hook, agent) {
   } catch {}
   try { const home = projectHome(cwd); if (home.dir && !home.legacy && fs.existsSync(home.dir)) ensureLocal(home); } catch {} // Waymark's own .gitignore lines land before the snapshot, so they never read as the turn's change
   try { saveSnapshot(hook.session_id, cwd, { keep: unclosed }); } catch {} // the end-of-turn hook diffs against it; an unclosed turn's changes stay in it
-  try { markOpen(cwd, hook.session_id, hook.prompt, new Date(), agent.name, offered, hook.transcript_path || null); } catch {} // a turn that never ends still shows in tasks.md, with its agent; the end-of-turn hook reads the follow-up offered
+  try { markOpen(cwd, hook.session_id, hook.prompt, new Date(), agent.name, offered, hook.transcript_path || null, keep); } catch {} // a turn that never ends still shows in tasks.md, with its agent; the end-of-turn hook reads the follow-up offered
   try { if (agent.name === 'claude') markStart(hook.session_id); } catch {} // the quota reading the task's % is measured from
   // the earlier task that resembles the ask, handed over once, at the task's first prompt (docs/adr/0033); null clears a stale one
   let prec = '', left = '', where = '';
@@ -407,9 +423,9 @@ export function reminder(hook, agent) {
       left = leftLine(kept, hook.session_id);
       keepPrecedent(hook.session_id, p);
       if (p) prec = ` ${p.text}`;
-      if (kept && asksWhere(hook.prompt)) { // "where was I?": the whole answer goes in, so no response is spent looking for it (docs/adr/0088)
-        const text = resumeText(home, kept, { opened: otherOpen(cwd, session), mine: session });
-        if (text) where = `\nWhat the last work left (the project's records and its plan). Answer from this, whole and in the user's language: the ask, the plan, its tasks and subtasks with their state, the decisions, the context and the next step; check only the git state against it, never explore again.\n${text}`;
+      if (kept && (asksWhere(hook.prompt) || goesOn)) { // "where was I?": the whole answer goes in, so no response is spent looking for it (docs/adr/0088)
+        const text = resumeText(home, kept, { opened: otherOpen(cwd, session), mine: session, order: resumed });
+        if (text) where = goesOn ? `\nThe work order this ask goes on with. Start at its first open subtask; read only the code you will change, never explore again.\n${text}` : `\nWhat the last work left (the project's records and its plan). Answer from this, whole and in the user's language: the ask, the plan, its tasks and subtasks with their state, the decisions, the context and the next step; check only the git state against it, never explore again.\n${text}`;
       }
     }
   } catch {}

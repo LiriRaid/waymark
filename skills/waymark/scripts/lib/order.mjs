@@ -19,9 +19,9 @@ function boxOf(l) {
   let title = m[5], rest = '';
   const end = m[2] ? title.indexOf('**') : title.search(/\s+(?:—|--)\s+|\s+\((?:despu[eé]s|a[nñ]adid|reabiert|espera)/i);
   if (end >= 0) { rest = title.slice(end).replace(/^\*\*/, ''); title = title.slice(0, end); }
-  const notes = [...rest.matchAll(/\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)].map((x) => x[1]).join(', '), after = notes.match(/despu[eé]s de (T\d+\.\d+)/i)?.[1], reopened = notes.match(/reabiert[ao]\s*:?\s*([^,]*)/i);
-  const waits = /espera\s+(?:tu|su|la)\s+(?:prueba|respuesta|visto)/i.test(rest), proof = clean(rest.match(/(?:—|--)\s*(.+)$/)?.[1]);
-  return { n: Number(m[3]), id: `T${m[3]}.${m[4]}`, title: clean(title), state: waits ? 'waiting' : /[xX✔]/.test(m[1]) ? 'done' : m[1] === '✘' ? 'failed' : 'open', ...(after ? { after } : {}), ...(/a[nñ]adid[ao]/i.test(notes) ? { added: true } : {}), ...(reopened ? { reopened: reopened[1].trim() || 'por ti' } : {}), ...(proof ? { proof } : {}) };
+  const asides = [...rest.matchAll(/\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)].map((x) => x[1]), notes = asides.join(', '), said = asides.find((x) => !/despu[eé]s de T\d|a[nñ]adid|reabiert|espera\s/i.test(x)), after = notes.match(/despu[eé]s de (T\d+\.\d+)/i)?.[1], reopened = notes.match(/reabiert[ao]\s*:?\s*([^,]*)/i);
+  const waits = /espera\s+(?:tu|su|la)\s+(?:prueba|respuesta|visto)/i.test(rest), done = /[xX✔]/.test(m[1]), colon = /:\s*$/.test(clean(title)), proof = clean((rest.match(/^(?:\s*\([^()]*\))*\s*:\s+(.+)$/) || rest.match(/(?:—|--)\s*(.+)$/) || (colon && rest.match(/^\s*(\S.*)$/)))?.[1]) || (done && said ? clean(said) : '');
+  return { n: Number(m[3]), id: `T${m[3]}.${m[4]}`, title: clean(title).replace(/:$/, ''), state: waits ? 'waiting' : done ? 'done' : m[1] === '✘' ? 'failed' : 'open', ...(after ? { after } : {}), ...(/a[nñ]adid[ao]/i.test(notes) ? { added: true } : {}), ...(reopened ? { reopened: reopened[1].trim() || 'por ti' } : {}), ...(proof ? { proof } : {}) };
 }
 const KEYS = [[/^que se hace$/, 'what'], [/^donde$/, 'where'], [/^listo cuando$/, 'done'], [/^prueba$/, 'test']];
 const FIELDS = [[/^lo que se pide$/, 'asked'], [/^de que va$/, 'about'], [/^objetivo$/, 'goal'], [/^no cambia$/, 'keeps'], [/^se cumple cuando$/, 'doneWhen'], [/^resultado$/, 'result'], [/^que cambio$/, 'changed'], [/^por$/, 'by']];
@@ -34,7 +34,7 @@ function parts(text) {
   const out = [];
   let section = null;
   for (const l of noFences(text).split('\n')) {
-    const head = l.match(/^#{1,3}[ \t]+(.+)$/), bold = l.match(/^\*\*([^*:]+)\*\*[ \t]*$/), field = l.match(/^\*\*([^*]+?):\*\*[ \t]*(.*)$/);
+    const head = l.match(/^#{1,3}[ \t]+(.+)$/), bold = l.match(/^\*\*([^*:]+)\*\*[ \t]*(?:\([^()]*\)[ \t]*)?$/), field = l.match(/^\*\*([^*]+?):\*\*[ \t]*(.*)$/);
     if (head) { section = null; const known = pick(SECTIONS, head[1]); out.push({ kind: 'title', text: clean(head[1]) }); if (known || !/·/.test(head[1])) out.push(section = { kind: 'section', name: clean(head[1]), key: known, lines: [] }); }
     else if (bold) out.push(section = { kind: 'section', name: clean(bold[1]), key: pick(SECTIONS, bold[1]), lines: [] });
     else if (field) { section = null; out.push({ kind: 'field', name: field[1], key: pick(FIELDS, field[1]), value: field[2].trim() }); }
@@ -49,8 +49,10 @@ const pointOf = (b) => { const m = clean(b).match(/^([✔✘])?\s*(J[1-9]\d?)\s*
 // The plan of task T<n> as these texts left it: each part takes its last word, a subtask keeps the lines it was planned with. Also reads the older forms: "Subtareas: T5.1 … · ✔T5.2 …"
 // and the plan file of 2.0.24 (## Tareas, ## Avance). → { id, title, asked, about, goal, keeps, doneWhen, what, where, done, subtasks, decisions, points, … }
 export function readPlan(text, n) {
-  const p = { id: `T${n}`, title: '', subtasks: [], decisions: [], points: [], notes: [] }, subs = new Map(), points = new Map(), decided = new Set();
+  const p = { id: `T${n}`, title: '', subtasks: [], decisions: [], points: [], notes: [], loose: [] }, subs = new Map(), points = new Map(), decided = new Set();
   const put = (s) => { const was = subs.get(s.id); subs.set(s.id, { ...was, ...s, title: s.title || was?.title || '', ...(was?.added ? { added: true } : {}), ...(was && s.state === 'open' && was.state === 'done' && !s.reopened ? { state: 'done' } : {}) }); if (s.state === 'done') delete subs.get(s.id).reopened; };
+  // the same decision said twice is one: with its reason, when one of them has it
+  const what = (t) => fold(t.split(/\s*(?:←|<-)\s*/)[0]).replace(/[.;]$/, ''), decide = (t) => { const was = p.decisions.find((x) => x.kind === 'decided' && what(x.text) === what(t)); if (!was) p.decisions.push({ kind: 'decided', text: t }); else if (/←|<-/.test(t)) was.text = t; };
   let sub = null, mine = false;
   for (const x of parts(text)) {
     if (x.kind === 'title') {
@@ -71,15 +73,17 @@ export function readPlan(text, n) {
       const kv = l.match(/^([ \t]*)[-*][ \t]+([^:]{3,16}):[ \t]*(.+)$/), key = kv && pick(KEYS, kv[2]);
       if (key && kv[1].length >= 2 && sub) subs.get(sub)[key] = kv[3].trim();
       else if (key && mine && !kv[1].length) p[key] = kv[3].trim();
+      else if (sub && /^[ \t]{2,}[-*][ \t]/.test(l)) { const s = subs.get(sub), more = `  ${l.trim().replace(/^\*/, '-')}`; if (!s.more?.includes(more)) s.more = [...(s.more || []), more]; } // a line of a subtask in the agent's own words
+      else if (mine && !x.in && !flat && l.trim() && !/^\s*<!--/.test(l) && !/^[ \t>]*[-*]?[ \t]*(?:\*\*)?(?:Decid[ií]|Necesito que elijas):/.test(l)) p.loose.push(l.trim());
       const d = clean(l).match(/^[-*>]?\s*Decid[ií]:\s*(.{3,})$/), ask = clean(l).match(/^[-*>]?\s*Necesito que elijas:\s*(.{3,})$/);
-      if (d && !decided.has(d[1])) { decided.add(d[1]); p.decisions.push({ kind: 'decided', text: d[1] }); }
+      if (d) decide(d[1]);
       if (ask && !decided.has(ask[1])) { decided.add(ask[1]); p.decisions.push({ kind: 'ask', text: ask[1] }); }
     } else if (x.kind === 'section' && x.key !== 'tasks') sub = null;
   }
   for (const x of parts(text)) { // the sections, read whole
     if (x.kind !== 'section') continue;
     if (x.key === 'judge') for (const b of [...bullets(x.lines), ...x.lines.filter((l) => /^\s*(?:[✔✘]\s*)?J\d/.test(clean(l)))]) { const j = pointOf(b); if (j) points.set(j.id, { ...points.get(j.id), ...j, ...(j.state === 'open' && points.get(j.id)?.state ? { state: points.get(j.id).state } : {}) }); }
-    else if (x.key === 'decisions') for (const b of bullets(x.lines).map(clean).filter((b) => !/^(?:Decid[ií]|Necesito que elijas):/.test(b) && /←|<-/.test(b))) { if (!decided.has(b)) { decided.add(b); p.decisions.push({ kind: 'decided', text: b }); } }
+    else if (x.key === 'decisions') for (const b of bullets(x.lines).map(clean).filter((b) => !/^(?:Decid[ií]|Necesito que elijas):/.test(b))) decide(b);
     else if (x.key && x.key !== 'tasks') { const cut = x.lines.findIndex((l) => /^[ \t]*(?:[-*][ \t]+)?Commits sugeridos\b/i.test(clean(l))), l = bullets(cut < 0 ? x.lines : x.lines.slice(0, cut)); if (l.length) p[x.key] = l; }
     else if (/^avance$/.test(fold(x.name))) for (const s of oldSubtasks(x.lines.join(' · '), n, true)) put(s);
     else if (x.key === 'tasks') for (const l of x.lines) { const m = clean(l).match(/^[-*]\s*([✔▶✘])?\s*T(\d+)\.(\d+)\s+(.+)$/); if (m && Number(m[2]) === Number(n)) { const [title, ...more] = m[4].split(/\s+·\s+/); put({ id: `T${m[2]}.${m[3]}`, title, state: MARK[m[1]] || 'open', ...Object.fromEntries(more.flatMap((o) => { const k = o.match(/^(files|proven by|needs):\s*(.+)$/i); return k ? [[{ files: 'where', 'proven by': 'done', needs: 'after' }[k[1].toLowerCase()], k[2]]] : []; })) }); } }
@@ -133,7 +137,7 @@ const numberOf = (id) => Number(String(id).match(/T(\d+)/)?.[1] || 0);
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
-const subLine = (s) => { const notes = [s.after && `después de ${s.after}`, s.added && 'añadido', s.reopened && s.state !== 'done' && `reabierta: ${s.reopened}`, s.state === 'waiting' && 'espera tu prueba'].filter(Boolean).join(', '); return [`- [${s.state === 'done' ? 'x' : ' '}] **${s.id} · ${s.title}**${notes ? ` (${notes})` : ''}${s.state === 'failed' ? ' — ✘' : ''}${s.proof ? ` — ${s.proof}` : ''}`, ...[['Qué se hace', s.what], ['Dónde', s.where], ['Listo cuando', s.done], ['Prueba', s.test]].filter(([, v]) => v).map(([k, v]) => `  - ${k}: ${v}`)].join('\n'); };
+const subLine = (s) => { const notes = [s.after && `después de ${s.after}`, s.added && 'añadido', s.reopened && s.state !== 'done' && `reabierta: ${s.reopened}`, s.state === 'waiting' && 'espera tu prueba'].filter(Boolean).join(', '); return [`- [${s.state === 'done' ? 'x' : ' '}] **${s.id} · ${s.title}**${notes ? ` (${notes})` : ''}${s.state === 'failed' ? ' — ✘' : ''}${s.proof ? ` — ${s.proof}` : ''}`, ...[['Qué se hace', s.what], ['Dónde', s.where], ['Listo cuando', s.done], ['Prueba', s.test]].filter(([, v]) => v).map(([k, v]) => `  - ${k}: ${v}`), ...(s.more || [])].join('\n'); };
 const mark = (j) => (j.state === 'done' ? '✔ ' : j.state === 'failed' ? '✘ ' : '');
 // What has not happened yet is not written: a part with nothing in it does not appear.
 function render(p) {
@@ -152,12 +156,13 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   const file = orderFile(dir, id), n = numberOf(id);
   if (!file) return null;
   const was = read(file), p = readPlan([was, ...texts, reply].filter(Boolean).join('\n\n'), n), before = was ? readPlan(was, n) : null;
-  if (before) p.notes = before.notes; else p.notes = p.notes.filter(([k]) => /^(?:encontrado|documentaci[oó]n)$/.test(fold(k)));
+  if (before) p.notes = before.loose.length ? [...before.notes.filter(([k]) => k !== 'Notas'), ['Notas', [...new Set([...before.notes.filter(([k]) => k === 'Notas').map(([, v]) => v), ...before.loose])].join('\n')]] : before.notes; // what the reader does not know stays as it was written
+  else p.notes = p.notes.filter(([k]) => /^(?:encontrado|documentaci[oó]n)$/.test(fold(k)));
   const words = prompts.map((t) => maskSecrets(String(t).replace(/<pasted_content\b[\s\S]*?(?:<\/pasted_content[^>]*>|$)/gi, '[pegado]').replace(/\s+/g, ' ').trim()).slice(0, 1200)).filter(Boolean);
   p.messages = [...new Set([...(before?.messages || []), ...words.map((t) => `«${t}»`)])];
   if (!p.asked && words.length) p.asked = `«${words[0].slice(0, 300)}»`;
   if (!was && !p.title && !p.asked && !words.length && !p.subtasks.length) return null; // nothing was said yet
-  if (!p.title) p.title = (words[0] || '').split(/[.\n]/)[0].slice(0, 80);
+  if (!p.title) p.title = (words[0] || '').split(/[.\n](?:\s|$)|:?\s+\d+[.)]\s/)[0].slice(0, 80);
   if (by) p.by = by;
   if (files.length) p.files = [...new Set([...(before?.files || []), ...files.map((f) => String(f).replace(/\\/g, '/'))])].slice(0, 80);
   if (commits.length) p.commits = [...new Set([...(before?.commits || []), ...commits.map((c) => `\`${String(c).slice(0, 10)}\``)])];

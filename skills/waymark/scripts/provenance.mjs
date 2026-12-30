@@ -104,6 +104,7 @@ export {
   pendingSteps,
   taskFiles,
   taskIds,
+  handedIds,
   taskInProgress,
   pinnedCwd,
   taskLines,

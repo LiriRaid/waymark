@@ -13,13 +13,14 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
+import { orderFile, readPlan } from './lib/order.mjs';
 import { spokenHosts } from './lib/browse.mjs';
 import { singleRound, RUNS_EGO, eyesRefusal, requestRefs, memoryHosts } from './eyes.mjs';
 import { findSecrets, maskSecrets } from './provenance/secrets.mjs';
 import { loadKnownValues, clearKnownValues } from './lib/known.mjs';
 import { spawnSync } from 'node:child_process';
 import { changesProject, shellSkeleton, shellRuns, scriptWriteTargets } from './runs.mjs';
-import { ensureLocal, pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
+import { ensureLocal, pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, handedIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { recordSpend } from './statusline.mjs';
 import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
@@ -147,10 +148,11 @@ function committedLines(command, dir, after = false) {
 // task shares no staged file, or an ID never offered) is denied with the right one, so a commit and its record carry
 // the same ID. A recorded task's ID passes (its work committed by a later task); nothing staged yet → no evidence, no
 // denial. → the denial reason, or null.
-export function checkTrailer(command, cwd = process.cwd()) {
+export function checkTrailer(command, cwd = process.cwd(), session = 'unknown') {
   const id = String(command || '').match(/Waymark-Task:\s*(20\d\d-\d\d-\d\d · T\d+[a-z]?)/)?.[1];
   if (!id || !isCommit(command)) return null;
-  const ids = taskIds(cwd);
+  const ids = handedIds(cwd, session);
+  try { if (openTurn(cwd, session)?.goesOn && openTurn(cwd, session).followUp === id) return null; } catch {}
   if (ids.known.has(id)) return null;
   const home = projectHome(cwd);
   const staged = spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: home.root, encoding: 'utf8', timeout: 5000 });
@@ -174,7 +176,7 @@ export function missingTrailer(command, session = 'unknown', cwd = process.cwd()
   if (/(?:\s-F|\s--file)[\s=]+(?!-(?:\s|$))\S/.test(c)) return null;
   const at = shellRuns(c).find((p) => /\bgit\b[^\n]*\scommit\b/.test(p.text)), dir = at?.text.match(/\bgit\s+(?:-c\s+\S+\s+)*-C\s+["']?([^"'\s]+)/)?.[1] || at?.cd;
   if (dir && !exemptPath(cwd) && exemptPath(/^(?:\/|[A-Za-z]:)/.test(dir) ? dir : path.resolve(cwd, dir))) return null; // a copy in a temporary folder is no commit of the task
-  const ids = taskIds(cwd), key = `${session || 'unknown'}:${ids.next}`;
+  const ids = handedIds(cwd, session), key = `${session || 'unknown'}:${ids.next}`;
   let seen = {};
   try { seen = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch {}
   if (seen[key]) return null;
@@ -682,15 +684,43 @@ function handOnLoad(dept, session, since, file) {
   return `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook when ${dept} loaded: it counts as read, no need to open the file):\n${text}`;
 }
 
+// The plan is written in the task's work order before the first change, and the hook shows it to the user (docs/adr/0099): the long text an agent writes between two calls may reach
+// neither the user nor the transcript (the 5.6 models leave a one-line summary of it). Said when the department loads, and again at the first change of a task that has none.
+const planForm = (level, t) => (Number(level) >= 2
+  ? `# ${t} · <title>\n**Lo que se pide:** <…>\n**Objetivo:** <…>\n**No cambia:** <…>\n\n**Tareas**\n- [ ] **${t}.1 · <title>**\n  - Dónde: <files>\n  - Listo cuando: <what can be checked>\n- [ ] **${t}.2 · <title>**\n  - …`
+  : `# ${t} · <title>\n**Objetivo:** <…>\n- Qué se hace: <…>\n- Dónde: <files>\n- Listo cuando: <what can be checked>`);
+// The order this turn's task writes in, and whether it has its plan. → { file, t, planned } or null
+function orderOfTurn(cwd, session) {
+  const home = projectHome(cwd);
+  if (!home.dir || home.legacy) return null;
+  const ids = handedIds(cwd, session), o = openTurn(cwd, session), id = o?.goesOn && o.followUp ? o.followUp : ids.next, file = orderFile(home.dir, id), t = String(id).match(/T\d+/)?.[0];
+  return file && { file: file.replace(/\\/g, '/'), t, planned: !!o?.goesOn || hasPlan(orderRead(file), t) };
+}
+const orderRead = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+const hasPlan = (text, t) => { const p = readPlan(text, Number(String(t).slice(1))); return !!(p.goal || p.subtasks.length); };
+const planAhead = (level, o) => `Waymark: the plan comes before the work. Once you have read the code, write it in ${o.file} with your edit tool, before the first change and in the same response if you can; the hook shows it to the user (the text you write between calls may not reach them). In the user's language:\n${planForm(level, o.t)}`;
+const planMissing = (level, file, t) => `Waymark: you began to change files and this task has no plan yet, so the user has seen none. Put it now in ${file} (the hook opened it with the ask: read it, then write it whole); the change goes on:\n${planForm(level, t)}`;
+// The plan the agent is writing in an order, for the user. → the text or ''
+function planShown(hook, agent, after) {
+  const wd = hook.cwd || process.cwd(), f = (agent.call(hook)?.files || []).map((x) => path.resolve(wd, x)).find((x) => /[\\/]\.waymark[\\/]orders[\\/][^\\/]+\.md$/.test(x));
+  if (!f) return '';
+  const text = String(after ? orderRead(f) : hook.tool_input?.content || ''), t = path.basename(f).match(/T\d+/)?.[0];
+  return t && hasPlan(text, t) ? `Waymark · plan de ${t}\n${text.replace(/^#+[ \t]*T\d+[ \t]*·[ \t]*/, '').replace(/\*\*/g, '').trim().slice(0, 3500)}` : '';
+}
+
 export async function packContext(hook, agent, file = PACKED()) {
   const c0 = agent.call(hook), cwd = hook.cwd || process.cwd();
   const loaded = deptLoaded(c0);
   if (loaded) {
     const h = projectHome(cwd);
-    if (!h.dir || h.legacy) return null;
     let recs = [];
-    try { recs = readRecords(h.log); } catch {}
-    return handOnLoad(loaded, hook.session_id || 'unknown', taskStart(recs, hook.session_id || 'unknown'), file);
+    if (h.dir && !h.legacy) try { recs = readRecords(h.log); } catch {}
+    const session = hook.session_id || 'unknown', since = taskStart(recs, session), begun = readPacked(file)[session]?.since === since;
+    if (begun) return h.dir && !h.legacy ? handOnLoad(loaded, session, since, file) : null;
+    const said = String(hook.tool_input?.args || '').match(/\b(?:Q|L([0-3]))\b/), level = Number(said ? said[1] : routeOf(hook, agent, since).level) || 0; // the call says it ("L2"): its message may not be on disk yet
+    if (level < 1) return null;
+    const o = orderOfTurn(cwd, session);
+    return o && !o.planned ? planAhead(level, o) : null;
   }
   // a shell command that changes files: the files it names (what it will change is known only after it runs)
   // a shell change names the files it can (a script, a variable, a new folder may name none): the procedures go in all the same, before it runs
@@ -727,7 +757,8 @@ export async function packContext(hook, agent, file = PACKED()) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
   const memory = fresh.length ? `Waymark memory for the file${fresh.length > 1 ? 's' : ''} you are changing (the project memory, handed over by the hook; earlier tasks there, newest first):\n${text}` : '';
   const procs = procText ? `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook: it counts as read, no need to open the file):\n${procText}` : '';
-  if (fresh.length && !prev && Number(route.level) >= 1) try { const { openOrder } = await import('./stop-hook.mjs'); openOrder(hook, agent); } catch (e) { logHookError('tool-hook order', e); } // the task's work order opens with its plan (docs/adr/0100)
+  let noPlan = '';
+  if (fresh.length && !prev && Number(route.level) >= 1) try { const { openOrder } = await import('./stop-hook.mjs'), o = openOrder(hook, agent, fresh), p = o && readPlan(o.text, Number(path.basename(o.file).match(/T(\d+)/)[1])); if (p && !p.goal && !p.subtasks.length) noPlan = planMissing(route.level, o.file.replace(/\\/g, '/'), p.id); } catch (e) { logHookError('tool-hook order', e); } // the task's work order opens with its plan (docs/adr/0100)
   // the first change of a task whose owner nobody loaded: said now, while the procedures can still guide it
   const noDept = !dept && !prev && Number(route.level) >= 1 ? 'Waymark: no department was loaded for this task: load the owner dept-* skill now (its procedures are handed over with it); the change goes on.' : '';
   const owed = fresh.length && !done.size && Number(route.level) >= 1 ? owedAtClose(fresh, Number(route.level)) : ''; // with the first change of a task, never again: L1 gets its short flow, L2+ the whole list
@@ -737,7 +768,7 @@ export async function packContext(hook, agent, file = PACKED()) {
     const state = prepareState(home.root, fs.readFileSync(home.memory, 'utf8'));
     if (state !== 'ok') card = `Waymark: ${state === 'missing' ? 'this project has no verified commands yet' : 'the manifest or the lockfile changed since this project was prepared'}: run ${WAYMARK_CMD} prepare once, in the background if its suite or its build is long. It finds the typecheck, lint, tests and build of the version it uses, runs each once, and writes in memory.md what works, how long it takes and what already fails; no later task finds it out again. A proof this project cannot give has its equivalent (waymark/stacks/generic.md → Legacy repos).`;
   } catch {}
-  return [memory, procs, noDept, card, owed].filter(Boolean).join('\n\n') || null;
+  return [noPlan, memory, procs, noDept, card, owed].filter(Boolean).join('\n\n') || null;
 }
 
 // What the close of an L2+ task asks, handed once with the first change (the level is the agent's to declare, so not earlier): the Cierre is then written last and
@@ -747,10 +778,10 @@ const UI_FILE = /\.(?:html?|css|scss|sass|less|vue|svelte|jsx|tsx)$|\.component\
 // (T<n>.1, T<n>.2) run one at a time, each with its specs seen red in one run before its code; the whole suite only at the end of an L3 or when something shared changed; the commits are
 // suggested by function and made on the user's yes, never a push or a pull request.
 const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function, what was added in the middle in its own, every changed file in one), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
-const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need, make the edits of a task in one response, and write no status text between calls.';
+const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need, make the edits of a task in one response, and write no text between calls: it may not reach the user. The plan goes in the work order; the decisions and the finished subtasks, in the Cierre.';
 const flowText = (level) => (Number(level) === 1
   ? `At L1 the close asks for: one task, no subtasks; write the tests of the change first and run only the related tests (the files you changed), never the whole suite; then the gate of the touched files. ${FEW} ${COMMITS}`
-  : `Way of working at L${level}: this is a parent task. Write the plan before the first change, read at a glance (waymark/templates/plan.template.md): the parent task, then a box a line for each subtask, "- [ ] **T<n>.1 · <title>**" (T<n> is this task's number), and build them one at a time; each one done is said "- [x] **T<n>.1 · <title>** — <proof>", and the Cierre repeats that same list. ${FEW} Do not explore again what the plan's *Encontrado* holds. Each task: RED, its specs written together and run once (only the related tests, in the foreground); GREEN, its code and the same run; REFACTOR only if there is something to clean. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only when something shared changed (configuration, dependencies, the schema, permissions, a piece used in many places); else the affected tests, which `W affected` names'}, in one command per repository with the typecheck and the build. The points the judgement left are answered in the Cierre, one a line: "- ✔ **J1** · <point> — <evidence>". ${COMMITS}`);
+  : `Way of working at L${level}: this is a parent task. Write the plan before the first change in the task's work order (waymark/templates/plan.template.md): the parent task, then a box a line for each subtask, "- [ ] **T<n>.1 · <title>**" (T<n> is this task's number), and build them one at a time; each one done is said "- [x] **T<n>.1 · <title>** — <proof>", and the Cierre repeats that same list. ${FEW} Do not explore again what the plan's *Encontrado* holds. Each task: RED, its specs written together and run once (only the related tests, in the foreground); GREEN, its code and the same run; REFACTOR only if there is something to clean. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only when something shared changed (configuration, dependencies, the schema, permissions, a piece used in many places); else the affected tests, which `W affected` names'}, in one command per repository with the typecheck and the build. The points the judgement left are answered in the Cierre, one a line: "- ✔ **J1** · <point> — <evidence>". ${COMMITS}`);
 export function owedAtClose(files, level = 2) {
   if (Number(level) <= 1) return flowText(1);
   const flow = flowText(level);
@@ -788,7 +819,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         if (asked && !asked.soft) { answer(agent, agent.out.deny(aside(asked.text))); return; }
         if (asked) softAdvice = goesOn(asked.text);
         // a commit whose message lacks the task's trailer, or names an ID never offered, is told how to write it; the commit itself goes through (ADR 0067)
-        try { const c0 = agent.call(hook); if (c0?.command !== undefined && agent.preContext) { const project = pinnedCwd(hook.session_id, hook.cwd || process.cwd(), Date.now(), { write: false }); trailerAdvice = checkTrailer(c0.command, project) || missingTrailer(c0.command, hook.session_id, project) || ''; trailerAdvice = trailerAdvice.replace(/ Sent again without it, the commit goes through./, ''); } } catch (e) { logHookError('tool-hook trailer', e); }
+        try { const c0 = agent.call(hook); if (c0?.command !== undefined && agent.preContext) { const project = pinnedCwd(hook.session_id, hook.cwd || process.cwd(), Date.now(), { write: false }); trailerAdvice = checkTrailer(c0.command, project, hook.session_id) || missingTrailer(c0.command, hook.session_id, project) || ''; trailerAdvice = trailerAdvice.replace(/ Sent again without it, the commit goes through./, ''); } } catch (e) { logHookError('tool-hook trailer', e); }
       }
       if (after || agent.preContext) {
         // the per-prompt reminder an agent kept for the turn's first tool result (Cursor), then the pack
@@ -802,7 +833,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         try { delicate = delicateAdvice(hook, agent); } catch (e) { logHookError('tool-hook delicate', e); }
         try { owed = await owedAdvice(hook, agent); } catch (e) { logHookError('tool-hook owed', e); }
         const text = [after ? agent.takePrompt?.(hook) : '', told, delicate, chain, named, softAdvice, trailerAdvice, owed, await packContext(hook, agent)].filter(Boolean).join('\n\n');
-        if (text) { answer(agent, agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text)); return; }
+        let shown = '';
+        try { shown = planShown(hook, agent, after); } catch (e) { logHookError('tool-hook plan', e); }
+        if (text || shown) { answer(agent, { ...(text ? agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text) : {}), ...(shown ? agent.out.notice(shown) : {}) }); return; }
       }
       if (agent.out.pass) answer(agent, agent.out.pass(hook.hook_event_name));
     } catch (e) { logHookError('tool-hook', e); }

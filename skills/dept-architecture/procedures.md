@@ -38,7 +38,7 @@ Moving files between layers, splitting or merging files, a new kind of folder.
 6. Write an ADR (below) and put the decision in the Cierre's Aprendido (the end-of-turn hook saves it to engram).
 
 ### Write the plan (L2/L3)
-1. Write the plan in the chat, in the form of `../waymark/templates/plan.template.md`; the hook keeps it in the task's work order (`.waymark/orders/`), where another session takes it up.
+1. Write the plan in the task's work order (`.waymark/orders/`), in the form of `../waymark/templates/plan.template.md`; the hook shows it to the user and keeps it there, where another session takes it up.
 2. *Pedido* keeps the user's words. *Encontrado* is the map: `file:line` for all that building will need, so it is not explored twice.
 3. Each task names its files, the test that proves it and what it depends on. Subtasks only where they help.
 4. `judgement` before the first code change; correct the plan and write its points J1 … J7.

@@ -12,10 +12,12 @@ A real plan came out as `T5.1 … · T5.2 …` and `J1 … · J6 …` in one par
 2. **One reader**, `lib/order.mjs` (`readPlan`), gives the parent, the subtasks with their last state, the decisions and the points J, from the new form and from the older line. `subtasksOf` and `pointsOf` read both.
 3. **The close is put in the form the rest of the hook already read** (`canon`) before anything looks at it, so the testigos, the records, the memory line and engram receive what they received before.
 4. **The notice** says first whether the task is complete, then what is missing in the user's words, then the proofs, the cost and the context, a line each. It names no model and no command. How much the quota marked is asked once per model, in words ("la cuota marcó 3 %"), and the hook keeps the answer.
-5. A judgement left out with its reason is a decision and leaves no mark.
+5. **The plan is written in the task's work order, once, and the hook shows it.** In real sessions with the 5.6 models the agent did write its plan, and neither the user nor the transcript got it: the long text between two calls is left as a one-line summary. A file is not lost. The hook gives its place and its form when the department loads, says it again at the first change of a task that has none, and shows the plan to the user as it is written. An agent whose words arrive may still say it in the chat: the reader takes both. For the same reason, decisions and finished subtasks go in the close.
+6. A judgement left out with its reason is a decision and leaves no mark.
 
 ## Alternatives considered
 
+- **The plan as text in the chat, copied by the hook.** It was the first design. In the four real sessions whose agent wrote one, it reached nobody.
 - **Only change the hook's output.** The chat is where the user reads the plan.
 - **A second reader for the new form.** Two readings of one text end up differing.
 

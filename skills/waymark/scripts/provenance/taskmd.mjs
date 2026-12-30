@@ -14,14 +14,14 @@ import { confirmOrder, ownedCell, planRows, unjudgedRows } from './rows.mjs';
 
 // Turns that started and never reached the end-of-turn hook (quota ran out, the agent crashed): .waymark/open.json, one
 // entry per session (read by tasks.mjs), written by the per-prompt hook and removed when the turn ends.
-export function markOpen(cwd, session, prompt, now = new Date(), agent = null, followUp = undefined, transcript = null) { // followUp: the one the per-prompt hook offered (null: none)
+export function markOpen(cwd, session, prompt, now = new Date(), agent = null, followUp = undefined, transcript = null, { quick = null, next = null, goesOn = false } = {}) { // followUp: the one the per-prompt hook offered (null: none) · quick: the records already read, for the pre-tool hook: no git process, no other file · next: the number the task already has · goesOn: it takes up an order another session left
   const home = projectHome(cwd), file = openFile(home);
   if (!file || process.env.WAYMARK_NO_OPEN || !fs.existsSync(home.memory)) return false; // tasks.md exists only with memory in the project
-  const ids = taskIds(cwd, now), open = readOpen(home);
-  open[session || 'unknown'] = { at: now.toISOString(), next: ids.next, followUp: (followUp === undefined ? ids.followUp : followUp) || null, ...(agent ? { agent } : {}), ...(transcript ? { transcript } : {}), prompt: maskSecrets(String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120)) }; // the agent: "started in codex"
-  ensureLocal(home);
+  const ids = quick ? taskIds(cwd, now, quick) : taskIds(cwd, now), open = readOpen(home);
+  open[session || 'unknown'] = { at: now.toISOString(), next: next || ids.next, ...(goesOn ? { goesOn: true } : {}), followUp: (followUp === undefined ? ids.followUp : followUp) || null, ...(agent ? { agent } : {}), ...(transcript ? { transcript } : {}), prompt: maskSecrets(String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120)) }; // the agent: "started in codex"
+  if (!quick) ensureLocal(home);
   fs.writeFileSync(file, JSON.stringify(open, null, 1));
-  refreshTasks(home, true);
+  if (!quick) refreshTasks(home, true);
   return true;
 }
 

@@ -26,7 +26,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { topOf, addedPaths } from './lib/git.mjs';
-import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
+import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
 import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
@@ -35,7 +35,7 @@ import { SIGN_IN_GAP, RUNS_EGO, readsEgoSkill, eyesProvider, hasPanel, asksEyes,
 import { projectKind } from './report.mjs';
 import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE, TEST_SCRIPT } from './runs.mjs';
 import { base as idBase } from './provenance/ids.mjs';
-import { pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
+import { markOpen, handedIds, pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { subtasksOf, commitsSuggested, outsideCommits, subagentsRule } from './lib/flow.mjs';
 export { subtasksOf, commitsSuggested };
 import { rerunGate, secretSources, secretHits, buildNone, testsBroken } from './testigos.mjs';
@@ -273,7 +273,7 @@ const bare = (t) => shellSkeleton(cmdOf(t), { quotes: false });
 const followUpShares = (id, changed, ctx) => !/[a-z]$/.test(id) || !ctx.taskFiles || !changed.length || (() => { const own = ctx.taskFiles(id); return changed.some((f) => own.has(norm(f))); })();
 // …and only when the per-prompt hook offered it (ctx.offered, from open.json; undefined: not known): an ask that neither continued
 // nor redid the task is a new task, even on its files. → why it is not a follow-up ('offer' | 'files'), or null when it is one.
-const followUpFails = (id, changed, ctx) => /[a-z]$/.test(id) && ctx.offered !== undefined && (!ctx.offered || ctx.offered.replace(/[a-z]$/, '') !== id.replace(/[a-z]$/, '')) ? 'offer' : !followUpShares(id, changed, ctx) ? 'files' : null;
+const followUpFails = (id, changed, ctx) => /[a-z]$/.test(id) && ctx.offered !== undefined && (!ctx.offered || ctx.offered.replace(/[a-z]$/, '') !== id.replace(/[a-z]$/, '')) ? 'offer' : !ctx.goesOn && !followUpShares(id, changed, ctx) ? 'files' : null; // an order taken up is the same task whatever files are left
 // A part of the command that changes files names a path outside the repo: the home folder, or an absolute path not under `root`
 // (variables assigned in the same command expanded first).
 const HOME_REF = /(?:^|[\s"'=])(?:~[\\/]|\$HOME\b|\$\{HOME\}|\$env:USERPROFILE\b|%USERPROFILE%)/i;
@@ -398,13 +398,6 @@ export const CIERRE_WAIT_MS =15 * 60000; // how long a Cierre waits for a backgr
 export const signInOnly = (missing) => (missing || []).length > 0 && missing.every((m) => String(m).startsWith(SIGN_IN_GAP));
 export const spendsBlock = (missing) => (missing || []).some((m) => !String(m).startsWith('the "## Cierre'));
 
-// The IDs the close is judged against: the next one, unless this task's own prompt was handed an earlier one (the per-prompt hook keeps it in open.json), so a task
-// that crosses midnight keeps the day and the number it was handed and is not renumbered to the new day's T1.
-function idsFor(cwd, session) {
-  const ids = taskIds(cwd);
-  try { const handed = openTurn(cwd, session)?.next; if (handed && handed !== ids.next && !ids.known.has(handed)) return { ...ids, next: handed }; } catch {}
-  return ids;
-}
 
 // The reply the hook judges: the last one when it holds the Cierre; after a block, the Cierre written earlier in the
 // turn with the field lines the last reply corrected (Resultado, Evidencia, Aprendido), then the rest of that reply
@@ -1591,8 +1584,8 @@ export function cutCierre(rec, changed, stopped) {
 // quick: with no git process (the pre-tool hook runs while the agent waits): what changed is read from the calls alone, and the commits are not asked.
 function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quick = false }) {
   const stretch = taskLines(lines, { since: taskStart(records, h.session_id) }), task = taskLines(lines, { since: taskStart(records, h.session_id, claimed) });
-  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : idsFor(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
-  try { const o = openTurn(cwd, h.session_id); if (o && 'followUp' in o) ctx.offered = o.followUp || null; } catch {} // the follow-up the per-prompt hook offered this ask
+  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : handedIds(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
+  try { const o = openTurn(cwd, h.session_id); if (o && 'followUp' in o) ctx.offered = o.followUp || null; ctx.goesOn = !!o?.goesOn; } catch {} // the follow-up the per-prompt hook offered this ask
   ctx.commits = quick ? [] : commitsFor(cwd, claimed);
   if (!quick) try { ctx.trailered = turnCommits(turn.tools, cwd, claimed, ctx.ids, turn.startedAt || 0); } catch {} // another repo, an earlier task's ID
   try { const start = taskStart(records, h.session_id); ctx.packed = packedFiles(h.session_id, start).size || (packedAny(h.session_id, start) ? 1 : 0); } catch {} // Recordar handed over by the pre/after-tool hook; a change that named no file left nothing to hand, and the hook says it did look
@@ -1600,7 +1593,7 @@ function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quic
   try { ctx.procHistory = procHistory(h.session_id, taskStart(records, h.session_id)); } catch {} // when the route was known at the first change and each delivery, for the record
   try { ctx.procLate = [...procLate(h.session_id, taskStart(records, h.session_id))]; } catch {} // handed when the department loaded after the first change
   ctx.sessionDepts = records.filter((r) => r.session === h.session_id).flatMap((r) => r.department?.invoked || []); // loaded earlier in this session
-  ctx.taskPrompts = task.filter(isPrompt).map(promptText);
+  ctx.taskPrompts = asksIn(task);
   ctx.pedido = pedidoItems(task); // the numbered items of the Pedido line the agent wrote (L2+): what the Cierre owes an answer to
   ctx.inputs = turnInputs(taskLines(lines, { prompts: 1 }), cwd, agent.instructions);
   if (!quick) try { const e = engramInput(); if (e) ctx.inputs.engram = e; } catch {} // the learned layer's version (docs/adr/0036); a record without engram keeps its old shape
@@ -1616,7 +1609,7 @@ function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quic
   // testigos that execute (testigos.mjs): the repo typecheck when the agent ran no gate, secrets in what the task
   // wrote, and the chain (with its notes) as it stands before this record
   // ADR 0068: the hook runs no typecheck of its own (an 8 to 40 s wait on every close): the task runs its gate, and a gate that never ran is ⚠ (not finished), never skipped for its time
-  ctx.noBuild = buildNone(home.memory);
+  ctx.noBuild = buildNone(home.memory, home.root);
   ctx.testsBroken = testsBroken(home.memory);
   try { const card = fs.readFileSync(home.memory, 'utf8'); ctx.noTests = noTests(card); ctx.baseline = baselineFiles(card); } catch {}
   ctx.quick = quick;
@@ -1648,7 +1641,9 @@ const orderBy = (agent, model) => [agent, model].filter(Boolean).join(' · ');
 const orderResult = (rec) => { const r = rec.outcome?.result; return r === 'hecho' ? 'hecho' : /^bloqueado/.test(r || '') ? field(rec.cierre || '', 'Resultado') || 'bloqueado' : 'parcial'; };
 function keepOrder({ agent, cwd, home, ctx, h, level, files = [] }) {
   if (!home.dir || home.legacy || !fs.existsSync(home.memory) || Number(level) < 1) return null;
-  const o = openTurn(cwd, h.session_id), id = ctx.offered && taskOpenId(home, ctx.offered) ? ctx.offered : o?.next || ctx.ids?.next;
+  let o = openTurn(cwd, h.session_id);
+  if (!o) { try { markOpen(cwd, h.session_id, ctx.taskPrompts?.[0] || '', new Date(), agent.name, null, h.transcript_path || null, { quick: ctx.records || [] }); o = openTurn(cwd, h.session_id); } catch (e) { logHookError('order open', e); } } // the project's memory was born after the prompt: the task gets its number here
+  const id = ctx.offered && taskOpenId(home, ctx.offered) ? ctx.offered : o?.next || ctx.ids?.next;
   adoptPlans(home.dir);
   return id ? writeOrder(home.dir, { id, level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, files: orderFiles(files, home.root), by: orderBy(agent.name, ctx.inputs?.model) }) : null;
 }
@@ -1667,20 +1662,20 @@ const OWED_NOW = {
   subtasks: () => '',
 };
 // The order as soon as there is a plan: at the task's first change, before any check runs.
-export function openOrder(h, agent) {
+export function openOrder(h, agent, files = []) {
   const cwd = pinnedCwd(h.session_id, h.cwd || process.cwd(), Date.now(), { write: false }), home = projectHome(cwd);
   if (!fs.existsSync(home.memory)) return null;
   const records = readRecords(home.log), start = taskStart(records, h.session_id), lines = readTurns((bytes) => agent.read(h, bytes), 3, 4 * 1024 * 1024, undefined, start);
   const { turn, ctx } = turnContext({ h, agent, cwd, home, lines, since: sessionStart(records, h.session_id), claimed: null, records, quick: true });
   const said = routedLevel(turn.texts, turn.tools), level = (typeof said === 'number' && said) || ctx.inherited?.level || Number(ctx.taskLevel) || 0;
-  return keepOrder({ agent, cwd, home, ctx, h, level });
+  return keepOrder({ agent, cwd, home, ctx, h, level, files });
 }
 export function owedNow(h, agent, running = '') {
   const cwd = pinnedCwd(h.session_id, h.cwd || process.cwd(), Date.now(), { write: false }), home = projectHome(cwd);
   if (!fs.existsSync(home.memory)) return null;
   const records = readRecords(home.log), start = taskStart(records, h.session_id), lines = readTurns((bytes) => agent.read(h, bytes), 3, 4 * 1024 * 1024, undefined, start);
   const { turn, ctx, all } = turnContext({ h, agent, cwd, home, lines, since: sessionStart(records, h.session_id), claimed: null, records, quick: true });
-  const gaps = cierreGaps(turn, '', all, lines.filter(isPrompt).map(promptText), ctx);
+  const gaps = cierreGaps(turn, '', all, asksIn(lines), ctx);
   if (gaps) try { keepOrder({ agent, cwd, home, ctx, h, level: gaps.level, files: gaps.changed }); } catch (e) { logHookError('tool-hook order', e); }
   if (!gaps || !gaps.S.code.length || Number(gaps.level) < 1) return null;
   const now = shellRuns(running), runs = { suite: runsWholeSuite(running), build: now.some((p) => p.build) };
@@ -1712,7 +1707,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       // read back to the task's start (its first prompt), so a task of many prompts or megabytes keeps its start in view
       const logged = readRecords(home.log); // read once: the task's start, the turn's start and the deferral all come from it
       let lines = readTurns((bytes) => agent.read(h, bytes), 3, 4 * 1024 * 1024, undefined, taskStart(logged, h.session_id));
-      const prompts = lines.filter(isPrompt).map(promptText); // every prompt of this task, read back to its start: a quoted refusal is checked against all of them
+      const prompts = asksIn(lines); // every prompt of this task, read back to its start: a quoted refusal is checked against all of them
       // A turn deferred for a background run that changed files holds its task open (failure 7b, ADR 0060): the prompts after it are the same stretch until a close, so a
       // question asked in between does not end the task with its files unjudged. Read as continuations here; their words stay in `prompts` above.
       try {

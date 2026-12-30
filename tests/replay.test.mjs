@@ -57,9 +57,11 @@ test('(b) lazy loading: a turn that changes nothing is handed no procedures and 
     { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c1', name: 'Skill', input: { skill: 'dept-backend', args: 'L1' } }] } }].map((l) => JSON.stringify(l)).join('\n'));
   const file = path.join(home, 'packed-lever.json');
   const call = (tool, input) => ({ tool_name: tool, tool_input: input, cwd: repo, session_id: 's-lever', transcript_path: transcript });
-  for (const [tool, input] of [['Read', { file_path: path.join(repo, 'src', 'a.mjs') }], ['Grep', { pattern: 'x' }], ['Bash', { command: 'ls src' }], ['Skill', { skill: 'dept-backend' }], ['AskUserQuestion', { questions: [] }]]) {
+  for (const [tool, input] of [['Read', { file_path: path.join(repo, 'src', 'a.mjs') }], ['Grep', { pattern: 'x' }], ['Bash', { command: 'ls src' }], ['Skill', { skill: 'dept-qa', args: 'Q' }], ['AskUserQuestion', { questions: [] }]]) {
     assert.equal(await packContext(call(tool, input), claude, file), null, `${tool}: nothing handed over`);
   }
+  const load = await packContext(call('Skill', { skill: 'dept-backend', args: 'L1' }), claude, file); // a department loading for a change: only the form of the plan, a few words
+  assert.match(load, /\.waymark\/orders\/[^]*before the first change/); assert.doesNotMatch(load, /Waymark procedures|Waymark memory/); assert.ok(load.length < 750, `${load.length}`);
   // the first change brings the procedures once, then each file its own pack
   const first = await packContext(call('Edit', { file_path: path.join(repo, 'src', 'a.mjs') }), claude, file);
   assert.match(first, /Waymark procedures of dept-backend/);

@@ -33,6 +33,15 @@ export const promptText = (d) => {
 // (code.claude.com/docs/en/sessions: the transcript format is internal), so both known markers are checked:
 // isCompactSummary and the summary's opening sentence.
 const COMPACTED = /^\s*This session is being continued from a previous conversation/;
+// A message the user sent while the agent was working goes into the running turn as an attachment, not as a prompt line: it starts no turn, and it is one of the task's asks. → its text or ''.
+export const queuedText = (d) => {
+  const a = d.type === 'attachment' && !d.isSidechain ? d.attachment : null;
+  if (a?.type !== 'queued_command' || (a.commandMode && a.commandMode !== 'prompt')) return '';
+  const text = promptText({ message: { content: a.prompt } }).trim();
+  return /^<(?:task-notification|system-reminder|command-|local-command)/.test(text) ? '' : text;
+};
+// Every ask of these lines, in order: the prompts and what was sent in the middle.
+export const asksIn = (lines) => lines.map((d) => (isPrompt(d) ? promptText(d) : queuedText(d))).filter(Boolean);
 export const isPrompt = (d) => {
   if (d.type !== 'user' || d.isMeta || d.isSidechain || d.isCompactSummary) return false;
   const c = d.message?.content;

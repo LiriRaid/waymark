@@ -3,7 +3,7 @@
 Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the task needs.
 
 ### Git: commit (only when the user asks)
-1. `git status` and `git diff`; never stage unrelated files, build output or secrets.
+1. `git status` and `git diff`; never stage unrelated files, build output or secrets. A change goes with its tests and documentation in the same commit, also in the commits you suggest; a commit of only tests or docs is for a change of only those.
 2. On the default branch with a non-trivial change: create a branch `<type>/<short-kebab-description>` first.
 3. Conventional Commit: `<type>(<scope>): <imperative summary ≤ 72 chars>`, blank line, body with the why. Types: `feat` `fix` `refactor` `perf` `test` `docs` `build` `ci` `chore` `revert`. Breaking: `!` plus `BREAKING CHANGE:` footer.
 4. Add the trailer `Waymark-Task: <task ID>` (the ID the per-prompt hook offered; it links the commit to the task's record) and the attribution lines the session requires, if any.

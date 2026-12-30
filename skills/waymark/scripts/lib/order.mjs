@@ -23,8 +23,8 @@ function boxOf(l) {
   const waits = /espera\s+(?:tu|su|la)\s+(?:prueba|respuesta|visto)/i.test(rest), done = /[xX✔]/.test(m[1]), colon = /:\s*$/.test(clean(title)), proof = clean((rest.match(/^(?:\s*\([^()]*\))*\s*:\s+(.+)$/) || rest.match(/(?:—|--)\s*(.+)$/) || (colon && rest.match(/^\s*(\S.*)$/)))?.[1]) || (done && said ? clean(said) : '');
   return { n: Number(m[3]), id: `T${m[3]}.${m[4]}`, title: clean(title).replace(/:$/, ''), state: waits ? 'waiting' : done ? 'done' : m[1] === '✘' ? 'failed' : 'open', ...(after ? { after } : {}), ...(/a[nñ]adid[ao]/i.test(notes) ? { added: true } : {}), ...(reopened ? { reopened: reopened[1].trim() || 'por ti' } : {}), ...(proof ? { proof } : {}) };
 }
-const KEYS = [[/^que se hace$/, 'what'], [/^donde$/, 'where'], [/^listo cuando$/, 'done'], [/^prueba$/, 'test']];
-const FIELDS = [[/^lo que se pide$/, 'asked'], [/^de que va$/, 'about'], [/^objetivo$/, 'goal'], [/^no cambia$/, 'keeps'], [/^se cumple cuando$/, 'doneWhen'], [/^resultado$/, 'result'], [/^que cambio$/, 'changed'], [/^por$/, 'by']];
+const KEYS = [[/^que se hace$/, 'what'], [/^donde$/, 'where'], [/^listo cuando$/, 'done'], [/^prueba$/, 'test'], [/^riesgo$/, 'risk']];
+const FIELDS = [[/^lo que se pide$/, 'asked'], [/^de que va$/, 'about'], [/^objetivo$/, 'goal'], [/^no cambia$/, 'keeps'], [/^se cumple cuando$/, 'doneWhen'], [/^riesgo$/, 'risk'], [/^resultado$/, 'result'], [/^que cambio$/, 'changed'], [/^por$/, 'by']];
 const SECTIONS = [[/^tareas$/, 'tasks'], [/^decisiones$/, 'decisions'], [/^(?:lo que reviso el juez|juicio)$/, 'judge'], [/^evidencia$/, 'evidence'], [/^aprendido$/, 'learned'], [/^sigue$/, 'next'], [/^commits(?: hechos)?$/, 'commits'], [/^tus mensajes$/, 'messages'], [/^archivos$/, 'files']];
 const pick = (list, name) => list.find(([re]) => re.test(fold(name)))?.[1];
 const MARK = { '✔': 'done', '✘': 'failed' };
@@ -73,7 +73,7 @@ export function readPlan(text, n, own = false) {
       if (flat && flat[1] === 'Juicio') for (const b of flat[2].split(/\s+·\s+/)) { const j = pointOf(b); if (j) points.set(j.id, { ...points.get(j.id), ...j }); }
       else if (flat && flat[1] !== 'Resultado') p[flat[1] === 'Evidencia' ? 'evidence' : 'learned'] = [flat[2].trim()];
       const kv = l.match(/^([ \t]*)[-*][ \t]+([^:]{3,16}):[ \t]*(.+)$/), key = kv && pick(KEYS, kv[2]);
-      if (key && kv[1].length >= 2 && sub) subs.get(sub)[key] = kv[3].trim();
+      if (key && key !== 'risk' && kv[1].length >= 2 && sub) subs.get(sub)[key] = kv[3].trim();
       else if (key && mine && !kv[1].length) p[key] = kv[3].trim();
       else if (sub && /^[ \t]{2,}[-*][ \t]/.test(l)) { const s = subs.get(sub), more = `  ${l.trim().replace(/^\*/, '-')}`; if (!s.more?.includes(more)) s.more = [...(s.more || []), more]; } // a line of a subtask in the agent's own words
       else if (mine && (!x.in || (x.in.key && !/^[ \t]*[-*][ \t]/.test(l)) || (x.in.key === 'tasks' && !/T\d+\.\d+/.test(l))) && !flat && l.trim() && !/^\s*<!--/.test(l) && !/^[ \t>]*[-*]?[ \t]*(?:\*\*)?(?:Decid[ií]|Necesito que elijas):/.test(l)) p.loose.push(l.trim());
@@ -146,7 +146,7 @@ const mark = (j) => (j.state === 'done' ? '✔ ' : j.state === 'failed' ? '✘ '
 // What has not happened yet is not written: a part with nothing in it does not appear.
 function render(p) {
   const field = (k, v) => (v ? `**${k}:** ${v}` : null), section = (k, l) => (l?.length ? `\n**${k}**\n${l.map((x) => (/^\s*- /.test(x) ? x : `- ${x}`)).join('\n')}` : null);
-  return `${[`# ${p.id} · ${p.title || 'sin título'}`, field('Por', p.by), field('Lo que se pide', p.asked), field('De qué va', p.about), field('Objetivo', p.goal), field('No cambia', p.keeps), field('Se cumple cuando', p.doneWhen),
+  return `${[`# ${p.id} · ${p.title || 'sin título'}`, field('Por', p.by), field('Lo que se pide', p.asked), field('De qué va', p.about), field('Objetivo', p.goal), field('No cambia', p.keeps), field('Se cumple cuando', p.doneWhen), field('Riesgo', p.risk),
     ...(p.subtasks.length ? [] : [p.what && `- Qué se hace: ${p.what}`, p.where && `- Dónde: ${p.where}`, p.done && `- Listo cuando: ${p.done}`]),
     p.result ? `\n**Resultado:** ${/^hecho/i.test(p.result) ? '✔' : /^bloqueado/i.test(p.result) ? '✘' : '▶'} ${p.result.replace(/^[✔✘▶]\s*/, '')}` : null, field('Qué cambió', p.changed),
     section('Tareas', p.subtasks.map(subLine)), section('Decisiones', p.decisions.map((d) => `${d.kind === 'ask' ? 'Necesito que elijas' : 'Decidí'}: ${d.text}`)),

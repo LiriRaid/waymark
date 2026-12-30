@@ -342,3 +342,13 @@ test('5: whether the orders are shared is asked once, at the first large task; t
   hook('rule0-hook.mjs', d, 's-w', [user('comparte las órdenes')], { hook_event_name: 'UserPromptSubmit', prompt: 'comparte las órdenes' }); assert.equal(sharePref(m), 'yes'); assert.equal(fs.readFileSync(m, 'utf8').match(/Orders shared/g).length, 1);
   assert.equal(shareSaid('deja de compartirlas'), 'no'); assert.equal(shareSaid('ordena la lista'), null);
 });
+
+test('9: the risk the plan names stays in the order, as a field at L2 and as a line at L1 (2.0.25)', async () => {
+  const { writeOrder, readPlan } = await import(`file://${path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'waymark', 'scripts', 'lib', 'order.mjs')}`), d = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-risk-'));
+  try {
+    const put = (id, text) => { writeOrder(d, { id, level: 2, prompts: ['x'], texts: [text] }); return writeOrder(d, { id, level: 2, prompts: ['x'] }).text; };
+    assert.match(put('2026-12-30 · T1', '# T1 · a\n**Objetivo:** b\n**Riesgo:** cambia la API que usa el front\n\n**Tareas**\n- [ ] **T1.1 · c**\n  - Riesgo: borra filas'), /\*\*Riesgo:\*\* cambia la API que usa el front[^]*T1\.1 · c\*\*\n {2}- Riesgo: borra filas/);
+    const l1 = put('2026-12-30 · T2', '# T2 · a\n**Objetivo:** b\n- Qué se hace: c\n- Riesgo: toca los permisos');
+    assert.match(l1, /Riesgo:(?:\*\*)? toca los permisos/); assert.equal(readPlan(l1, 2).risk, 'toca los permisos');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

@@ -72,7 +72,7 @@ Trigger: `W check` reports `agents: … no Waymark adapter` (an agent in `agents
 ### Documentation of a task
 1. Search README, `docs/`, CHANGELOG and comments for each file, command, option and exported name the task touches.
 2. Something new: extend the page that covers it; a new page only when none does, of one Diátaxis type, linked from the README.
-3. Something changed: correct every line that is no longer true. Something gone: delete the text, the page and the links that describe it.
+3. Something changed: correct every line that is no longer true. Something gone: delete the text, the page and the links that name it. Same commit.
 4. History stays: a released CHANGELOG entry or an accepted ADR is never edited or deleted; another ADR supersedes it.
 5. An ADR is for a large or structural decision (L3, `dept-architecture`); any other change, only its documentation. Use the project's doc language.
 6. Nothing → `Documentación: nada ← <why>` in the plan or the Cierre.

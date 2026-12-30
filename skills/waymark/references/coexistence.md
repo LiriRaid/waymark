@@ -82,7 +82,7 @@ Frameworks: acme-orch · markers acme-orch:persona, acme-orch:memory, acme-orch:
 ## Fallback
 - review.diff (Cierre → Review) → review-readability; pre-PR on auth/update/security/payments or >400 lines → the 4 reviews in parallel.
 - L3 plan → SDD (explore → propose → spec/design → tasks → apply → verify → archive), artifacts in engram.
-- When stuck (2nd failed attempt) → judgment-day. Structural questions (Q) → CodeGraph first.
+- When stuck (3rd failed fix) → judgment-day. Structural questions (Q) → CodeGraph first.
 
 ## Resolved
 - First text of the turn → Waymark opener; persona applies to the rest of the reply.

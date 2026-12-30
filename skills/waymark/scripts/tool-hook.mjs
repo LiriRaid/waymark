@@ -14,6 +14,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
 import { orderFile, readPlan } from './lib/order.mjs';
+import { riskOf } from './lib/plan.mjs';
 import { spokenHosts } from './lib/browse.mjs';
 import { singleRound, RUNS_EGO, eyesRefusal, requestRefs, memoryHosts } from './eyes.mjs';
 import { findSecrets, maskSecrets } from './provenance/secrets.mjs';
@@ -538,8 +539,8 @@ export function advice(hook, agent) {
   const text = checkDecision(c.command !== undefined ? { command: c.command } : files[0], lines, session, undefined, project);
   return text ? text + agent.note(SKILLS_DIR) : '';
 }
-// An L1 about to change a delicate file (routine.json risk: permissions, payments, migrations, deployment) is told before the change, once per task: the level is said now, with its
-// reason, and never decided at the end (docs/adr/0095). → the advice, or ''.
+// A task about to change a delicate file (routine.json risk: permissions, payments, migrations, deployment) is told before the change, once: its risk is named now and never decided at
+// the end (docs/adr/0095, 0101). Not when the plan in its order already names one. → the advice, or ''.
 export function delicateAdvice(hook, agent, stateFile = path.join(waymarkHome(), '.delicate.json')) {
   const c = agent.call(hook), cwd = hook.cwd || process.cwd();
   const files = c?.command !== undefined ? (changesProject(c.command) ? commandFiles(c.command, cwd) : []) : c?.files || [];
@@ -549,13 +550,15 @@ export function delicateAdvice(hook, agent, stateFile = path.join(waymarkHome(),
   const session = hook.session_id || 'unknown', project = pinnedCwd(session, cwd, Date.now(), { write: false });
   let since = 0;
   try { since = taskStart(readRecords(projectHome(project).log), session); } catch {}
-  if (Number(routeOf(hook, agent, since).level) !== 1) return '';
+  const level = Number(routeOf(hook, agent, since).level);
+  if (!(level >= 1)) return '';
   const seen = readJson(stateFile, {}), key = `${session}:${since}`;
   if (seen[key]) return '';
+  try { if (riskOf(orderRead(orderOfTurn(project, session)?.file || ''))) return ''; } catch {}
   for (const [k, at] of Object.entries(seen)) if (Date.now() - at > 7 * 86400000) delete seen[k];
   seen[key] = Date.now();
   try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return ''; }
-  return `Waymark: this L1 is about to change ${path.basename(hot)}, a delicate file (permissions, payments, data or deployment). If it changes how it behaves, say it now in one line, "Sube a L2: <why>", and name the risk; if it does not, go on: the task is judged with the level it says. The change goes on.`;
+  return `Waymark: this L${level} is about to change ${path.basename(hot)}, a delicate file (permissions, payments, data or deployment). If it changes how it behaves, name it now in one line, "Riesgo: <what, for whom>", and have the plan judged (judgement: ${level === 3 ? 'two judges' : 'one judge'}); if it does not, go on. The change goes on.`;
 }
 // What the task still owes, told when the agent checks its work after changing code: the same reading the end of the turn makes (stop-hook.mjs owedNow), while there is still
 // time to do it. A list already said is not said again, and three are the most a task hears. → the text, or ''.
@@ -687,8 +690,8 @@ function handOnLoad(dept, session, since, file) {
 // The plan is written in the task's work order before the first change, and the hook shows it to the user (docs/adr/0099): the long text an agent writes between two calls may reach
 // neither the user nor the transcript (the 5.6 models leave a one-line summary of it). Said when the department loads, and again at the first change of a task that has none.
 const planForm = (level, t) => (Number(level) >= 2
-  ? `# ${t} · <title>\n**Lo que se pide:** <…>\n**Objetivo:** <…>\n**No cambia:** <…>\n\n**Tareas**\n- [ ] **${t}.1 · <title>**\n  - Dónde: <files>\n  - Listo cuando: <what can be checked>\n- [ ] **${t}.2 · <title>**\n  - …`
-  : `# ${t} · <title>\n**Objetivo:** <…>\n- Qué se hace: <…>\n- Dónde: <files>\n- Listo cuando: <what can be checked>`);
+  ? `# ${t} · <title>\n**Lo que se pide:** <…>\n**Objetivo:** <…>\n**No cambia:** <…>\n**Riesgo:** <data, security, a contract others use, concurrency, deploy, payments or untested behavior: which, for whom | ninguno ← why>\n\n**Tareas**\n- [ ] **${t}.1 · <title>**\n  - Dónde: <files>\n  - Listo cuando: <what can be checked>\n- [ ] **${t}.2 · <title>**\n  - …`
+  : `# ${t} · <title>\n**Objetivo:** <…>\n- Qué se hace: <…>\n- Dónde: <files>\n- Listo cuando: <what can be checked>\n- Riesgo: <only if there is one: which, for whom>`);
 // The order this turn's task writes in, and whether it has its plan. → { file, t, planned } or null
 function orderOfTurn(cwd, session) {
   const home = projectHome(cwd);
@@ -777,7 +780,7 @@ const UI_FILE = /\.(?:html?|css|scss|sass|less|vue|svelte|jsx|tsx)$|\.component\
 // The way of working of each level (docs/adr/0071), handed with the first change: L1 is one task with its related tests; L2 and L3 are a parent task whose subtasks
 // (T<n>.1, T<n>.2) run one at a time, each with its specs seen red in one run before its code; the whole suite only at the end of an L3 or when something shared changed; the commits are
 // suggested by function and made on the user's yes, never a push or a pull request.
-const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function, what was added in the middle in its own, every changed file in one), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
+const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function, with its tests and its documentation in that same commit, what was added in the middle in its own, every changed file in one), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
 const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need, make the edits of a task in one response, and write no text between calls: it may not reach the user. The plan goes in the work order; the decisions and the finished subtasks, in the Cierre.';
 const flowText = (level) => (Number(level) === 1
   ? `At L1 the close asks for: one task, no subtasks; write the tests of the change first and run only the related tests (the files you changed), never the whole suite; then the gate of the touched files. ${FEW} ${COMMITS}`
@@ -786,8 +789,8 @@ export function owedAtClose(files, level = 2) {
   if (Number(level) <= 1) return flowText(1);
   const flow = flowText(level);
   const items = ['the project gate after your last change (typecheck, lint of the touched files; the full gate and the build once, at the very end)', 'a spec next to the code you change, run before the code it tests',
-    'code-review once, when the whole task is complete, in the foreground (a background run defers the turn), with the points J1 … to answer; a low-risk L2 whose points its tests prove needs none', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser (ego first; without it your own browser panel, then the project\'s Playwright, then `W look`), one line per element of a screenshot, in one pass at the end: one script that measures every element and tries the operation; a look before that only for a doubt that stops you. With ego, ONE space for the whole task, closed by you when it is complete; the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Cierre with the same list of tasks, each box with its proof'];
-  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on, with what it adds in its place (a line more in a subtask that is left, or a box of its own marked "(añadido)"): it is not the end.\n${flow}`;
+    'code-review once, only for a risk you can name (the plan\'s "Riesgo:" line, or a delicate path), when the whole task is complete, in the foreground (a background run defers the turn), with the points J1 … to answer; after its fixes, look again only at what they changed and what uses it; with no risk its tests prove it', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser (ego first; without it your own browser panel, then the project\'s Playwright, then `W look`), one line per element of a screenshot, in one pass at the end: one script that measures every element and tries the operation; a look before that only for a doubt that stops you. With ego, ONE space for the whole task, closed by you when it is complete; the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Cierre with the same list of tasks, each box with its proof'];
+  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then, if it is due, code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on, with what it adds in its place (a line more in a subtask that is left, or a box of its own marked "(añadido)"): it is not the end.\n${flow}`;
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {

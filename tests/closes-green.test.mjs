@@ -108,11 +108,14 @@ test('8: a task is judged with the level it said: a delicate file in an L1 asks 
   assert.ok(rec.findings.some((f) => /critical path|delicate/.test(f)));
 });
 
-test('8: before the first change of a delicate file in an L1 the agent is told, once, to raise the level or say why not', () => {
+test('8, 9: before the first change of a delicate file the agent is told, once and at every level, to name its risk, unless its plan already does', () => {
   const d = repo({ 'src/auth/session.mjs': 'export const s = 1;\n' }), s = `s${++n}`, lines = open(1).flat();
-  assert.match(tool(d, lines, 'Edit', { file_path: path.join(d, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }, s).additionalContext || '', /session\.mjs[^]*sube a L2/i);
-  assert.doesNotMatch(tool(d, lines, 'Edit', { file_path: path.join(d, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }, s).additionalContext || '', /sube a L2/i);
-  assert.doesNotMatch(tool(d, open(2).flat(), 'Edit', { file_path: path.join(d, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }).additionalContext || '', /sube a L2/i, 'an L2 already has its judge');
+  assert.match(tool(d, lines, 'Edit', { file_path: path.join(d, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }, s).additionalContext || '', /session\.mjs[^]*Riesgo: </);
+  assert.doesNotMatch(tool(d, lines, 'Edit', { file_path: path.join(d, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }, s).additionalContext || '', /delicate file/);
+  for (const l of [2, 3]) assert.match(tool(d, open(l).flat(), 'Edit', { file_path: path.join(d, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }).additionalContext || '', /delicate file/, `L${l} has no judge by its level`);
+  const named = repo({ 'src/auth/session.mjs': 'export const s = 1;\n' }); fs.mkdirSync(path.join(named, '.waymark', 'orders'), { recursive: true });
+  fs.writeFileSync(path.join(named, '.waymark', 'orders', `${day}-T1.md`), '# T1 · a\n**Objetivo:** b\n**Riesgo:** cierra la sesión de quien ya entró\n');
+  assert.doesNotMatch(tool(named, open(2).flat(), 'Edit', { file_path: path.join(named, 'src/auth/session.mjs'), old_string: 'a', new_string: 'b' }).additionalContext || '', /delicate file/, 'the plan names it');
 });
 
 test('8: the level goes up or down in the middle when it is said with its reason, and the task is judged with the last one', () => {
@@ -130,7 +133,7 @@ test('8: a question that changed files is judged as the smallest task, not as an
 
 // ---- in time ----
 test('8: with code changed, the first check the agent runs brings the short list of what the task still owes, before it closes', () => {
-  const d = repo({ 'scripts/gate-tests.mjs': '' }), s = `s${++n}`, lines = [...open(3), say('Decidí: a ← b'), edit(d, 'src/orders.mjs')].flat();
+  const d = repo({ 'scripts/gate-tests.mjs': '' }), s = `s${++n}`, lines = [...open(3), say('Decidí: a ← b'), say('Riesgo: cambia el total que lee la factura'), edit(d, 'src/orders.mjs')].flat();
   const text = tool(d, lines, 'Bash', { command: 'node --check src/orders.mjs' }, s).additionalContext || '';
   assert.match(text, /still owes/); assert.match(text, /suite/i); assert.match(text, /code-review/); assert.match(text, /orders\.test\.mjs/);
   assert.ok(text.match(/still owes[^]*/)[0].length < 1200, `short: ${text.length}`);

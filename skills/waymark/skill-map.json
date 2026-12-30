@@ -179,8 +179,8 @@
         "dept-product"
       ],
       "capability": "review.judge, plan.judge",
-      "when": "Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out",
-      "level": "L2"
+      "when": "Blind agents judge a plan that names a risk, a decision with several reasonable options, or a finished change in depth; one verdict comes out",
+      "level": "L1"
     },
     "loading-states": {
       "type": "skill",

@@ -33,14 +33,14 @@ function close(steps, reply = cierre(), ctx = {}) {
 const step = (g, id) => g.steps.find((s) => s.id === id);
 const PLAN = 'Subtareas: T1.1 índice · T1.2 consulta\nJuicio: J1 la consulta usa el índice · J2 la respuesta tiene la misma forma';
 
-test('level: an L1 of several files with a small diff stays L1; a critical path or a change over the risk limits is written down with why, and the level stays the one it said (2.0.25)', () => {
+test('level: an L1 of several files with a small diff stays L1; a critical path is written down with why, a size never, and the level stays the one it said (2.0.25)', () => {
   const l1 = (...x) => close([route('L1'), skill('dept-backend'), ...x]);
   const small = l1(...['a', 'b', 'c', 'd'].map((f) => edit(`src/${f}.ts`, 5)));
   assert.equal(small.level, 1); assert.equal(small.observed.raised, undefined);
   const hot = l1(edit('db/migrate/001_orders.ts'));
   assert.equal(hot.level, 1); assert.match(hot.observed.raised, /critical path 001_orders\.ts/); assert.ok(hot.findings.some((f) => /risk of an L2/.test(f)));
-  assert.match(l1(edit('src/a.ts', 140)).observed.raised, /140 lines > 100/);
-  assert.match(l1(...'abcde'.split('').map((f) => edit(`src/${f}.ts`))).observed.raised, /5 files > 4/);
+  assert.equal(l1(edit('src/a.ts', 140)).observed.raised, undefined, 'lines are no risk');
+  assert.equal(l1(...'abcde'.split('').map((f) => edit(`src/${f}.ts`))).observed.raised, undefined, 'files are no risk');
 });
 
 test('level: tests and docs are no risk, a refused edit changed nothing, and a declared L2 or L3 is never lowered', () => {
@@ -81,7 +81,7 @@ test('testigo Juicio: ⚠, never a failure, when it did not run, ran late, launc
   assert.match(why([say(PLAN), edit()]), /no judgement/);
   assert.match(why([say(PLAN), edit(), skill('judgement'), judge()]), /after the first code change/);
   assert.match(why([say(PLAN), skill('judgement'), edit()]), /launched no judge/);
-  assert.match(why([say('Subtareas: T1.1 a · T1.2 b'), skill('judgement'), judge(), edit()], cierre()), /no checkable point/);
+  assert.match(why([say('Subtareas: T1.1 a · T1.2 b\nRiesgo: cambia la respuesta que usa el front'), skill('judgement'), judge(), edit()], cierre()), /no checkable point/);
   assert.match(why([say(PLAN), skill('judgement'), judge(), edit()], cierre('Juicio: J1 ✔ visto en a:1 · J2 ✔\n')), /J2/, 'a mark with no evidence answers nothing');
 });
 
@@ -100,7 +100,8 @@ test('the points of a plan file count too, and the ones of an earlier turn of th
   const g = close([route('L3'), call('Write', { file_path: file, content: '## Juicio\n- J1 el índice existe\n' }), skill('judgement'), judge(), judge(), edit()], all);
   assert.equal(step(g, 'judgement').pass, true); assert.equal(g.observed.judgement.plan, 'file'); assert.equal(g.observed.judgement.judges, 2);
   assert.ok(!g.findings.some((f) => /one judge/.test(f)));
-  assert.ok(close([route('L3'), say(PLAN), skill('judgement'), judge(), edit()], all).findings.some((f) => /one judge/.test(f)), 'an L3 asks for two');
+  const l3 = (plan) => close([route('L3'), say(plan), skill('judgement'), judge(), edit()], all).findings.some((f) => /one judge/.test(f));
+  assert.equal(l3(`${PLAN}\nRiesgo: borra las filas viejas sin copia`), true, 'an L3 with a risk asks for two'); assert.equal(l3(PLAN), false, 'with only a decision, one is enough');
   assert.match(step(close([route('L2'), skill('judgement'), judge(), edit()], cierre(), { taskTexts: [PLAN] }), 'judgement').why.join(' '), /J1, J2/);
 });
 
@@ -189,9 +190,65 @@ test('the texts say it once each: levels, plan template, judges by level, the re
   const parts = ['Lo que se pide:', 'Objetivo:', 'No cambia:', 'Se cumple cuando:', 'T<n>.1 ·', 'Encontrado', 'Documentación', 'Decisiones', 'Lo que revisó el juez'].map((x) => tpl.indexOf(`**${x}`));
   assert.ok(parts.every((x, i) => x > (parts[i - 1] ?? 0)), 'its parts, in order');
   assert.match(l2, /plan\.template\.md/); assert.match(l3, /\.waymark\/orders\//);
-  assert.match(read('judgement', 'SKILL.md'), /one judge/i); assert.match(read('dept-review', 'procedures.md'), /J1 ✔/);
+  assert.match(read('judgement', 'SKILL.md'), /third only when/i); assert.match(read('dept-review', 'procedures.md'), /J1 ✔/);
   assert.match(read('dept-qa', 'procedures.md'), /RED[^]*GREEN[^]*REFACTOR/);
   assert.match(read('browser-verify', 'modes', 'eyes.md'), /one script/);
   const claim = JSON.parse(read('waymark', 'routine.json')).testigos.find((t) => t.id === 'judgement');
   assert.equal(claim.enforce, 'record');
+});
+
+// ---------- 2.0.25 · point 9 (docs/adr/0101): a judge and a review come out for a risk that can be named, never for a size or a level ----------
+const SUBS = 'Subtareas: T1.1 a · T1.2 b', RISK = 'Riesgo: cambia la respuesta de la API que usa el front';
+
+test('9: a plan with no named risk owes no judge and no review, at L2 and at L3, whatever its size', () => {
+  for (const l of ['L2', 'L3']) for (const plan of [SUBS, `${SUBS}\n**Riesgo:** ninguno ← lo cubren las pruebas`, `${SUBS}\n- Riesgo: bajo`, `${SUBS}\nRiesgo: alto`, `${SUBS}\nRiesgo: <cuál, para quién>`]) {
+    const g = close([route(l), say(plan), ...'abcdef'.split('').map((f) => edit(`src/${f}.ts`, 60))]);
+    assert.equal(step(g, 'judgement').applies, false, `${l} ${plan}`); assert.equal(step(g, 'review').applies, false, `${l} ${plan}`);
+  }
+});
+
+test('9: a named risk owes its judge at every level and the review at L2 and L3; it is ⚠ when missing, never a failure', () => {
+  for (const [l, review] of [['L1', false], ['L2', true], ['L3', true]]) {
+    const g = close([route(l), say(`${SUBS}\n${RISK}`), edit()]), s = step(g, 'judgement');
+    assert.equal(s.applies, true, l); assert.equal(s.pass, false); assert.equal(s.unfinished, true); assert.match(s.why.join(' '), /cambia la respuesta de la API/);
+    assert.equal(step(g, 'review').applies, review, l);
+  }
+  const ok = close([route('L1'), say(`${SUBS}\n- ${RISK}\nJuicio: J1 conserva los campos`), skill('judgement'), judge(), edit()], cierre('Juicio: J1 ✔ visto en a:1\n'));
+  assert.equal(step(ok, 'judgement').pass, true); assert.match(ok.observed.judgement.risk, /cambia la respuesta/);
+  assert.equal(step(close([route('L2'), say(`${SUBS}\n${RISK}`), say('**Riesgo:** ninguno ← el campo no lo lee nadie'), edit()]), 'judgement').applies, false, 'the last word counts');
+  assert.match(Plan.riskOf('Riesgo: alto, borra las filas sin copia'), /borra las filas/); assert.equal(Plan.riskOf('Riesgo: bajo, lo cubren las pruebas'), '');
+  const late = close([route('L2'), call('Write', { file_path: `${DIR}/.waymark/orders/2026-12-29-T1.md`, content: '# T1 · x\n**Riesgo:** ninguno ← solo texto\n' }), say('Riesgo: cierra las sesiones abiertas'), edit()]);
+  assert.match(late.observed.judgement.risk, /cierra las sesiones/, 'named in the chat after the plan was written');
+  const file = `${DIR}/.waymark/orders/2026-12-29-T1.md`, write = (r) => call('Write', { file_path: file, content: `# T1 · x\n**Riesgo:** ${r}\n` }), after = (r) => step(close([route('L2'), write(r), edit('src/auth/a.ts'), say('Riesgo: cierra las sesiones abiertas\nJuicio: J1 conserva la sesión'), skill('judgement'), judge()], cierre('Juicio: J1 ✔ visto en a:1\n')), 'judgement');
+  assert.equal(after('ninguno ← solo texto').pass, true, 'a risk found while building is judged when it is found'); assert.match(after('cierra las sesiones abiertas').why.join(' '), /after the first code change/, 'one the plan knew is not');
+  assert.match(Plan.riskOf('Riesgo: no se puede deshacer el borrado'), /no se puede deshacer/, 'a risk that starts with no');
+  assert.equal(step(close([route('L2'), say(SUBS), edit('db/migrate/001.ts')]), 'review').applies, true, 'a critical path is a risk with its name');
+});
+
+test('9: the risk of the plan file counts, and what the hook says at the first change asks for no judge by level', () => {
+  const file = `${DIR}/.waymark/orders/2026-12-29-T1.md`;
+  const g = close([route('L2'), call('Write', { file_path: file, content: `# T1 · x\n**${RISK.replace(':', ':**')}\n\n**Tareas**\n- [ ] **T1.1 · a**\n` }), edit()]);
+  assert.match(g.observed.judgement.risk, /cambia la respuesta/); assert.equal(step(g, 'judgement').applies, true);
+  for (const l of [2, 3]) assert.match(H.owedAtClose(['src/a.ts'], l), /only for a risk you can name/);
+  for (const l of [1, 2, 3]) assert.match(H.owedAtClose(['src/a.ts'], l), /its tests and its documentation in that same commit/);
+});
+
+test('9: no text asks for a judge or a review by level or size, nor contradicts another', () => {
+  const dir = path.join(SKILLS, '..'), files = ['README.md', 'docs/permissions-and-decisions.md', ...fs.readdirSync(SKILLS, { recursive: true }).map((f) => `skills/${String(f).replace(/\\/g, '/')}`).filter((f) => /\.(?:md|mjs|json)$/.test(f))];
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /one judge at L2|two (?:judges )?at L3|L2 \(one judge\)|L3 \(two\)|\(two in an L3 or on|two-strike|2nd failed|second failed attempt|over the `?risk`? limits/i, f);
+  const block = read('waymark', 'templates', 'instructions.md'), stuck = read('waymark', 'references', 'protocol', 'stuck.md');
+  assert.match(block, /3rd failed fix of one cause/); assert.match(stuck, /third failed fix/i);
+  assert.match(block, /short "sí"/); assert.match(block, /Never end a turn announcing/);
+  assert.match(read('dept-review', 'procedures.md'), /only what the fixes changed and what uses it/);
+  assert.match(read('dept-devops', 'procedures.md'), /tests and (?:its )?documentation in the same commit/);
+  assert.match(read('waymark', 'templates', 'plan.template.md'), /\*\*Riesgo:\*\*/);
+});
+
+test('9: a short yes after a proposal is told as the yes to all its necessary steps; after a plain report, or in a longer message, it is not', () => {
+  const said = (prompt, reply) => R0.yesLine(prompt, reply);
+  for (const p of ['sí', 'Si.', 'dale', 'ok, hazlo', 'sí, adelante!', 'go ahead']) assert.match(said(p, 'Puedo mover el filtro y su prueba. ¿Lo hago?'), /necessary steps/, p);
+  assert.match(said('sí', 'Hecho. ¿Funciona como esperabas?'), /starts nothing new/);
+  assert.equal(said('sí', 'Listo, el filtro quedó movido.'), '');
+  assert.equal(said('sí, pero sin tocar la API', '¿Lo hago?'), '', 'its own words say more');
+  assert.equal(said('', '¿Lo hago?'), '');
 });

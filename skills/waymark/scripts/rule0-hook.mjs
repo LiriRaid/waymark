@@ -365,6 +365,10 @@ export function leftLine(records, session, now = Date.now()) {
 export const NOTIFICATION = /^\s*<task-notification>/;
 export const NOTIFICATION_NOTE = 'Waymark: this message is a background task\'s result, not a new request: it continues the task in progress. Do not write a routing line (no "Waymark → Q") and no new Cierre for it; use the result in that task, and apply what it finds as part of it.';
 
+// A short yes ("sí", "dale", "ok, hazlo") to a reply that ended proposing something: it answers that proposal, with every step it needs (docs/adr/0101). → what the agent is told, or ''.
+const GO = String.raw`(?:s[ií]|yes|yep|sure|ok(?:ay)?|vale|dale|claro|adelante|hazlo|h[aá]galo|perfecto|de\s+acuerdo|procede|go\s+ahead|do\s+it)`, SHORT_YES = new RegExp(String.raw`^\s*${GO}(?:[\s,.;]+${GO})*\s*[.!]*\s*$`, 'iu');
+export const yesLine = (prompt, reply) => (SHORT_YES.test(String(prompt || '')) && endsAsking(reply) ? ' This short yes answers how your last reply ended. If you proposed something, it accepts it with all its necessary steps: do them now, to the end, without asking for each one. Ask only for what the proposal did not say and is the user\'s (it cannot be undone, or it leaves the machine). If you only asked whether it works, it starts nothing new.' : '');
+
 // The number of the task this session has open: the one of the order it goes on with, when it took one up.
 const idNow = (cwd, session) => { const o = openTurn(cwd, session); return o?.goesOn && o.followUp ? o.followUp : o?.next; };
 // The order of the task this session has open, as its last hook left it, or null.
@@ -441,13 +445,14 @@ export function reminder(hook, agent) {
   try { cap = softCapLine(hook, agent, cwd, mark, Date.now(), undefined, lines, { level: Number(inheritedRoute(lines)?.level) || 0 }); } catch (e) { logHookError('rule0-hook soft cap', e); } // the task's start is the first prompt's mark, kept by later prompts of the same task
   let owned = '';
   try { owned = ownedOffer(hook.prompt, fs.readFileSync(projectHome(cwd).memory, 'utf8')); } catch {}
-  let change = '', browse = '';
+  let change = '', browse = '', go = '';
+  try { go = yesLine(hook.prompt, replyText(lines)); } catch (e) { logHookError('rule0-hook yes', e); }
   try { browse = browseLine(hook.prompt); } catch (e) { logHookError('rule0-hook browse', e); }
   try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number((String(goesOn && idNow(cwd, session)) || '').match(/T(\d+)/)?.[1] || String(ids).match(/ID: (?:new )?[^;.]*?T(\d+)/)?.[1]) || '<n>', orderNow(cwd, session)) : ''; } catch (e) { logHookError('rule0-hook added', e); } // a task in progress is routed already: only its first prompt is told
   let quota = '';
   try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
   try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }
-  const text = (st.openedWithWaymark ? short : full) + ids + quota + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
+  const text = (st.openedWithWaymark ? short : full) + ids + quota + go + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
   // an agent whose prompt hook cannot add context (Cursor) keeps it for the turn's first tool result
   // a version published while the session was open: refreshed here too, and said to the user once (docs/adr/0082)
   let tell = '';

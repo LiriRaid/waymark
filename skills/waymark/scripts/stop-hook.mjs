@@ -58,7 +58,7 @@ import { learn } from './learn.mjs';
 import { healthNote } from './lib/health.mjs';
 import { norm, real, exemptPath, repoOf as nearestRepo, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { loadRisk, reviewRisk, raisedBy, editedLines } from './lib/risk.mjs';
-import { PLAN_FILE, judgementOf, judgementGaps } from './lib/plan.mjs';
+import { PLAN_FILE, judgementOf, judgementDue, judgementGaps } from './lib/plan.mjs';
 import { canon, writeOrder, adoptPlans, orderFile, sharePref, setShare, shareAnswer } from './lib/order.mjs';
 import { closeNotice, NEW_SESSION } from './lib/notice.mjs';
 export { closeNotice, NEW_SESSION };
@@ -1003,8 +1003,8 @@ const askedEyes = (S) => asksEyes(S.prompts) || (S.ctx.requests?.images || 0) + 
 function whenOf(S) {
   const { changed, code, committed, ctx, level, near, noBuild, observed, redTests, retried, shellChange, skip, turn, ui } = S;
   const eyesAsked = askedEyes(S);
-  // review proportional to risk (routine.json risk, docs/adr/0027): L3, a sensitive path, or a big change blocks; a small one is recorded as omitted
-  const risk = reviewRisk({ code: S.codeTask, changed: [...changed, ...S.codeTask], level, lines: editedLines(ctx.taskTools?.length ? ctx.taskTools : turn.tools, shellChange), cfg: loadRisk(ctx.root) });
+  // the review is due for a risk that can be named (docs/adr/0101): the one the plan names, or a sensitive path (routine.json risk); any other change is recorded as omitted
+  const risk = reviewRisk({ code: S.codeTask, changed: [...changed, ...S.codeTask], named: S.judgement?.risk, lines: editedLines(ctx.taskTools?.length ? ctx.taskTools : turn.tools, shellChange), cfg: loadRisk(ctx.root) });
   // the review waits for the turn that closes the task: a Cierre that says parcial or bloqueado, or an L3 plan with a step ahead, is not that turn
   const deferred = risk.review && taskOpen(S.reply);
   // what is owed once at the end (the suite, the build, the red proof, the look) is not owed by a task the Cierre leaves unfinished: the turn that closes it owes it
@@ -1020,7 +1020,7 @@ function whenOf(S) {
     // docs/adr/0097: the whole suite only at the end of an L3, or when something shared changed; how many files changed says nothing. The subtasks only when the task declared them
     fullSuite: closes && code.length > 0 && !ctx.noTests && (Number(level) === 3 || !!S.shared),
     subtasksDeclared: declaredSubtasks(S).length > 0,
-    planned: closes && S.codeTask.length > 0 && !!S.judgement && !S.judgement.skipped, // a judgement left out with its reason is a decision, not a gap: the record keeps the reason
+    planned: closes && S.codeTask.length > 0 && judgementDue(S.judgement), // a judgement left out with its reason is a decision, not a gap: the record keeps the reason
     decides: Number(level) >= 2 || (ctx.decisions || []).length > 0 || !!observed.decided?.length || S.camino || S.decision.some((w) => /finding\(s\)/.test(w)), // an L1 with nothing to decide owes no decision
     recalled: observed.memory.searched || observed.memory.late, // the memory is the hook's to hand: one it could not hand is written down, never held against the task
     docsNamed: closes && !!S.drift && S.drift.stale.length + S.drift.touched.length > 0,
@@ -1236,7 +1236,7 @@ function composeSteps(S) {
   if (S.raised) findings.push(`an L1 with the risk of an L2 (${S.raised}): judged as the L1 it said (recorded, not the task's)`);
   const left = (S.judgement?.points || []).filter((p) => p.state === 'failed');
   if (left.length) findings.push(`point(s) of the judgement left open: ${left.map((p) => `${p.id} ✘ ${p.evidence}`).join(' · ').slice(0, 300)}`);
-  if (Number(level) === 3 && S.judgement?.judges === 1) findings.push('the plan of an L3 had one judge: two see more where a mistake is hard to undo');
+  if (Number(level) === 3 && S.judgement?.risk && S.judgement.judges === 1) findings.push(`the plan of an L3 names a risk (${S.judgement.risk}) and had one judge: two see more where a mistake is hard to undo`);
   const proc = steps.find((s) => s.id === 'procedure');
   if (proc?.applies && proc.pass && firstRealChange >= 0 && !observed.procedure.readBeforeChange) { // read only once blocked: too late to guide the change
     const why = 'the owner\'s procedures.md section was read after the task\'s first change';
@@ -1298,12 +1298,11 @@ function raisedLevel(turn, ctx, agentFiles, denied) {
   const code = [...new Set([...agentFiles, ...edits.map((t) => norm(fileOf(t)))])].filter(isCode);
   return code.length ? raisedBy({ code, lines: editedLines(edits), cfg: loadRisk(ctx.root) }) : '';
 }
-// The plan of the task and its judgement, from its calls and its points (lib/plan.mjs). An L1 the hook raised was not planned as an L2: its judgement counts only if it ran.
+// The plan of the task and its judgement, from its calls and its points (lib/plan.mjs). An L1 has one only when its plan names a risk.
 const SEES_AGENTS = new Set(['claude']); // the agents whose transcript shows each sub-agent launched
 function judgedPlan(S) {
   const { ctx, denied, observed, raised, reply, turn } = S;
   if (raised) observed.raised = raised;
-  if (Number(S.level) < 2) return { judgement: null };
   const tools = ctx.stretchTools?.length ? ctx.stretchTools : turn.tools, texts = [...new Set([...(ctx.taskTexts || []), ...turn.texts])].filter((t) => !CIERRE_HEAD.test(String(t).replace(/\*\*|__/g, '')));
   const isCode = (t) => (codeEdit(t) && !denied(t)) || (shell(t) && !t.error && changesProject(t.input.command) && (shellTargets(t.input.command) || []).some((f) => /\.\w+$/.test(f) && !NOT_CODE.test(f))); // an install or a new folder is no code yet
   const planText = (name) => { try { return fs.readFileSync(path.join(ctx.root || ctx.cwd || '', '.waymark', 'orders', `${name}.md`), 'utf8'); } catch {} try { return fs.readFileSync(path.join(ctx.root || ctx.cwd || '', '.waymark', 'plans', `${name}.md`), 'utf8'); } catch { return ''; } };
@@ -1311,7 +1310,8 @@ function judgedPlan(S) {
   // the plan itself, for whoever goes on with the task: its file, or what the chat said that holds its parts
   const file = tools.map((t) => String(t.input?.file_path || t.input?.command || '').match(PLAN_FILE)?.[1]).filter(Boolean).map(planText).filter(Boolean).pop();
   const plan = maskSecrets((file || texts.filter((t) => /^[ \t#*]*(?:Subtareas|Plan|Tareas|Encontrado|Juicio)\b/im.test(t)).join('\n')).replace(/<!--[\s\S]*?-->|^Waymark →.*$/gm, '').trim()).slice(0, 3000);
-  const judgement = found;
+  const judgement = Number(S.level) >= 2 || found?.risk ? found : null;
+  if (Number(S.level) < 2 && !judgement) return { judgement: null };
   if (judgement) observed.judgement = judgement;
   return { judgement, ...(plan ? { plan } : {}), ...(file ? { planFile: file } : {}) };
 }
@@ -1367,7 +1367,7 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
   const reply = full.match(/^[ \t]*##\s*Cierre[\s\S]*/m)?.[0] || full;
   const lineLevel = routedLevel([...turn.texts, full], turn.tools), routed = lineLevel || ctx.inherited?.level || 0; // an unrouted reply inside an open task; `said` is what this turn's line declared
   // The level judged is the one the task said (docs/adr/0095): with its route, or raised or lowered in the middle with its reason ("Sube a L3: …"). What the hook sees otherwise
-  // (a critical path, a size over the `risk` limits) was told before the change and is written down here; it asks nothing new at the end. An explicit L0 keeps its skip for a
+  // (a critical path, a limit the project set) was told before the change and is written down here; it asks nothing new at the end. An explicit L0 keeps its skip for a
   // single file; a Q turn that changed files is the smallest task, or the open one it continues.
   const agentFiles = new Set(turn.tools.filter((t) => EDITS.test(t.name) && !denied(t) && !exempt(fileOf(t))).map((t) => norm(fileOf(t))));
   if (turn.tools.some((t) => shell(t) && changesProject(t.input.command))) for (const f of ctx.gitChanged || []) if (!exempt(f)) agentFiles.add(norm(f));
@@ -1660,7 +1660,7 @@ const OWED_NOW = {
   red: (S) => `${S.observed.tests.notRed.slice(0, 3).join(', ')} was not seen failing before the code: show it in a clean copy (${WAYMARK_CMD} copy HEAD)`,
   eyes: (S) => `the look at the screen after the last change${S.ctx.requests?.images ? `, with one line per element of the ${S.ctx.requests.images} screenshot(s) sent` : ''}`,
   decision: (S, why) => (/finding/.test(why) ? 'the review findings, each with its file:line and what you did' : 'what you decided, one line each: "Decidí: <what> ← <why>"'),
-  judgement: () => 'the judgement of the plan, or why it needs none: "Juicio: omitido (<why>)"',
+  judgement: (S) => `the judgement of the risk the plan names${S.judgement?.risk ? ` (${S.judgement.risk})` : ''}, or why it needs none: "Juicio: omitido (<why>)"`,
   subtasks: () => '',
 };
 // The order as soon as there is a plan: at the task's first change, before any check runs.

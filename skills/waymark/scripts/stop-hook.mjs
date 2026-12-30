@@ -26,7 +26,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { topOf, addedPaths } from './lib/git.mjs';
-import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
+import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
 import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
@@ -47,6 +47,7 @@ import { pushNotes, noteLateCommits, shouldPushNotes, unpushedNotes, defaultRemo
 import { autoPushNotes, pushPref } from './notes-remote.mjs';
 import { saveLearned, saveQuestion, engramInput } from './engram.mjs';
 import { softCapLine } from './rule0-hook.mjs';
+import { noteGrowth } from './lib/growth.mjs';
 import { packedFiles, packedAny, procDelivered, procLate, procHistory } from './lib/packed.mjs';
 import { tagLatency } from './lib/latency.mjs';
 import { commitSignatures } from './verify.mjs';
@@ -1824,6 +1825,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       try { // the task's work order, whole: its hash goes in the record, so a change made after shows (docs/adr/0100)
         if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
       } catch (e) { logHookError('stop-hook order', e); }
+      try { const s = contextSpan(lines, since); noteGrowth(Number(rec.level), s.from, s.to); } catch (e) { logHookError('stop-hook growth', e); } // what a task of this level adds here, for the advice before the next one
       try { appendRecord(cwd, rec); clearStart(h.session_id); clearTaskStart(h.session_id); } catch (e) { logHookError('stop-hook record', e); }
       try { for (const { root, record } of touchedRepos(gaps.changed, home.root, rec, home.slug)) { appendRecord(root, record); refreshTasks(projectHome(root), true); } } catch (e) { logHookError('stop-hook touched', e); } // each other project it changed files in hears of it
       try { expireGrants(rec.id); } catch (e) { logHookError('stop-hook grants', e); } // a permission given for this task ends with it (docs/adr/0045)

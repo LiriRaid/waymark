@@ -102,7 +102,7 @@ Hooks differ by agent, so what Waymark can stop differs too. The tables are gene
 
 | Agent | SessionStart | UserPromptSubmit | PreToolUse | PostToolUse | Stop |
 |---|---|---|---|---|---|
-| Claude Code | yes | yes | yes | — | yes |
+| Claude Code | yes | yes | yes | yes | yes |
 | Codex | yes | yes | yes | — | yes |
 | Gemini CLI | yes | yes | yes | yes | yes |
 | OpenCode | yes | yes | yes | yes | yes |
@@ -498,6 +498,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0099 · The plan and the close are read at a glance](docs/adr/0099-the-plan-and-the-close-are-read-at-a-glance.md)
 - [0100 · Each task has a work order that grows with it](docs/adr/0100-each-task-has-a-work-order-that-grows-with-it.md)
 - [0101 · A judge comes out for a risk that can be named, and the work does not stop for what is authorized](docs/adr/0101-a-judge-comes-out-for-a-risk-that-can-be-named.md)
+- [0102 · What enters the conversation is what the task needs, and a cut never hides an error](docs/adr/0102-what-enters-the-conversation-is-what-the-task-needs.md)
 <!-- adr-index:end -->
 
 ## Contributing back

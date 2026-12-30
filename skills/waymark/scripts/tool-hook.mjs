@@ -684,7 +684,7 @@ function handOnLoad(dept, session, since, file) {
   if (!text) return null;
   all[session] = { ...st, at: Date.now(), procs: [...procsDone, dept], kept: [...new Set([...(st.kept || []), dept])], late: [...(st.late || []), dept], deliveries: [...(st.deliveries || []), { dept, by: 'load', late: true, at: Date.now() }].slice(-8) };
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
-  return `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook when ${dept} loaded: it counts as read, no need to open the file):\n${text}`;
+  return fitted([{ dept, text, file: path.join(SKILLS_DIR, dept, 'procedures.md').replace(/\\/g, '/') }], openTurn(process.cwd(), session)?.prompt || '');
 }
 
 // The plan is written in the task's work order before the first change, and the hook shows it to the user (docs/adr/0099): the long text an agent writes between two calls may reach
@@ -711,7 +711,26 @@ function planShown(hook, agent, after) {
   return t && hasPlan(text, t) ? `Waymark · plan de ${t}\n${text.replace(/^#+[ \t]*T\d+[ \t]*·[ \t]*/, '').replace(/\*\*/g, '').trim().slice(0, 3500)}` : '';
 }
 
-export async function packContext(hook, agent, file = PACKED()) {
+// What a hook hands over reaches the model whole only under 10,000 characters: over it, Claude Code keeps it in a file and shows the first 2 KB (68 of 371 deliveries
+// in 30 days, docs/adr/0102). So the procedures give way: the sections nearest to the ask go in whole and the others are named with their lines.
+export const CONTEXT_CAP = 9600;
+export function fitted(parts, words = '', cap = CONTEXT_CAP) {
+  const at = parts.findIndex((p) => p?.dept), p = parts[at];
+  const join = (procs) => parts.map((x, i) => (i === at ? procs : x)).filter(Boolean).join('\n\n');
+  if (!p) return join('');
+  const whole = join(`Waymark procedures of ${p.dept} (${p.dept}/procedures.md, handed over by the hook: it counts as read, no need to open the file):\n${p.text}`);
+  if (whole.length <= cap) return whole;
+  const lines = p.text.replace(/\n$/, '').split('\n'), starts = lines.flatMap((l, i) => (/^###? /.test(l) ? [i] : []));
+  const secs = starts.map((s, k) => { const to = k + 1 < starts.length ? starts[k + 1] : lines.length, text = lines.slice(s, to).join('\n').trimEnd(); return { name: lines[s].replace(/^#+\s*/, ''), from: s + 1, to, text }; });
+  const wanted = new Set((String(words).toLowerCase().match(/[\p{L}\p{N}]{4,}|\d+/gu) || []).map((w) => w.slice(0, 6)));
+  const near = (s) => { const has = (t) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]{4,}|\d+/gu) || []).map((w) => w.slice(0, 6)).filter((w) => wanted.has(w))).size; return has(s.name) * 5 + has(s.text); };
+  const row = (s) => `- ${s.name} · lines ${s.from}-${s.to}`, open = `Waymark procedures of ${p.dept}, handed over by the hook: the sections nearest to this task. The others are in ${p.file}, at these lines; read the one your task needs before you change its files:`;
+  let room = cap - join(open).length - secs.reduce((a, s) => a + row(s).length + 1, 0) - 2;
+  const fits = new Set();
+  for (const s of [...secs].sort((a, b) => near(b) - near(a) || a.from - b.from)) if (s.text.length + 1 <= room) { fits.add(s); room -= s.text.length + 1; }
+  return join([open, ...secs.filter((s) => !fits.has(s)).map(row), ...secs.filter((s) => fits.has(s)).map((s) => s.text)].join('\n'));
+}
+export async function packContext(hook, agent, file = PACKED(), taken = 0) {
   const c0 = agent.call(hook), cwd = hook.cwd || process.cwd();
   const loaded = deptLoaded(c0);
   if (loaded) {
@@ -755,23 +774,25 @@ export async function packContext(hook, agent, file = PACKED()) {
   const all = readPacked(file);
   for (const [k, v] of Object.entries(all)) if (Date.now() - (v.at || 0) > 7 * 86400000) delete all[k];
   const prev = all[session]?.since === since ? all[session] : null; // what this task's state already holds
-  all[session] = { since, at: Date.now(), files: [...done, ...fresh.map(norm)], procs: [...procsDone, ...(procText ? [dept] : [])], ...(route.level || route.dept ? { route } : {}), late: prev?.late || [],
+  // with the first change of a task: L1 gets its short flow, L2+ the whole list, once while the conversation holds it (an L2 with screens has all that one without asks for)
+  const starts = fresh.length && !done.size && Number(route.level) >= 1, flow = `${route.level}${fresh.some((f) => UI_FILE.test(f)) ? 'u' : ''}`, flows = all[session]?.flows || [];
+  const owed = !starts ? '' : flows.includes(flow) || flows.includes(`${flow}u`) ? sameClose(route.level) : owedAtClose(fresh, Number(route.level));
+  all[session] = { since, at: Date.now(), flows: [...new Set([...flows, ...(starts ? [flow] : [])])], files: [...done, ...fresh.map(norm)], procs: [...procsDone, ...(procText ? [dept] : [])], ...(route.level || route.dept ? { route } : {}), late: prev?.late || [],
     kept: [...new Set([...(all[session]?.kept || []), ...(procText ? [dept] : [])])], first: prev?.first || { dept: route.dept || null, at: Date.now() }, deliveries: [...(prev?.deliveries || []), ...(procText ? [{ dept, by: 'edit', at: Date.now() }] : [])].slice(-8) }; // the route at the first change and each delivery (docs/adr/0065)
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
   const memory = fresh.length ? `Waymark memory for the file${fresh.length > 1 ? 's' : ''} you are changing (the project memory, handed over by the hook; earlier tasks there, newest first):\n${text}` : '';
-  const procs = procText ? `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook: it counts as read, no need to open the file):\n${procText}` : '';
+  const procs = procText ? { dept, text: procText, file: path.join(SKILLS_DIR, dept, 'procedures.md').replace(/\\/g, '/') } : '';
   let noPlan = '';
   if (fresh.length && !prev && Number(route.level) >= 1) try { const { openOrder } = await import('./stop-hook.mjs'), o = openOrder(hook, agent, fresh), p = o && readPlan(o.text, Number(path.basename(o.file).match(/T(\d+)/)[1])); if (p && !p.goal && !p.subtasks.length) noPlan = planMissing(route.level, o.file.replace(/\\/g, '/'), p.id); } catch (e) { logHookError('tool-hook order', e); } // the task's work order opens with its plan (docs/adr/0100)
   // the first change of a task whose owner nobody loaded: said now, while the procedures can still guide it
   const noDept = !dept && !prev && Number(route.level) >= 1 ? 'Waymark: no department was loaded for this task: load the owner dept-* skill now (its procedures are handed over with it); the change goes on.' : '';
-  const owed = fresh.length && !done.size && Number(route.level) >= 1 ? owedAtClose(fresh, Number(route.level)) : ''; // with the first change of a task, never again: L1 gets its short flow, L2+ the whole list
   // the project's card (docs/adr/0096): the first code change of a project nobody prepared, or whose manifest is another since. Files only, no process.
   let card = '';
   if (fresh.some((f) => !/\.(?:md|mdx|txt|json|ya?ml)$/i.test(f)) && !done.size && Number(route.level) >= 1) try {
     const state = prepareState(home.root, fs.readFileSync(home.memory, 'utf8'));
     if (state !== 'ok') card = `Waymark: ${state === 'missing' ? 'this project has no verified commands yet' : 'the manifest or the lockfile changed since this project was prepared'}: run ${WAYMARK_CMD} prepare once, in the background if its suite or its build is long. It finds the typecheck, lint, tests and build of the version it uses, runs each once, and writes in memory.md what works, how long it takes and what already fails; no later task finds it out again. A proof this project cannot give has its equivalent (waymark/stacks/generic.md → Legacy repos).`;
   } catch {}
-  return [noPlan, memory, procs, noDept, card, owed].filter(Boolean).join('\n\n') || null;
+  return fitted([noPlan, memory, procs, noDept, card, owed], `${openTurn(cwd, session)?.prompt || ''} ${files.map((f) => path.basename(f)).join(' ')}`, CONTEXT_CAP - taken) || null;
 }
 
 // What the close of an L2+ task asks, handed once with the first change (the level is the agent's to declare, so not earlier): the Cierre is then written last and
@@ -781,10 +802,11 @@ const UI_FILE = /\.(?:html?|css|scss|sass|less|vue|svelte|jsx|tsx)$|\.component\
 // (T<n>.1, T<n>.2) run one at a time, each with its specs seen red in one run before its code; the whole suite only at the end of an L3 or when something shared changed; the commits are
 // suggested by function and made on the user's yes, never a push or a pull request.
 const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function, with its tests and its documentation in that same commit, what was added in the middle in its own, every changed file in one), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
-const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need, make the edits of a task in one response, and write no text between calls: it may not reach the user. The plan goes in the work order; the decisions and the finished subtasks, in the Cierre.';
+const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need (of a long file its map first, `W map <file>`, then the lines you need), make the edits of a task in one response, as small edits, never by rewriting a file or with a long script in the shell, and write no text between calls: it may not reach the user. The plan goes in the work order; the decisions and the finished subtasks, in the Cierre.';
 const flowText = (level) => (Number(level) === 1
   ? `At L1 the close asks for: one task, no subtasks; write the tests of the change first and run only the related tests (the files you changed), never the whole suite; then the gate of the touched files. ${FEW} ${COMMITS}`
   : `Way of working at L${level}: this is a parent task. Write the plan before the first change in the task's work order (waymark/templates/plan.template.md): the parent task, then a box a line for each subtask, "- [ ] **T<n>.1 · <title>**" (T<n> is this task's number), and build them one at a time; each one done is said "- [x] **T<n>.1 · <title>** — <proof>", and the Cierre repeats that same list. ${FEW} Do not explore again what the plan's *Encontrado* holds. Each task: RED, its specs written together and run once (only the related tests, in the foreground); GREEN, its code and the same run; REFACTOR only if there is something to clean. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only when something shared changed (configuration, dependencies, the schema, permissions, a piece used in many places); else the affected tests, which `W affected` names'}, in one command per repository with the typecheck and the build. The points the judgement left are answered in the Cierre, one a line: "- ✔ **J1** · <point> — <evidence>". ${COMMITS}`);
+const sameClose = (level) => `Waymark: the way of working and what the close asks for are the same as the earlier L${level} of this session, handed over above: ${Number(level) === 1 ? 'the related tests first, the gate of the touched files,' : 'the plan in its work order before the first change, each subtask with its tests seen red, the gate after the last change,'} the commits suggested by function, and the Cierre last.`;
 export function owedAtClose(files, level = 2) {
   if (Number(level) <= 1) return flowText(1);
   const flow = flowText(level);
@@ -835,7 +857,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         let delicate = '', owed = '';
         try { delicate = delicateAdvice(hook, agent); } catch (e) { logHookError('tool-hook delicate', e); }
         try { owed = await owedAdvice(hook, agent); } catch (e) { logHookError('tool-hook owed', e); }
-        const text = [after ? agent.takePrompt?.(hook) : '', told, delicate, chain, named, softAdvice, trailerAdvice, owed, await packContext(hook, agent)].filter(Boolean).join('\n\n');
+        const first = [after ? agent.takePrompt?.(hook) : '', told, delicate, chain, named, softAdvice, trailerAdvice, owed].filter(Boolean).join('\n\n');
+        const text = [first, await packContext(hook, agent, undefined, first.length + 2)].filter(Boolean).join('\n\n');
         let shown = '';
         try { shown = planShown(hook, agent, after); } catch (e) { logHookError('tool-hook plan', e); }
         if (text || shown) { answer(agent, { ...(text ? agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text) : {}), ...(shown ? agent.out.notice(shown) : {}) }); return; }

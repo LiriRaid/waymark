@@ -166,7 +166,7 @@ test('a large session is told before an L2 or L3 plan starts, with the plan save
   assert.equal(told('refactoriza el módulo de pagos', 220000, 'a'), null, 'once');
   assert.equal(told('corrige el typo en README.md', 220000, 'b'), null);
   assert.doesNotMatch(told('corrige el typo en README.md', 320000, 'c').line, /orders/);
-  assert.equal(told('refactoriza el módulo de pagos', 150000, 'd'), null);
+  assert.equal(told('refactoriza el módulo de pagos', 130000, 'd'), null, 'there is room for what an L3 adds');
 });
 
 test('the way of working handed at the first change asks for few and full responses and one pass of the eyes', () => {

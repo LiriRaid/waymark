@@ -22,7 +22,7 @@ export function eventsOf(a) {
   if (!a.adapter || !a.hooks) return Object.fromEntries(EVENTS.map((e) => [e, false]));
   if (a.hooks.format === 'plugin') return Object.fromEntries(EVENTS.map((e) => [e, true]));
   const extra = new Set(a.hooks.extra || []), listed = (e) => !a.hooks.events || e in a.hooks.events; // an `events` map names the events the agent has
-  return { SessionStart: listed('SessionStart'), UserPromptSubmit: listed('UserPromptSubmit'), PreToolUse: listed('PreToolUse'), PostToolUse: extra.has('PostToolUse') && listed('PostToolUse'), Stop: listed('Stop') };
+  return { SessionStart: listed('SessionStart'), UserPromptSubmit: listed('UserPromptSubmit'), PreToolUse: listed('PreToolUse'), PostToolUse: (extra.has('PostToolUse') || !!a.hooks.trims) && listed('PostToolUse'), Stop: listed('Stop') };
 }
 
 export async function agentMatrix() {

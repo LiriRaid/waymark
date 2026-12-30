@@ -32,6 +32,7 @@ import { stackLine, directBins } from './stack.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { markStart } from './statusline.mjs';
 import { waymarkHome } from './lib/paths.mjs';
+import { contextLimit, growthOf, LIMIT } from './lib/growth.mjs';
 import { tagLatency } from './lib/latency.mjs';
 
 const HOME = waymarkHome();
@@ -300,6 +301,8 @@ const silent = ['guest', 'other-leads', 'skills-only'].includes(mode);
 // BRAKE_STEP the context grows (300k, 400k, 500k…): one line in the reminder says a new session is cheaper, after the job's state is
 // saved in .waymark/ (tasks.md names what is open). It never stops a prompt: a stopped prompt with screenshots is a message the user
 // cannot resend as it was (the mode that did is gone, docs/adr/0095). WAYMARK_BRAKE_TOKENS tunes it (0 = off); WAYMARK_BRAKE_STEP the step (0 = once per session).
+// A new ask is advised before it starts when what a task of its level adds (lib/growth.mjs) would pass that size: one choice window, once (docs/adr/0102).
+// The user sets the size, for all models or for one, in preferences.md ("Context limit: 250k").
 // A new ask that needs a plan (L2, L3) is advised earlier, past PLAN_TOKENS: its plan is written first, so the new session starts from it (docs/adr/0086).
 // Neither brake holds a message mid-task (no Cierre yet, or cut by the quota): a new session mid-task would rebuild what
 // this one holds, so past HARD_TOKENS the agent is told to offer one in its window. A task closed parcial or bloqueado is
@@ -308,7 +311,7 @@ const silent = ['guest', 'other-leads', 'skills-only'].includes(mode);
 // that re-writes its whole context, which costs far more than reading it (431k re-written ≈ 9% of the quota). A session
 // past IDLE_TOKENS idle over IDLE_MINUTES is braked the same way, once per idle stretch. WAYMARK_IDLE_TOKENS and
 // WAYMARK_IDLE_MINUTES tune it (0 = off).
-export const BRAKE_TOKENS = Number(process.env.WAYMARK_BRAKE_TOKENS ?? 300000);
+export const BRAKE_TOKENS = Number(process.env.WAYMARK_BRAKE_TOKENS ?? LIMIT);
 export const BRAKE_STEP = Number(process.env.WAYMARK_BRAKE_STEP ?? 100000);
 export const HARD_TOKENS = Number(process.env.WAYMARK_HARD_TOKENS ?? 500000); // mid-task: the agent offers a new session (0 = off)
 export const IDLE_TOKENS =Number(process.env.WAYMARK_IDLE_TOKENS ?? 100000);
@@ -318,8 +321,9 @@ export const PLAN_TOKENS = 200000;
 const saveState = (hook) => { try { const home = projectHome(hook.cwd || process.cwd()); if (home.dir && !home.legacy) refreshTasks(home, true); } catch {} };
 export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'), now = Date.now()) {
   const context = st.context || 0, idleMin = st.lastAt ? (now - st.lastAt) / 60000 : 0;
-  const planned = askedLevel(hook.prompt) >= 2;
-  const big = BRAKE_TOKENS && context >= (planned ? Math.min(BRAKE_TOKENS, PLAN_TOKENS) : BRAKE_TOKENS);
+  const level = askedLevel(hook.prompt), planned = level >= 2, grow = growthOf(level);
+  const limit = process.env.WAYMARK_BRAKE_TOKENS === undefined ? contextLimit(hook.model) : BRAKE_TOKENS;
+  const big = limit && (context >= (planned ? Math.min(limit, PLAN_TOKENS) : limit) || (level > 0 && context + grow.tokens > limit));
   const idle = IDLE_TOKENS && IDLE_MINUTES && context >= IDLE_TOKENS && idleMin > IDLE_MINUTES;
   if ((!big && !idle) || !String(hook.prompt || '').trim()) return null;
   let seen = {};
@@ -336,7 +340,7 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
   }
   // the idle stretch is named by the last response before it: a resend (no response since) finds it seen and continues.
   // The size brake is named by its step: the first keeps the bare session id, as before steps existed.
-  const step = big && BRAKE_STEP ? Math.floor((context - BRAKE_TOKENS) / BRAKE_STEP) : 0;
+  const step = big && BRAKE_STEP ? Math.floor((context - limit) / BRAKE_STEP) : 0;
   const sizeKey = step ? `${session}:${step}` : session;
   const key = idle ? `${session}:idle:${st.lastAt}` : sizeKey;
   if (seen[key] || (!idle && seen[sizeKey])) return null; // told already
@@ -347,7 +351,9 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
     ? `this session holds ~${k} tokens of context and was idle ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${Math.round(idleMin)} min`}: its cache expired, so the next response re-writes all of it, which costs far more than a new session.`
     : `this session holds ~${k} tokens of context and every response re-reads all of it.`;
   saveState(hook);
-  return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first, whole, in its work order (.waymark/orders/<date>-T<n>.md), and offer to build it in the new session, which starts from it.' : ''}` };
+  const kilo = (n) => `~${Math.round(n / 1000)}k`, stay = level === 1 && context < limit && !idle; // a small task ends here; one that needs a plan starts better with room
+  const ask = level ? ` An L${level} usually adds ${kilo(grow.tokens)}${grow.tasks ? ` (median of the last ${grow.tasks} tasks here)` : ''}, so this one would end near ${kilo(context + grow.tokens)}; the size to keep under is ${kilo(limit)}. Ask it once in your choice window, never again in this task: "seguir en esta sesión${stay ? ' (recommended)' : ''}" or "guardar y abrir una nueva${stay ? '' : ' (recommended)'}", and go on with what they pick.` : '';
+  return { line: ` Context: ${why}${ask} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first, whole, in its work order (.waymark/orders/<date>-T<n>.md), and offer to build it in the new session, which starts from it.' : ''}` };
 }
 
 // What the session's last task closed without: the end-of-turn hook blocks nothing and tells only the user, so the agent hears it here, at the next task's first prompt.

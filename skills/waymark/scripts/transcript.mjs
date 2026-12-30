@@ -215,6 +215,13 @@ export function turnUsage(lines, since = 0) {
   return { total: fresh + s.cacheRead, fresh, ...s, responses: seen.size };
 }
 
+// The size of the conversation before the task's first response and at its last: how much the task added (lib/growth.mjs).
+export function contextSpan(lines, since = 0) {
+  const { from } = turnStart(lines, since), before = sessionState(lines.slice(0, from)).context;
+  const sizes = lines.slice(from).filter((d) => d.type === 'assistant' && !d.isSidechain && d.message?.usage && d.message.model !== '<synthetic>').map(({ message: { usage: u } }) => (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0));
+  return { from: before || sizes[0] || 0, to: sizes.at(-1) || 0 };
+}
+
 // The models the turn's own responses came from, in order, each once: a session that changed model in the middle (`/model`) lists two. A synthetic message and a
 // subagent's response are not the session's model.
 export function modelsOf(lines, since = 0) {

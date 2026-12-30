@@ -1092,11 +1092,11 @@ test('waymark check: skills never indexed or changed since the last sync, framew
   assert.equal(newer('1.9.9', '2.0.0'), false);
 });
 
-test('install-hooks: four entries added after the others, idempotent, old path/matcher updated, duplicates dropped', async () => {
+test('install-hooks: its entries added after the others, idempotent, old path/matcher updated, duplicates dropped', async () => {
   const { planHooks } = await import(`file://${SCRIPTS}/install-hooks.mjs`);
   const theirs = { type: 'command', command: 'node other-framework.js' };
   const first = planHooks({ model: 'x', hooks: { Stop: [{ hooks: [theirs] }] } }, { scripts: '/s/waymark/scripts' });
-  assert.equal(first.steps.length, 4);
+  assert.equal(first.steps.length, 5, 'the four links and the one that cuts outputs (docs/adr/0102)');
   assert.equal(first.settings.model, 'x', 'other keys kept');
   assert.deepEqual(first.settings.hooks.Stop.map((e) => e.hooks[0].command), ['node other-framework.js', 'node "/s/waymark/scripts/hook-run.cjs" "/s/waymark/scripts/stop-hook.mjs"'], 'after the existing hooks');
   assert.equal(first.settings.hooks.PreToolUse[0].matcher, 'Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|mcp__engram__mem_save|mcp__engram__mem_update');
@@ -2651,10 +2651,10 @@ test('Recordar by the hook, end to end: OpenCode and Gemini get the pack with th
   assert.match(cx.hookSpecificOutput.additionalContext, /b\.ts: no earlier task or commit/);
 });
 
-test('install-hooks: Gemini also gets AfterTool (the pack with the result); Claude Code and Codex keep their four hooks', async () => {
+test('install-hooks: Gemini also gets AfterTool (the pack with the result); Codex keeps its four, and Claude Code adds only the one that cuts outputs', async () => {
   const { planHooks } = await import(`file://${SCRIPTS}/install-hooks.mjs`);
   assert.deepEqual(Object.keys(planHooks({}, { agent: 'gemini', scripts: '/s' }).settings.hooks), ['SessionStart', 'BeforeAgent', 'BeforeTool', 'AfterAgent', 'AfterTool']);
-  assert.deepEqual(Object.keys(planHooks({}, { agent: 'claude', scripts: '/s' }).settings.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop']);
+  assert.deepEqual(Object.keys(planHooks({}, { agent: 'claude', scripts: '/s' }).settings.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop', 'PostToolUse']);
   assert.match(JSON.stringify(planHooks({}, { agent: 'gemini', scripts: '/s' }).settings.hooks.AfterTool), /tool-hook\.mjs\\" --agent gemini.*run_shell_command\|write_file\|replace|run_shell_command\|write_file\|replace.*tool-hook\.mjs/);
 });
 
@@ -2790,7 +2790,7 @@ test('context brake: a message to a session at 300k is told once per step that a
   const repo = memRepo('brake'), state = path.join(home, `brake-${n}.json`);
   const hook = (session, prompt = 'agrega un buscador al FAQ') => ({ cwd: repo, session_id: session, prompt });
   assert.equal(BRAKE_TOKENS, 300000);
-  assert.equal(brake(hook('s1'), claude, { context: 299999 }, state), null, 'a session below 300k is never braked');
+  assert.equal(brake(hook('s1'), claude, { context: 289999 }, state), null, 'a session that the task will not take past 300k is not told');
   const held = brake(hook('s1'), claude, { context: 300000 }, state);
   assert.equal(held.block, undefined, '2.0.25: a message is never stopped');
   assert.match(held.line, /~300k tokens[\s\S]*a new session is cheaper/);

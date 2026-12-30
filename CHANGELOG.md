@@ -24,6 +24,10 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **A short "sí" is enough (ADR 0101).** It accepts the last proposal with all its necessary steps, and your agent does an authorized step instead of announcing it.
 - **It stops at the third failed fix of the same cause, not the second (ADR 0101).** In the recorded sessions the fix after a failed one nearly always came out. After a finding is fixed, only what the fix changed and what uses it is reviewed again.
 - **Tests and documentation go in the commit of their change (ADR 0101),** also in the commits your agent suggests.
+- **What enters the conversation is what the task needs (ADR 0102).** In Claude Code a long check that passed enters without its passed tests and with every line that may name a problem, a long file opened whole as its map, a big diff as the files that fit, and lines already read are not repeated. Nothing is lost: the whole is in a file on your machine and the same call sent again comes whole; a command that failed is never touched. `WAYMARK_TRIM=0` turns it off. It is for the bad case: over ten real sessions it showed no saving on average, because the agent already asks for part of most outputs.
+- **`waymark map <file>`** lists the pieces of a long file with their lines.
+- **You are told before a task starts if it will not fit (ADR 0102).** Waymark measures what a task of each level adds on your machine; when the next one would pass 300k tokens your agent asks once whether to go on or to save and open a new session. You can set the size, for all models or for one, in `~/.waymark/preferences.md` (`Context limit: 250k`).
+- **The way of working is handed once per session,** and in one line at the next tasks.
 
 **Fixes**
 - `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.
@@ -36,6 +40,7 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - What you wrote while the agent was working did not reach the task's record.
 - A numbered list written in one line ("1. … 2. … 3. …") was taken for a small task.
 - A project whose manifest has no build was asked for one.
+- A department's procedures reached the model cut to 2 KB when what the hook handed over passed 10,000 characters (68 of 371 deliveries on one machine), and counted as read. They fit now, and the sections left out are named with their lines.
 - The list written under "Qué cambió" did not reach the work order, a subtask closed as `- ✔ T1.1 · title` kept a loose dot, and an `Evidencia:` in one line after the tasks was read as missing.
 
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone

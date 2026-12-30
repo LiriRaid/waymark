@@ -25,8 +25,8 @@ export function procDelivered(session, since = 0, file = PACKED()) {
 // The conversation was summarized or cleared: what was handed over is no longer in it.
 export function forgetKept(session, file = PACKED()) {
   const all = readPacked(file), st = all[session || 'unknown'];
-  if (!st?.kept?.length) return;
-  st.kept = [];
+  if (!st?.kept?.length && !st?.flows?.length) return;
+  st.kept = []; st.flows = [];
   try { fs.writeFileSync(file, JSON.stringify(all)); } catch {}
 }
 // → Set of those handed over only when the department was loaded after the task's first change: read, but too late to guide it.

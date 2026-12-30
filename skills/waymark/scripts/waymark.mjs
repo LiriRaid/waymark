@@ -16,6 +16,7 @@
 //                                           chained again and a rewrite anchor in git with the reason (docs/adr/0025); the plan without --apply
 //   node waymark.mjs close <ID> --evidencia "…" --aprendido "…" --reason "…" [--result hecho] [--apply]  close afterwards a task the hook recorded with no Cierre: one
 //                                           appended record (docs/adr/0055), its note and the chain untouched; the plan without --apply
+//   node waymark.mjs map <file…>            the pieces of a long file and their lines, to read only the ones you need (docs/adr/0102)
 //   node waymark.mjs pack <file…>           per file, the last tasks that changed it (git log + their records): ID · agent · Aprendido · commit
 //   node waymark.mjs learned [--apply]      move memory.md's learned sections (Solved problems, Gotchas, Decisions) to engram (docs/adr/0015)
 //   node waymark.mjs look <http://localhost:…> --select "<css>" [--click "<css>"] [--width n] [--shot <file>] [--timeout <ms>]   what an element measures, in the browser of this machine (look.mjs)
@@ -422,7 +423,7 @@ export function hookErrors(now = Date.now()) {
 // Each hook's cap in milliseconds, the event it serves, and the runs of the last 7 days that hook-run.cjs wrote to latency.log:
 // an event whose p95 passes its cap (with 10 runs or more) is named. The caps are 1.5 x the median measured on a real repo and
 // transcript on Windows (2026-10-26); tests/latency.test.mjs holds the git processes each event may start.
-export const LATENCY_CAPS = { 'session-hook': ['SessionStart', 2500], 'rule0-hook': ['UserPromptSubmit', 1600], 'tool-hook': ['PreToolUse', 300], 'stop-hook': ['Stop', 2300] };
+export const LATENCY_CAPS = { 'session-hook': ['SessionStart', 2500], 'rule0-hook': ['UserPromptSubmit', 1600], 'tool-hook': ['PreToolUse', 300], 'output-hook': ['PostToolUse', 300], 'stop-hook': ['Stop', 2300] };
 // The window starts when the installed copy was made (its MANIFEST.json, written by the install): the runs before it belong to another version, and a reinstall that
 // fixed a slow hook must not be told about the old one for seven days. `since` is a time in ms; 0 reads the whole seven days.
 const installedSince = () => { try { return fs.statSync(path.join(SCRIPTS, '..', 'MANIFEST.json')).mtimeMs; } catch { return 0; } };
@@ -561,6 +562,10 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     const changed = tidyWip(home, new Date(), { records: readTaskRecords(home) }); // an open line whose record says hecho leaves too
     if (changed) refreshTasks(home, true);
     console.log(changed ? `Work in progress tidied (${home.memory}); moved lines: ${home.dir}/history.md` : 'Work in progress: nothing to tidy');
+  } else if (sub === 'map') {
+    const { outline, mapText } = await import('./lib/trim.mjs');
+    for (const f of rest) { let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch (e) { console.log(`${f}: ${e.message}`); process.exitCode = 1; continue; } const rows = outline(text, f); console.log(`${f} · ${text.split('\n').length} lines${rows.length ? `\n${mapText(rows)}` : ' · no pieces to name: read it by ranges'}`); }
+    if (!rest.length) console.log(`Usage: ${W} map <file…>`);
   } else if (sub === 'pack') {
     console.log(rest.length ? pack(process.cwd(), rest) : `Usage: ${W} pack <file…>`);
   } else if (sub === 'review') {

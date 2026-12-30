@@ -46,11 +46,13 @@ export const HOOKS = [
   { event: 'UserPromptSubmit', file: 'rule0-hook.mjs' },
   { event: 'PreToolUse', file: 'tool-hook.mjs', matcher: true }, // the agent's tools: hooks.matcher in agents.json
   { event: 'Stop', file: 'stop-hook.mjs' },
+  { event: 'PostToolUse', file: 'output-hook.mjs', matcher: 'Bash|PowerShell|Read', trims: true }, // only where a hook can change a tool's output: hooks.trims in agents.json (docs/adr/0102)
   // only for the agents whose hooks.extra names them (agents.json):
   { event: 'PostToolUse', file: 'tool-hook.mjs', matcher: true, extra: true }, // the pack after the first edit where the pre-tool hook cannot add context
   { event: 'PostToolUseFailure', file: 'tool-hook.mjs', extra: true }, // Cursor: a failed tool (its error) for the journal
   { event: 'AfterAgentResponse', file: 'tool-hook.mjs', extra: true }, // Cursor: the reply's text for the journal
 ];
+const applies = (h, spec) => (!h.extra || spec.extra?.includes(h.event)) && (!h.trims || !!spec.trims);
 // The agents whose hooks Waymark writes: an adapter module and a hooks file in agents.json (a plugin is PLUGIN).
 const hooksOf = (agent) => { const a = known(agent); return a?.adapter && a.hooks ? a.hooks : null; };
 const SETTINGS = Object.fromEntries(KNOWN.filter((a) => a.adapter && a.hooks && a.hooks.format !== 'plugin')
@@ -117,7 +119,7 @@ export const withoutOwn = (agent, s) => OWN[agent].strip(s || {});
 
 function planOwn(input, { scripts, agent, spec }) {
   const s = structuredClone(input || {}), own = OWN[agent];
-  const want = HOOKS.filter((x) => !x.extra || spec.extra?.includes(x.event))
+  const want = HOOKS.filter((x) => applies(x, spec))
     .map((h) => ({ event: spec.events?.[h.event] || h.event, file: h.file, command: `${hookCommand(scripts, h.file)} --agent ${agent} --event ${h.event}` }));
   const before = own.commands(s);
   own.put(s, want);
@@ -137,9 +139,9 @@ export function planHooks(input, { scripts = SCRIPTS, agent = 'claude' } = {}) {
   if (flat) s.version ??= 1;
   const root = spec.top ? s : (s.hooks = s.hooks || {}); // `top`: the events are the file's own keys (Droid's hooks.json), not under "hooks"
   const inner = (e) => (flat ? [e] : e.hooks || []);
-  for (const h of HOOKS.filter((x) => !x.extra || spec.extra?.includes(x.event))) {
+  for (const h of HOOKS.filter((x) => applies(x, spec))) {
     const command = `${hookCommand(scripts, h.file)}${agent === 'claude' ? '' : ` --agent ${agent}`}`;
-    const matcher = h.matcher ? (spec.matcher ?? null) : null; // null: every tool
+    const matcher = typeof h.matcher === 'string' ? h.matcher : h.matcher ? (spec.matcher ?? null) : null; // null: every tool
     const windows = spec.commandWindows ? { commandWindows: command } : {}; // Codex's Windows override, the same command
     const event = spec.events?.[h.event] || h.event; // the core's event names → the agent's
     const list = (root[event] = Array.isArray(root[event]) ? root[event] : []);

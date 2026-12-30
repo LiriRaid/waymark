@@ -11,6 +11,9 @@
 ## Tareas
 - T<n>.1 <what> · files: <paths> · proven by: <test> · needs: <T<n>.k | nothing>
 
+## Documentación
+<create: what is new and no page covers · update: <page:line that is no longer true> · delete: what describes something gone | nada ← why>
+
 ## No cambia
 <behavior and contracts to keep>
 

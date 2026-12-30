@@ -18,7 +18,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 3. List concrete phrases the user actually types, in the user's language (Spanish here) plus key English terms.
 4. Say what it is not for when confusion is likely (e.g. L0 edits).
 5. Avoid generic words ("code", "help"): they cause false triggers or misses.
-6. **≤ ~300 characters.** Every description is listed in every session; procedural notes ("load X first", "decides which skills to use") belong in the body. The 17 Waymark descriptions went from 8,558 to 4,407 characters in 1.7.0 (~1,000 tokens per session).
+6. **≤ ~300 characters.** Every description is listed in every session; procedural notes belong in the body.
 7. Test: a fresh prompt with one listed phrase must load the skill; an unrelated prompt must not.
 
 ### Registry: skill-map.json + sync
@@ -65,20 +65,24 @@ Trigger: `W check` reports `agents: … no Waymark adapter` (an agent in `agents
 4. One configuration root per workspace; no nested agent config folders in subdirectories. Use `init` for a new project CLAUDE.md.
 
 ### Settings, MCP and memory
-1. Settings, permissions, env vars: `update-config`; behavior questions: the Claude Code docs through `library-docs`.
-2. Load deferred tools via tool search first. Never move or remove the user's MCP servers. Generic servers (docs, memory) are available everywhere; a framework's server is blocked per project where that framework is not used (deny rule in the project's `.claude/settings.local.json`; `../waymark/scripts/mcp-fit.mjs` plans it and applies it after a yes).
+1. Settings, permissions, env vars: `update-config`; behavior: the Claude Code docs (`library-docs`).
+2. Load deferred tools via tool search first. Never move or remove the user's MCP servers. A framework's server is blocked per project where it is not used (`../waymark/scripts/mcp-fit.mjs` plans the deny rule and applies it after a yes).
 3. `engram`: the end-of-turn hook saves each task's Aprendido (docs/adr/0015); search it (`engram search`, mem_search) before re-reading context. Never `mem_save` by hand what the Cierre already holds.
 
-### Documentation (Diátaxis)
-1. One type per page (tutorial, how-to, reference, explanation); link between them.
-2. Document intent and decisions, not drifting code; match the project's doc language; keep README current.
+### Documentation of a task
+1. Search README, `docs/`, CHANGELOG and comments for each file, command, option and exported name the task touches.
+2. Something new: extend the page that covers it; a new page only when none does, of one Diátaxis type, linked from the README.
+3. Something changed: correct every line that is no longer true. Something gone: delete the text, the page and the links that describe it.
+4. History stays: a released CHANGELOG entry or an accepted ADR is never edited or deleted; another ADR supersedes it.
+5. An ADR is for a large or structural decision (L3, `dept-architecture`); any other change, only its documentation. Use the project's doc language.
+6. Nothing → `Documentación: nada ← <why>` in the plan or the Cierre.
 
 ## Anti-patterns
 - Editing `skill-registry.md` by hand, or leaving a newly installed skill as a link instead of vendoring it.
-- Vague descriptions that never or always trigger.
+- Vague trigger descriptions.
 - CLAUDE.md growing into a second protocol or a copy of departments.
-- Installing skills or writing project skills into a repo without asking.
-- Learnings that duplicate department rules or grow unconsolidated.
+- Installing skills without asking.
+- Learnings that duplicate department rules.
 
 ## References
 - Claude Code docs: https://docs.claude.com/en/docs/claude-code

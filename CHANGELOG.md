@@ -37,6 +37,7 @@ The tasks of 2.0.22's real use were judged again from their transcripts: most of
 - A script that only edits documents, a `sed` in a loop over files of another folder and a change of line endings counted as a change of code, and made the gates before them old.
 - The quota of a new model version (Sonnet 5.6) was estimated with the mean of every Claude model: now with your measures of the same line (Sonnet 5.5), and the notice says so.
 - A repository where only a spec changed was asked for a build, and a spec a script wrote after the code was asked to fail first.
+- `waymark look` could leave its browser profile (`wm-look-*`) in the temp folder of Windows: some of the browser's processes outlived it and held the folder. Now it is closed with every process it started, and the delete tries again until the folder is free.
 
 **Changes**
 - **The level comes from the risk, not from counting files (ADR 0086).** A clear, low-risk change is an L1 however many files it touches: no build, no review. An L1 on a critical path, or over 4 code files or 100 lines, is judged as an L2 and the record says why.

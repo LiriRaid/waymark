@@ -58,6 +58,33 @@ test('look: its arguments, and what it refuses', () => {
   assert.match(no(['http://localhost:3000', '--select', 'h1'], { chrome: '/c', socket: false }), /Node 22/);
 });
 
+// Windows refuses to delete a folder a process still works in, as the browser's own processes do for some seconds after it closes; elsewhere it goes at once
+test('look: its profile is deleted when the last process that holds it ends, and a folder never let go does not hang it', async () => {
+  const held = async (ms) => { const dir = fs.mkdtempSync(path.join(tmp, 'held-')); fs.writeFileSync(path.join(dir, 'f'), ''); const c = spawn(process.execPath, ['-e', `console.log(1);setTimeout(()=>{},${ms})`], { cwd: dir }); const ended = new Promise((r) => c.once('close', r)); await new Promise((r) => c.stdout.once('data', r)); return { dir, c, ended }; };
+  const a = await held(1500);
+  await L.removeProfile(a.dir);
+  assert.equal(fs.existsSync(a.dir), false);
+  const b = await held(60000);
+  await L.removeProfile(b.dir, 500);
+  assert.equal(b.c.exitCode, null, 'it gave up while the folder was held, and left the process alone');
+  b.c.kill(); await Promise.all([a.ended, b.ended]);
+});
+
+// on Windows a detached child of a process that is ended goes on by itself and keeps the folder, as the browser's own do
+test('look: the browser is closed with every process it started, and no other', async () => {
+  const wait = 'setTimeout(()=>{},60000)', first = (c) => new Promise((r) => c.stdout.once('data', (d) => r(Number(d))));
+  const browser = spawn(process.execPath, ['-e', `const c=require('node:child_process').spawn(process.execPath,['-e','${wait}'],{stdio:'ignore',detached:true,windowsHide:true});console.log(c.pid);${wait}`]);
+  const other = spawn(process.execPath, ['-e', `console.log(1);${wait}`]);
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const [own] = await Promise.all([first(browser), first(other)]);
+  try {
+    await L.endBrowser(browser);
+    await new Promise((r) => (browser.exitCode === null && browser.signalCode === null ? browser.once('exit', r) : r()));
+    if (process.platform === 'win32') assert.equal(alive(own), false, 'what the browser started ended with it');
+    assert.equal(alive(other.pid), true, 'a process it did not start goes on');
+  } finally { try { process.kill(own); } catch {} other.kill(); }
+});
+
 // the browser of Windows does not start under a moved home folder: only its process gets the real one, and its profile is a temporary folder
 const real = C.chromiumPath() && typeof WebSocket !== 'undefined';
 test(`look: a real page is opened, clicked and measured${real ? '' : ' (no browser here: only the message is checked)'}`, async () => {

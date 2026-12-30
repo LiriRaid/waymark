@@ -170,3 +170,11 @@ test('25: a project whose manifest declares no build owes none, with no line in 
     assert.equal(buildNone(m, path.join(d, 'no')), null, 'no manifest: nothing is known');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('8: the procedures of a department are handed again to the first task after the conversation was summarized', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-kept-')), file = path.join(home, '.packed.json'), run = (source) => spawnSync(process.execPath, [path.join(SCRIPTS, 'session-hook.mjs')], { input: JSON.stringify({ session_id: 's', cwd: home, source, hook_event_name: 'SessionStart' }), encoding: 'utf8', env: { ...process.env, WAYMARK_HOME: home, WAYMARK_AGENTS_HOME: home, WAYMARK_ENGRAM: '' } });
+  try {
+    const put = () => fs.writeFileSync(file, JSON.stringify({ s: { since: 1, at: Date.now(), files: [], procs: ['dept-qa'], kept: ['dept-qa'] } })), kept = () => JSON.parse(fs.readFileSync(file, 'utf8')).s;
+    put(); run('startup'); assert.deepEqual(kept().kept, ['dept-qa']); run('compact'); assert.deepEqual([kept().kept, kept().procs], [[], ['dept-qa']], 'the task in progress did have them'); put(); run('clear'); assert.deepEqual(kept().kept, []);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});

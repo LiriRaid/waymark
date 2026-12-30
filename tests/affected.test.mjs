@@ -113,3 +113,8 @@ test('26: a piece whose test was not touched is told which test covers it; "Test
   assert.equal(task(1, ['src/money.mjs'], [CHECK, run], 'Tests: igual (solo se ordena el código, hace lo mismo)').evaluation.steps.Tests, true);
   assert.notEqual(task(1, ['src/money.mjs'], [CHECK], 'Tests: igual (solo se ordena el código)').evaluation.steps.Tests, true, 'said and not run');
 });
+
+test('26: a name that several pieces share brings only the test beside it, or in the same place of a test folder', () => {
+  const d = repo({ 'src/a/index.ts': 'export const a = 1;', 'src/b/index.ts': 'export const b = 1;', 'src/b/index.test.ts': "import { b } from './index';", 'src/c/utils.ts': 'export const c = 1;', 'src/e/utils.ts': 'export const e = 1;', 'tests/c/utils.test.ts': 'x', 'src/only.ts': 'export const o = 1;', 'tests/far/only.test.ts': 'x' }), g = importGraph(d), of = (f) => rel(d, testsOf(g, [path.join(d, f)]));
+  assert.deepEqual(of('src/a/index.ts'), []); assert.deepEqual(of('src/b/index.ts'), ['src/b/index.test.ts']); assert.deepEqual(of('src/c/utils.ts'), ['tests/c/utils.test.ts']); assert.deepEqual(of('src/e/utils.ts'), []); assert.deepEqual(of('src/only.ts'), ['tests/far/only.test.ts'], 'a name of its own is enough');
+});

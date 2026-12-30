@@ -116,7 +116,7 @@ export function runGate(gate, cwd, ms = GATE_MS) {
   if (program && !onPath(program, gate.env)) return { cmd: gate.cmd, from: gate.from, ok: false, unavailable: program, s: 0, timedOut: false };
   const r = spawnSync(process.execPath, ['-e', RUNNER, gate.cmd, String(ms)], { cwd, encoding: 'utf8', timeout: ms + 5000, windowsHide: true, ...(gate.env ? { env: gate.env } : {}) }); // the runtime row's Node first on the PATH
   const timedOut = r.status === 124 || r.error?.code === 'ETIMEDOUT';
-  return { cmd: gate.cmd, from: gate.from, ok: timedOut ? null : r.status === 0, s: Math.round((Date.now() - t0) / 1000), timedOut }; // a time is no verdict: ok is null when the limit was hit
+  return { cmd: gate.cmd, from: gate.from, ok: timedOut ? null : r.status === 0, s: Math.round((Date.now() - t0) / 1000), timedOut, code: r.status }; // a time is no verdict: ok is null when the limit was hit
 }
 
 // The gate testigo's fallback when the agent ran no gate after its last code change: the typecheck of the repo that holds

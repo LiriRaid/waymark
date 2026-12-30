@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { detectEcosystems } from './stack-new.mjs';
 import { stackOf, rowProblem, relatedCommand } from './stack.mjs';
 import { fillRuntime, runtimeCells, runtimeDir, runtimeEnv } from './runtime.mjs';
-import { runGate } from './testigos.mjs';
+import { runGate, onPath } from './testigos.mjs';
 import { projectHome } from './provenance.mjs';
 import { TEST_FILE, importGraph } from './lib/affected.mjs';
 import { gateTable, prepareState, stamp } from './lib/card.mjs';
@@ -31,6 +31,14 @@ function once(cmd, root) {
   if (/react-scripts test/.test(script) && !/--watchAll/.test(script)) return `${s?.exec || 'npx'} react-scripts test --watchAll=false`;
   if (/^jest\b.*--watch/.test(script)) return `${s?.exec || 'npx'} jest`;
   return cmd;
+}
+
+// The program of a command is not on this machine nor in the project: the shell says it in the language of the system, so it is looked up. A package script is looked up by what it runs.
+function notHere(cmd, root, env) {
+  let [prog, ...rest] = String(cmd).trim().split(/\s+/);
+  if (/^(?:npm|pnpm|yarn|bun)$/.test(prog)) { let s = {}; try { s = JSON.parse(read(path.join(root, 'package.json'))).scripts || {}; } catch {} prog = String(s[rest.find((x) => x !== 'run' && !x.startsWith('-'))] || '').trim().split(/\s+/)[0]; }
+  if (!/^[A-Za-z][\w.+-]*$/.test(prog || '') || /^(?:cd|echo|set|export|true|exit|node|npx)$/.test(prog)) return false;
+  return ![prog, `${prog}.cmd`].some((x) => fs.existsSync(path.join(root, 'node_modules', '.bin', x))) && !onPath(prog, env);
 }
 
 // What the project declares → { 'typecheck': command | 'none (<why>)', … }.
@@ -58,7 +66,7 @@ export function prepare(root, { run = true, again = false, log = () => {} } = {}
     if (/^none\b/.test(cmd) || !run || /<files?>/.test(cmd)) { rows.set(gate, [cmd, /^none\b/.test(cmd) ? day() : 'to confirm']); say(`${gate}: ${cmd}`); continue; }
     const out = path.join(os.tmpdir(), `wm-prepare-${process.pid}-${rows.size}.txt`), r = runGate({ cmd: `(${cmd}) > "${out}" 2>&1`, from: 'prepare', env }, root, LIMIT_MS), text = read(out);
     fs.rmSync(out, { force: true });
-    const missing = /is not recognized as an internal|command not found|not recognized as the name|ENOENT|Cannot find module '[^']*node_modules/i.test(text) && !r.ok;
+    const missing = !r.ok && !r.timedOut && (r.code === 127 || r.code === 9009 || notHere(cmd, root, env) || /is not recognized as an internal|command not found|not recognized as the name|ENOENT|Cannot find module '[^']*node_modules/i.test(text));
     const files = gate === 'test (full)' && r.ok === false ? failedFiles(text) : [];
     rows.set(gate, [cmd, r.ok ? `${day()} · ${Math.max(1, r.s)} s` : r.timedOut ? `to confirm · over ${LIMIT_MS / 60000} min` : missing ? `not run here (${text.trim().split('\n').pop().replace(/\|/g, '/').slice(0, 80)}) · ${day()}` : dirty ? `failed with changes pending · ${day()} · ${Math.max(1, r.s)} s` : `fails at HEAD · ${day()} · ${Math.max(1, r.s)} s`]);
     if (gate === 'test (full)' && r.ok === false && !missing && !dirty) failing = files;

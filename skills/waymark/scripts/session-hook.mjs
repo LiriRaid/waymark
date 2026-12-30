@@ -11,6 +11,7 @@
 // check is older than a week (at most once a week). It never blocks. Remove it from the agent's settings to disable it.
 import fs from 'node:fs';
 import { readStdin } from './lib/stdin.mjs';
+import { forgetKept } from './lib/packed.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -225,6 +226,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     tagLatency(h, h.cwd);
     if (h.waymark_probe) { process.stdout.write(PROBE_OK); return; }
     cwd = h.cwd || cwd; sessionId = h.session_id || null;
+    if (/^(?:compact|clear)$/.test(h.source || '')) try { forgetKept(sessionId); } catch (e) { logHookError('session-hook kept', e); } // the procedures handed before are no longer in the conversation: the next task gets them again
     let text = '', held = '';
     // the remote's records a fetch brought (the refspec of `waymark.mjs notes setup`) join the local notes before the card
     // a repo with Waymark memory gets the refspec on its own, once (no network; the next fetch brings the records); one

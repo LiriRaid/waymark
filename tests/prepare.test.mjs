@@ -117,3 +117,9 @@ test('25: a failure the baseline already had is not the task\'s; a new one is', 
   assert.notEqual(stop(d, lines('✖ failing tests:\n\ntest at b.test.mjs:1:1\n✖ resta')).evaluation.steps.Verificar, false);
   assert.equal(stop(d, lines('✖ failing tests:\n\ntest at a.test.mjs:1:1\n✖ suma')).evaluation.steps.Verificar, false);
 });
+
+test('25: a tool that is not installed is said as that, in whatever language the shell answers, and leaves no baseline', () => {
+  const d = repo({ 'package.json': JSON.stringify({ scripts: { test: 'herramienta-que-no-existe --run', build: 'otra-que-no-existe' } }), 'a.test.js': 'x' });
+  prepare(d); const got = rows(d);
+  for (const g of ['test (full)', 'build']) assert.match(got[g][1], /^not run here/, `${g}: ${got[g][1]}`); assert.equal(got.baseline, undefined);
+});

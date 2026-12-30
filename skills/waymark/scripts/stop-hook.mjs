@@ -1643,7 +1643,9 @@ function keepOrder({ agent, cwd, home, ctx, h, level, files = [] }) {
   if (!home.dir || home.legacy || !fs.existsSync(home.memory) || Number(level) < 1) return null;
   let o = openTurn(cwd, h.session_id);
   if (!o) { try { markOpen(cwd, h.session_id, ctx.taskPrompts?.[0] || '', new Date(), agent.name, null, h.transcript_path || null, { quick: ctx.records || [] }); o = openTurn(cwd, h.session_id); } catch (e) { logHookError('order open', e); } } // the project's memory was born after the prompt: the task gets its number here
-  const id = ctx.offered && taskOpenId(home, ctx.offered) ? ctx.offered : o?.next || ctx.ids?.next;
+  // a follow-up that was only offered is not the task yet: its order is written when the task goes on with it, or the agent names it; the close always knows
+  const next = o?.next || ctx.ids?.next, named = ctx.offered && taskOpenId(home, ctx.offered) && (ctx.goesOn || (ctx.taskTexts || []).some((t) => t.includes(ctx.offered) || new RegExp(`\\bT${String(ctx.offered).match(/T(\d+)/)[1]}\\.\\d`).test(t)));
+  const id = named ? ctx.offered : next;
   adoptPlans(home.dir);
   return id ? writeOrder(home.dir, { id, level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, files: orderFiles(files, home.root), by: orderBy(agent.name, ctx.inputs?.model) }) : null;
 }

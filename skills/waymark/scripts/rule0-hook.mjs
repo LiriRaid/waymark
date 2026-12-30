@@ -91,14 +91,14 @@ export function subjectTask(text) {
   return REDO.test(text) || STOPPED.test(text) ? text.match(/(?<![\p{L}\p{N}])T(\d+)[a-z]?(?![\p{L}\p{N}])/u)?.[1] : undefined;
 }
 const endsAsking = (text) => !!text && (closingQuestions(text).length > 0 || OFFER.test(text.split('\n').slice(-4).join('\n')));
-// The IDs this turn offers: `followUp` only when the ask continues or redoes a task (null otherwise); `reply` is the session's last reply.
 // "continúa" (or "sigue con T4") in a session that has closed nothing: the order it goes on with, the newest left open, or the one named. → its line of openPlans, or null.
 function orderToResume(cwd, session, text, named) {
   if (!named && !CONTINUES.test(text)) return null;
   const home = projectHome(cwd);
-  if (!home.dir || home.legacy || (session && lastOfSession(cwd, session)?.id)) return null;
+  if (!home.dir || home.legacy || (session && (lastOfSession(cwd, session)?.id || openTurn(cwd, session)))) return null; // a session with a task of its own goes on with that one
   return openPlans(home.dir).find((o) => !named || o.id.endsWith(` · T${named}`)) || null;
 }
+// The IDs this turn offers: `followUp` only when the ask continues or redoes a task (null otherwise); `reply` is the session's last reply.
 export function taskTurn(cwd, now = new Date(), { session = null, prompt = '', reply = '' } = {}) {
   const ids = taskIds(cwd, now), text = String(prompt || ''), bare = (id) => String(id || '').replace(/[a-z]$/, '');
   const n = subjectTask(text);
@@ -347,7 +347,7 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
     ? `this session holds ~${k} tokens of context and was idle ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${Math.round(idleMin)} min`}: its cache expired, so the next response re-writes all of it, which costs far more than a new session.`
     : `this session holds ~${k} tokens of context and every response re-reads all of it.`;
   saveState(hook);
-  return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first in the chat, whole (the hook keeps it in its work order, .waymark/orders/), and offer to build it in the new session, which starts from it.' : ''}` };
+  return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first, whole, in its work order (.waymark/orders/<date>-T<n>.md), and offer to build it in the new session, which starts from it.' : ''}` };
 }
 
 // What the session's last task closed without: the end-of-turn hook blocks nothing and tells only the user, so the agent hears it here, at the next task's first prompt.
@@ -365,9 +365,11 @@ export function leftLine(records, session, now = Date.now()) {
 export const NOTIFICATION = /^\s*<task-notification>/;
 export const NOTIFICATION_NOTE = 'Waymark: this message is a background task\'s result, not a new request: it continues the task in progress. Do not write a routing line (no "Waymark → Q") and no new Cierre for it; use the result in that task, and apply what it finds as part of it.';
 
+// The number of the task this session has open: the one of the order it goes on with, when it took one up.
+const idNow = (cwd, session) => { const o = openTurn(cwd, session); return o?.goesOn && o.followUp ? o.followUp : o?.next; };
 // The order of the task this session has open, as its last hook left it, or null.
 function orderNow(cwd, session) {
-  const home = projectHome(cwd), id = openTurn(cwd, session)?.next, file = id && home.dir && orderFile(home.dir, id);
+  const home = projectHome(cwd), id = idNow(cwd, session), file = id && home.dir && orderFile(home.dir, id);
   return file && fs.existsSync(file) ? readPlan(fs.readFileSync(file, 'utf8'), Number(id.match(/T(\d+)/)[1])) : null;
 }
 // "la cuota marcó 3 %": the user's own reading of the last task, kept to calibrate the estimate. → what the agent is told, or ''.
@@ -441,7 +443,7 @@ export function reminder(hook, agent) {
   try { owned = ownedOffer(hook.prompt, fs.readFileSync(projectHome(cwd).memory, 'utf8')); } catch {}
   let change = '', browse = '';
   try { browse = browseLine(hook.prompt); } catch (e) { logHookError('rule0-hook browse', e); }
-  try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number(String(ids).match(/ID: new [^;.]*?T(\d+)/)?.[1]) || '<n>', orderNow(cwd, session)) : ''; } catch (e) { logHookError('rule0-hook added', e); } // a task in progress is routed already: only its first prompt is told
+  try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number((String(goesOn && idNow(cwd, session)) || '').match(/T(\d+)/)?.[1] || String(ids).match(/ID: (?:new )?[^;.]*?T(\d+)/)?.[1]) || '<n>', orderNow(cwd, session)) : ''; } catch (e) { logHookError('rule0-hook added', e); } // a task in progress is routed already: only its first prompt is told
   let quota = '';
   try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
   try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }

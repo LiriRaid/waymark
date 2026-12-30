@@ -679,7 +679,7 @@ function handOnLoad(dept, session, since, file) {
   const procsDone = procDelivered(session, since, file);
   const text = procsDone.has(dept) ? null : procedureText(dept);
   if (!text) return null;
-  all[session] = { ...st, at: Date.now(), procs: [...procsDone, dept], late: [...(st.late || []), dept], deliveries: [...(st.deliveries || []), { dept, by: 'load', late: true, at: Date.now() }].slice(-8) };
+  all[session] = { ...st, at: Date.now(), procs: [...procsDone, dept], kept: [...new Set([...(st.kept || []), dept])], late: [...(st.late || []), dept], deliveries: [...(st.deliveries || []), { dept, by: 'load', late: true, at: Date.now() }].slice(-8) };
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
   return `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook when ${dept} loaded: it counts as read, no need to open the file):\n${text}`;
 }
@@ -753,7 +753,7 @@ export async function packContext(hook, agent, file = PACKED()) {
   for (const [k, v] of Object.entries(all)) if (Date.now() - (v.at || 0) > 7 * 86400000) delete all[k];
   const prev = all[session]?.since === since ? all[session] : null; // what this task's state already holds
   all[session] = { since, at: Date.now(), files: [...done, ...fresh.map(norm)], procs: [...procsDone, ...(procText ? [dept] : [])], ...(route.level || route.dept ? { route } : {}), late: prev?.late || [],
-    kept: [...new Set([...(all[session]?.kept || []), ...procsDone, ...(procText ? [dept] : [])])], first: prev?.first || { dept: route.dept || null, at: Date.now() }, deliveries: [...(prev?.deliveries || []), ...(procText ? [{ dept, by: 'edit', at: Date.now() }] : [])].slice(-8) }; // the route at the first change and each delivery (docs/adr/0065)
+    kept: [...new Set([...(all[session]?.kept || []), ...(procText ? [dept] : [])])], first: prev?.first || { dept: route.dept || null, at: Date.now() }, deliveries: [...(prev?.deliveries || []), ...(procText ? [{ dept, by: 'edit', at: Date.now() }] : [])].slice(-8) }; // the route at the first change and each delivery (docs/adr/0065)
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
   const memory = fresh.length ? `Waymark memory for the file${fresh.length > 1 ? 's' : ''} you are changing (the project memory, handed over by the hook; earlier tasks there, newest first):\n${text}` : '';
   const procs = procText ? `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook: it counts as read, no need to open the file):\n${procText}` : '';

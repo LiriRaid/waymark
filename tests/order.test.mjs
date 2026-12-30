@@ -257,6 +257,52 @@ test('5: what the agent wrote in the order in another form is kept: nothing it w
   assert.equal(text.match(/Un solo índice/g).length, 1, 'a decision said again with its reason is one'); assert.equal(text.match(/frase suelta/g).length, 1);
 });
 
+test('5: the task that only was offered a follow-up writes nothing in that order; one that names it does', () => {
+  const d = repo(), s = 's-offer', dir = path.join(d, '.waymark'), old = path.join(dir, 'orders', '2026-12-01-T5.md'), body = '# T5 · Viejo\n**Lo que se pide:** «lo viejo»\n\n**Resultado:** ✔ hecho\n';
+  fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, body);
+  fs.writeFileSync(path.join(dir, 'open.json'), JSON.stringify({ [s]: { at: new Date().toISOString(), next: `${DAY} · T1`, followUp: '2026-12-01 · T5b' } }));
+  const change = (text, ses = s) => hook('tool-hook.mjs', d, ses, [...user('cambia el color'), ...say(text), ...call('Skill', { skill: 'dept-backend' })], { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(d, 'src/total.mjs'), old_string: 'a', new_string: 'b' } });
+  change('Waymark → L1 · dept-backend'); assert.equal(fs.readFileSync(old, 'utf8'), body);
+  fs.writeFileSync(path.join(dir, 'open.json'), JSON.stringify({ 's-offer2': { at: new Date().toISOString(), next: `${DAY} · T1`, followUp: '2026-12-01 · T5b' } }));
+  change('Waymark → L1 · dept-backend\nSigo la 2026-12-01 · T5b', 's-offer2'); assert.match(fs.readFileSync(old, 'utf8'), /cambia el color/);
+});
+
+test('5: "continúa" in a task of its own keeps that task, and what is added to one that goes on with an order takes its number', () => {
+  const d = repo(), dir = path.join(d, '.waymark'); fs.mkdirSync(path.join(dir, 'orders'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'orders', '2026-12-01-T4.md'), '# T4 · Viejo\n\n**Tareas**\n- [x] **T4.1 · uno** — ok\n- [ ] **T4.2 · dos**\n');
+  const ask = (s, prompt) => hook('rule0-hook.mjs', d, s, [user(prompt)], { hook_event_name: 'UserPromptSubmit', prompt }).hookSpecificOutput.additionalContext;
+  ask('s-a', 'agrega un botón'); assert.doesNotMatch(ask('s-a', 'continúa'), /T4/); assert.doesNotMatch(fs.readFileSync(path.join(dir, 'open.json'), 'utf8'), /goesOn/);
+  ask('s-b', 'continúa'); assert.match(ask('s-b', 'agrega también el correo'), /Done: T4\.1\. Left: T4\.2\.[^]*T4\.3 ·/);
+});
+
+test('5: an order the agent wrote with no task number, or with lines of another form inside a part, loses nothing; nor when the user confirms it', async () => {
+  const { confirmOrder } = await import(`file://${SCRIPTS}/lib/order.mjs`), d = dirOf('own-form'), id = '2026-10-11 · T1', file = orderFile(d, id); fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '# Cupón en la tienda\n**Objetivo:** que descuente\n\n**Decisiones**\n1. un solo índice\nPorque lo pediste.\n\n**Tareas**\n- [ ] **T1.1 · Uno**\n- Revisar el README\n');
+  const all = ['# T1 · Cupón en la tienda', '**Objetivo:** que descuente', 'un solo índice', 'Porque lo pediste.', 'T1.1 · Uno', 'Revisar el README'];
+  const a = writeOrder(d, { id, prompts: ['x'] }).text, b = writeOrder(d, { id, prompts: ['x'] }).text; assert.equal(a, b, 'the same however many times'); for (const s of all) assert.ok(a.includes(s), `${s}\n${a}`);
+  fs.appendFileSync(file, '\nUna línea al final.\n'); confirmOrder(d, id); const c = fs.readFileSync(file, 'utf8'); assert.match(c, /Una línea al final/); assert.match(c, /confirmado por ti/);
+});
+
+test('5: only an order to Waymark changes the sharing: a project with orders of its own asks for its things in peace', async () => {
+  const { shareSaid, shareAnswer } = await import(`file://${SCRIPTS}/lib/order.mjs`);
+  for (const p of ['agrega un botón que comparte las órdenes por correo', 'el usuario no puede compartir las órdenes, arréglalo', 'comparte las órdenes por correo', '¿quién comparte las órdenes?']) assert.equal(shareSaid(p), null, p);
+  for (const p of ['comparte las órdenes', 'Compartí las órdenes de trabajo.', 'comparte las ordenes con el proyecto', 'share the work orders']) assert.equal(shareSaid(p), 'yes', p);
+  for (const p of ['deja de compartirlas', 'no compartas las órdenes', 'stop sharing work orders']) assert.equal(shareSaid(p), 'no', p);
+  assert.equal(shareAnswer([{ question: '¿Dónde guardo las órdenes de trabajo del taller?', chosen: 'En una tabla' }]), null);
+});
+
+test('5: the copy for the project holds no path of a machine, wherever it is; a route of the app is not one', () => {
+  const d = dirOf('paths'), id = '2026-10-12 · T1';
+  writeOrder(d, { id, result: 'hecho', reply: '## Cierre · 2026-10-12 · T1 · x\n**Resultado:** ✔ hecho\n**Decisiones**\n- Decidí: leer E:/datos/cliente ← está ahí\n**Evidencia**\n- Observado: abrí D:\\trabajo\\cliente\\app, /srv/cliente/app y ~/cosas; GET /api/orders responde en http://localhost:3000/x y src/total.mjs:4\n**Aprendido**\n- a ← b' });
+  const t = cleanCopy(d, id); for (const no of [/trabajo/, /\/srv/, /datos/, /cosas/]) assert.doesNotMatch(t, no, t); assert.match(t, /\/api\/orders responde en http:\/\/localhost:3000\/x y src\/total\.mjs:4/);
+});
+
+test('4: the close keeps what it does not know, and a judgement left out with its reason, wherever they stand', () => {
+  const t = canon('## Cierre · 2026-12-30 · T1 · x\n**Resultado:** ✔ hecho\n**Decisiones**\n- Decidí: b ← c\n\nJuicio: omitido (una sola forma)\n\n**Pendiente**\n- falta validar el cupón\n**Aprendido**\n- d ← e');
+  assert.match(t, /^Juicio: omitido \(una sola forma\)$/m); assert.match(t, /Pendiente:\n- falta validar el cupón/); assert.match(t, /^Aprendido: d ← e$/m); assert.equal(t.match(/d ← e/g).length, 1);
+  const c = canon('## Cierre · 2026-12-30 · T1 · x\n**Resultado:** ✔ hecho\n**Aprendido**\n- d ← e\n\nBuild: no (no hay)\n**Commits sugeridos:**\n- `feat(a): b` — `a.mjs`'); assert.match(c, /Commits sugeridos:\n- `feat\(a\): b` — `a\.mjs`/);
+});
+
 test('4: the proof of a box may come after a colon', () => {
   const p = readPlan('## Plan · T5 · x\n- [x] **T5.1 · Uno**: 8 de 8 pruebas\n- [x] **T5.2 · Dos** (añadido): en verde — y a mano', 5);
   assert.deepEqual(p.subtasks.map((x) => x.proof), ['8 de 8 pruebas', 'en verde — y a mano']); assert.equal(p.subtasks[1].added, true);

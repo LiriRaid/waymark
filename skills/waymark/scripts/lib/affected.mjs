@@ -51,7 +51,12 @@ function readGraph(root) {
 }
 
 const users = (g, f) => [...(g.usedBy.get(norm(f)) || [])];
-const named = (g, f) => { const n = pieceName(f); return g.files.filter((x) => TEST_FILE.test(x) && pieceName(x) === n && (path.extname(x) === path.extname(f) || /[jt]sx?$/.test(x))); };
+// The tests that carry the name of a piece. A name several pieces share (index, utils) says nothing by itself: there, only the test beside it, or in the same place of a test folder.
+const TEST_DIR = /(?:^|\/)(?:__tests__|tests?|specs?|src|lib|app)(?=\/|$)/g, place = (g, f) => path.relative(g.root || '', path.dirname(f)).replace(/\\/g, '/').replace(TEST_DIR, '').replace(/^\/+/, '');
+const named = (g, f) => {
+  const n = pieceName(f), hits = g.files.filter((x) => TEST_FILE.test(x) && pieceName(x) === n && (path.extname(x) === path.extname(f) || /[jt]sx?$/.test(x)));
+  return hits.length && g.files.filter((x) => !TEST_FILE.test(x) && pieceName(x) === n).length > 1 ? hits.filter((x) => place(g, x) === place(g, f)) : hits;
+};
 // The tests that already cover these pieces: the ones that carry their name or import them.
 export const testsOf = (g, pieces) => [...new Set(pieces.filter((f) => !TEST_FILE.test(f)).filter((f) => CODE.test(f)).flatMap((f) => [...named(g, f), ...users(g, f).filter((x) => TEST_FILE.test(x))]))];
 // Those, and the ones of everything that uses the pieces, step by step.

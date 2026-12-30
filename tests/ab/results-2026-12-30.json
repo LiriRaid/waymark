@@ -1,0 +1,369 @@
+{
+ "schema": "waymark.ab/v1",
+ "model": "sonnet",
+ "at": "2026-12-30T19:28:31.160Z",
+ "repeats": 3,
+ "instructionsAppended": false,
+ "runs": [
+  {
+   "task": "logic-discount",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 24,
+    "cacheWrite": 33866,
+    "cacheRead": 605016,
+    "output": 5588
+   },
+   "costUsd": 0.2518936,
+   "turns": 21,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 42735,
+    "cacheRead": 84088,
+    "output": 770
+   },
+   "costUsd": 0.18706079999999997,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8290,
+    "cacheRead": 118648,
+    "output": 747
+   },
+   "costUsd": 0.052506800000000006,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 20,
+    "cacheWrite": 32995,
+    "cacheRead": 486389,
+    "output": 6142
+   },
+   "costUsd": 0.24207889999999999,
+   "turns": 23,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 3,
+   "arm": "with",
+   "usage": {
+    "input": 24,
+    "cacheWrite": 32097,
+    "cacheRead": 589042,
+    "output": 6595
+   },
+   "costUsd": 0.25329019999999997,
+   "turns": 27,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 3,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 7938,
+    "cacheRead": 118643,
+    "output": 594
+   },
+   "costUsd": 0.0495683,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 20,
+    "cacheWrite": 33398,
+    "cacheRead": 484396,
+    "output": 5838
+   },
+   "costUsd": 0.2404516,
+   "turns": 20,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8094,
+    "cacheRead": 118638,
+    "output": 926
+   },
+   "costUsd": 0.0535118,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8070,
+    "cacheRead": 118609,
+    "output": 858
+   },
+   "costUsd": 0.0527329,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 18,
+    "cacheWrite": 27648,
+    "cacheRead": 404790,
+    "output": 4225
+   },
+   "costUsd": 0.19335700000000003,
+   "turns": 15,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 3,
+   "arm": "with",
+   "usage": {
+    "input": 22,
+    "cacheWrite": 32015,
+    "cacheRead": 533334,
+    "output": 4975
+   },
+   "costUsd": 0.23118740000000004,
+   "turns": 18,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 3,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8052,
+    "cacheRead": 118598,
+    "output": 826
+   },
+   "costUsd": 0.0523398,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 20,
+    "cacheWrite": 27322,
+    "cacheRead": 456712,
+    "output": 4187
+   },
+   "costUsd": 0.1968692,
+   "turns": 18,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 8256,
+    "cacheRead": 161014,
+    "output": 1087
+   },
+   "costUsd": 0.060011400000000006,
+   "turns": 5,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 8110,
+    "cacheRead": 160905,
+    "output": 865
+   },
+   "costUsd": 0.0571965,
+   "turns": 4,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 20,
+    "cacheWrite": 29263,
+    "cacheRead": 465703,
+    "output": 6389
+   },
+   "costUsd": 0.2275523,
+   "turns": 17,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 3,
+   "arm": "with",
+   "usage": {
+    "input": 2,
+    "cacheWrite": 1647,
+    "cacheRead": 68108,
+    "output": 35
+   },
+   "costUsd": 0.31537350000000003,
+   "turns": 1,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 3,
+   "arm": "without",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 7987,
+    "cacheRead": 160878,
+    "output": 780
+   },
+   "costUsd": 0.0558518,
+   "turns": 4,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 26,
+    "cacheWrite": 34957,
+    "cacheRead": 692393,
+    "output": 5711
+   },
+   "costUsd": 0.2662293,
+   "turns": 23,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 7683,
+    "cacheRead": 118491,
+    "output": 334
+   },
+   "costUsd": 0.045933100000000004,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 7683,
+    "cacheRead": 118491,
+    "output": 335
+   },
+   "costUsd": 0.0459431,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 22,
+    "cacheWrite": 32898,
+    "cacheRead": 550317,
+    "output": 5121
+   },
+   "costUsd": 0.23787770000000005,
+   "turns": 18,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 3,
+   "arm": "with",
+   "usage": {
+    "input": 24,
+    "cacheWrite": 33842,
+    "cacheRead": 606855,
+    "output": 4991
+   },
+   "costUsd": 0.2460115,
+   "turns": 22,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 3,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 7680,
+    "cacheRead": 118490,
+    "output": 329
+   },
+   "costUsd": 0.045871,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  }
+ ]
+}

@@ -44,7 +44,7 @@ import { closeCopies } from './copy.mjs';
 import { spokenHosts } from './lib/browse.mjs';
 import { legacyStack } from './runtime.mjs';
 import { pushNotes, noteLateCommits, shouldPushNotes, unpushedNotes, defaultRemote } from './notes.mjs';
-import { autoPushNotes, pushPref } from './notes-remote.mjs';
+import { startPushNotes, pushPref } from './notes-remote.mjs';
 import { saveLearned, saveQuestion, engramInput } from './engram.mjs';
 import { softCapLine } from './rule0-hook.mjs';
 import { noteGrowth } from './lib/growth.mjs';
@@ -1849,8 +1849,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
           else failed.push({ root, remote, output: gitError(r.output) });
         }
       } catch (e) { logHookError('stop-hook notes push', e); }
-      // the user said yes for this project (docs/adr/0035): its notes go to origin at every close, with no prompt, never blocking
-      try { if (home.dir && !home.legacy) { const a = autoPushNotes(home.root, home.slug); if (a.state === 'pushed') pushed += ` · notas subidas a ${a.remote}`; else if (a.state === 'failed') pushed += ` · notas sin subir (${gitError(a.output).slice(0, 60)}): se reintenta en el próximo cierre`; } } catch (e) { logHookError('stop-hook notes auto push', e); }
+      // the user said yes for this project (docs/adr/0035): its notes go to origin at every close, with no prompt, in a process of their own
+      try { if (home.dir && !home.legacy) { const a = startPushNotes(home.root, home.slug); if (a.failed) pushed += ` · las notas del cierre anterior no subieron (${a.failed.slice(0, 60)}): se reintenta ahora`; } } catch (e) { logHookError('stop-hook notes auto push', e); }
       let notesStop = '';
       if (failed.length) {
         pushed += ` · notas sin subir: ${failed.map((f) => path.basename(f.root)).join(', ')}`;

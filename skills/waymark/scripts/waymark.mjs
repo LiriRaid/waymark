@@ -430,13 +430,20 @@ const installedSince = () => { try { return fs.statSync(path.join(SCRIPTS, '..',
 export function latencyLine(now = Date.now(), since = installedSince()) {
   let rows = [];
   try { rows = fs.readFileSync(path.join(HOME(), 'latency.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t')); } catch { return ''; }
+  // where the runs over 5 s spent their time (slow.log, hook-run.cjs): the piece that comes first in most of them
+  const why = (hook) => {
+    const first = {};
+    try { for (const l of fs.readFileSync(path.join(HOME(), 'slow.log'), 'utf8').split('\n').filter(Boolean)) { const [at, h, , top] = l.split('\t'), what = top?.match(/^(.+?) \d+ ms/)?.[1]; if (h === hook && what && (Date.parse(at) || 0) >= since) first[what] = (first[what] || 0) + 1; } } catch {}
+    const top = Object.entries(first).sort((a, b) => b[1] - a[1])[0];
+    return top ? `, most of it in ${top[0]}` : '';
+  };
   const slow = [];
   for (const [hook, [event, cap]] of Object.entries(LATENCY_CAPS)) {
     const ms = rows.filter(([at, h]) => h === hook && now - (Date.parse(at) || 0) < 7 * 86400000 && (Date.parse(at) || 0) >= since).map((r) => Number(r[2])).filter((x) => x >= 0).sort((a, b) => a - b);
     const p95 = ms.length >= 10 ? ms[Math.ceil(0.95 * ms.length) - 1] : null;
-    if (p95 > cap) slow.push(`${event} p95 ${(p95 / 1000).toFixed(1)} s > ${(cap / 1000).toFixed(1)} s (${ms.length} runs)`);
+    if (p95 > cap) slow.push(`${event} p95 ${(p95 / 1000).toFixed(1)} s > ${(cap / 1000).toFixed(1)} s (${ms.length} runs${why(hook)})`);
   }
-  return slow.length ? `hooks slower than their cap in the last 7 days: ${slow.join(' · ')}. Tell the user; the usual cause is git calls repeated in one run (tests/latency.test.mjs counts them).` : '';
+  return slow.length ? `hooks slower than their cap in the last 7 days: ${slow.join(' · ')}. Tell the user; the runs over 5 s are in ~/.waymark/slow.log with where their time went. The usual causes: the machine under load, and the antivirus reading a file just written.` : '';
 }
 
 // The package manager memory.md names (Identity, Quality gates) against the repo's own: package.json `packageManager`,

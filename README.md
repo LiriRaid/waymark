@@ -237,7 +237,7 @@ A small L1 task loads the block plus one department and one procedure. `node <sk
 
 The bigger saving is not the size of each attempt but the **number of attempts**: a task costs *attempts × cost per attempt*. Waymark's fields (the ask and what each screenshot points at, evidence before the fix, reuse, verified APIs, stopping at the third failed fix) aim at one attempt per task. Large tasks keep their plan as checkpoints in the project memory, so a context compaction does not make the agent guess what was done.
 
-Token use with and without Waymark has not been measured yet (`tests/ab/ab.mjs`), so no saving is claimed.
+With and without Waymark (`tests/ab/ab.mjs`, 2026-12-30, sonnet, 4 tasks, 24 runs in Claude Code): no saving shown; the arm with Waymark used 477 % of the cost units of the arm without (median of the tasks), and got the task done in 100 % against 100 %. Its limits: four tasks of a few lines in new repositories, where the agent alone already gets everything right, so what the routine is for (a large project, work that goes on in another session, a mistake caught before it leaves) is not in the measure. In a small task Waymark costs more: about nine responses instead of three, each one reading the conversation again.
 
 Measured on real tasks ([`docs/audit-context.md`](docs/audit-context.md)), each model response re-reads the whole context (~58 k tokens in Claude Code), so the cost driver is the number of responses. The hooks do the routine's own steps instead of the agent: the git status comes with each prompt, each file's history at its first edit, a department loads once per session, and what was learned is saved at the close. A step the agent could forget is a step the hook does.
 
@@ -499,6 +499,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0100 · Each task has a work order that grows with it](docs/adr/0100-each-task-has-a-work-order-that-grows-with-it.md)
 - [0101 · A judge comes out for a risk that can be named, and the work does not stop for what is authorized](docs/adr/0101-a-judge-comes-out-for-a-risk-that-can-be-named.md)
 - [0102 · What enters the conversation is what the task needs, and a cut never hides an error](docs/adr/0102-what-enters-the-conversation-is-what-the-task-needs.md)
+- [0103 · A hook does not wait for the disk or the network, and a judge starts small](docs/adr/0103-a-hook-does-not-wait-for-the-disk-or-the-network-and-a-judge-starts-small.md)
 <!-- adr-index:end -->
 
 ## Contributing back

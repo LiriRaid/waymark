@@ -5,8 +5,12 @@
 // The notes hold the user's requests and Cierres: a remote that is public publishes them, so the yes is per project, never global.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readJson } from './lib/fs.mjs';
 import { git } from './lib/git.mjs';
-import { waymarkHome as HOME } from './lib/paths.mjs';
+import { waymarkHome as HOME, norm } from './lib/paths.mjs';
+import { gitError } from './provenance/chain.mjs';
 import { ANCHOR_REF, pushNotes, shouldPushNotes, hasRemote, readNotes, defaultRemote } from './notes.mjs';
 
 const prefsFile = () => path.join(HOME(), 'preferences.md');
@@ -58,6 +62,18 @@ export function autoPushNotes(cwd, slug, remote = defaultRemote(cwd)) {
   return { state: r.ok ? 'pushed' : 'failed', remote, output: r.output };
 }
 
+// The same push without the close waiting for the network (5.1 s against 2.1 s for a close with none, docs/adr/0103): a process of its own does it and leaves how it
+// ended in ~/.waymark/.notes-push.json. → { state: 'off' | 'nothing' | 'started', remote, at?, failed? (the last push did not arrive: its reason) }
+const pushFile = () => path.join(HOME(), '.notes-push.json');
+export const lastPush = (root) => readJson(pushFile(), {})?.[norm(root)] || null;
+export function startPushNotes(cwd, slug, remote = defaultRemote(cwd)) {
+  if (pushPref(slug) !== 'yes' || !hasRemote(cwd, remote)) return { state: 'off', remote };
+  if (!shouldPushNotes(cwd, remote)) return { state: 'nothing', remote };
+  const last = lastPush(cwd);
+  spawn(process.execPath, [fileURLToPath(import.meta.url), '--push', cwd, slug, remote], { cwd, detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+  return { state: 'started', remote, at: Date.now(), ...(last?.state === 'failed' ? { failed: last.output || 'no answer' } : {}) };
+}
+
 // The anchors the remote holds, fetched into a temporary ref (the local notes are never touched) and read.
 // → { state: 'none' (no such remote) | 'unreachable' | 'empty' (the remote has no anchors yet) | 'ok', anchors, output }
 export function remoteAnchors(cwd, remote = defaultRemote(cwd)) {
@@ -72,4 +88,10 @@ export function remoteAnchors(cwd, remote = defaultRemote(cwd)) {
     for (const [, text] of readNotes(cwd, null, tmp)) for (const line of text.split('\n')) { try { const a = JSON.parse(line); if (a && typeof a === 'object') anchors.push(a); } catch {} }
     return { state: 'ok', anchors, output };
   } finally { git(cwd, ['update-ref', '-d', tmp]); }
+}
+
+if (process.argv[2] === '--push' && process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
+  const [cwd, slug, remote] = process.argv.slice(3), r = autoPushNotes(cwd, slug, remote);
+  const all = { ...readJson(pushFile(), {}), [norm(cwd)]: { state: r.state, output: gitError(r.output || ''), at: Date.now() } };
+  try { fs.mkdirSync(HOME(), { recursive: true }); fs.writeFileSync(pushFile(), JSON.stringify(all)); } catch {}
 }

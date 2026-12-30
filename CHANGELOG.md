@@ -28,6 +28,9 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **`waymark map <file>`** lists the pieces of a long file with their lines.
 - **You are told before a task starts if it will not fit (ADR 0102).** Waymark measures what a task of each level adds on your machine; when the next one would pass 300k tokens your agent asks once whether to go on or to save and open a new session. You can set the size, for all models or for one, in `~/.waymark/preferences.md` (`Context limit: 250k`).
 - **The way of working is handed once per session,** and in one line at the next tasks.
+- **The hooks do not wait (ADR 0103).** The end of a turn no longer reads back the log it has just written, which an antivirus made slow, nor waits for the push of your task notes: a process of its own does it, and a failure is said at the next close. A hook that takes over 5 seconds leaves in `~/.waymark/slow.log` where its time went, and `waymark check` says it.
+- **A lighter judge (ADR 0103).** It starts with half the context, with the evidence already cut and a limit of reading: 41 % less in three test plans, with the same ten faults found.
+- **With and without Waymark, measured (ADR 0103).** In small tasks both ways get it right and Waymark costs several times more, because it takes more responses. The README says it with its limits.
 
 **Fixes**
 - `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.

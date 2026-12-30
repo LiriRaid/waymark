@@ -26,13 +26,14 @@ One agent that writes something also defends it. Two that do not see each other 
 Calling this skill is the permission to launch its agents, read-only. In an agent with no sub-agents: mode plan, do the judge's pass yourself and say it was one; mode code, do one normal review and say "una pasada, sin segundo juez".
 
 ## Mode plan
-1. **The case is the plan itself**, by its path or pasted once: no second write-up. For a decision, the ask, what was observed and the limits, with no preferred option. Judges read only the files it names and their callers.
-2. **Blind, read-only, in the foreground:**
+1. **The case is the plan itself**, pasted once with its risk, plus the evidence you already have: the lines of code it changes and of who uses them, cut, each with its `file:line`. For a decision, the ask, what was observed and the limits, with no preferred option. Never what you think of it.
+2. **A judge starts small.** In Claude Code launch it as `subagent_type: "Plan"` (read-only, without the project's rules: it starts with about half the context of a general agent, `docs/adr/0103`). Its prompt ends with: "Read only what the case names and who uses it, in at most three rounds of reading, each with every read together. Load no skill. Answer only a list: what breaks, for whom, with what data, `file:line`, how sure. No prose."
+3. **Blind, in the foreground:**
    - **One judge**, who did not write the plan: told the risk, what breaks, for whom, with what data, and what of the ask is missing; told a decision, which option holds and what the others cost. At most 20 lines, each with its `file:line`.
    - **Two (an L3 with a risk)**, launched in the same message. *Builder*: what solves the whole ask with the fewest pieces. *Breaker*: what fails in use, and the steps that avoid it. At most 30 lines each, with the evidence of each claim.
-3. **A third only when** the two disagree on something the code cannot settle: it gets both answers and the evidence, not who wrote them, and settles that point. No other round.
-4. **The verdict, yours.** For each point of conflict check the evidence in the code yourself, then decide: evidence first, then what can be undone, then fewer pieces. Something only the user knows goes to the user.
-5. **The plan, corrected, and its points:** `J1 … J7` at most, each a statement the review can check ("the query uses the index", "the response keeps its shape"). They go in the plan, under *Lo que revisó el juez*, each with the subtask it touches.
+4. **A third only when** the two disagree on something the code cannot settle: it gets both answers and their evidence, not who wrote them, settles that point and does not read the project again. No other round; after a correction only what it changed is looked at.
+5. **The verdict, yours.** For each point of conflict check the evidence in the code yourself, then decide: evidence first, then what can be undone, then fewer pieces. Something only the user knows goes to the user.
+6. **The plan, corrected, and its points:** `J1 … J7` at most, each a statement the review can check ("the query uses the index", "the response keeps its shape"). They go in the plan, under *Lo que revisó el juez*, each with the subtask it touches.
 
 ## Mode code
 1. **The target, frozen.** The change finished, its related tests green. Write once: the ask in the user's words, the points J1 … of its plan, the changed files of every repository (new ones included), what must keep working. Change nothing until both judges are back.

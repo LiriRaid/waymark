@@ -1,4 +1,4 @@
-# Waymark 2.0.18 · point 1 (docs/adr/0029): the suite and the verification, on every push, pull request and release tag.
+# The suite and the verification, on every push, pull request and release tag (docs/adr/0029), and the release (docs/adr/0094).
 # Third-party actions are pinned to a commit (the tag is in the comment); a pinned input is what the scorecard asks of Waymark itself.
 name: verify
 
@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, develop]
     tags: ['v*']
+    paths-ignore: ['skills/waymark/MANIFEST.json.sig']
   pull_request:
 
 permissions:
@@ -16,16 +17,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  # Which passes this event owes, and whether a release tag only signs what main already proved (scripts/release-proof.mjs).
+  plan:
     # a push to develop is checked by its own run; the pull request that same branch opens would run the whole gate a second time on the same commit
     if: github.event_name != 'pull_request' || github.head_ref != 'develop'
-    name: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the runs of the tagged commit's parent
+    outputs:
+      proven: ${{ steps.proof.outputs.proven }}
+      passes: ${{ steps.proof.outputs.passes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: what this run owes
+        id: proof
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release-proof.mjs
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.proven != 'true'
+    name: ${{ matrix.os }} · ${{ matrix.pass }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include: ${{ fromJSON(needs.plan.outputs.passes) }}
     defaults:
       run:
         shell: bash
@@ -36,46 +59,34 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-      # A branch is checked by its pull request (push only runs on main and on tags), and Windows runs one pass there: the three passes take about
-      # three times as long, and the release tag, where Windows matters most, still runs all three on both systems.
-      - name: the suite, three runs, nothing skipped, todo or failing
-        if: runner.os == 'Linux' || startsWith(github.ref, 'refs/tags/v')
-        run: node scripts/gate-tests.mjs
-      - name: the suite, one run (Windows, branch or pull request)
-        if: runner.os != 'Linux' && !startsWith(github.ref, 'refs/tags/v')
-        run: node scripts/gate-tests.mjs --once
+      - name: the suite, nothing skipped, todo or failing
+        run: node scripts/gate-tests.mjs --pass=${{ matrix.pass }}
       - name: the npm package packs, and its program starts
         run: npm pack --dry-run && node cli/waymark.mjs version
       - name: the chain of the records
         run: node skills/waymark/scripts/waymark.mjs verify
       - name: the files against the manifest
         run: node skills/waymark/scripts/waymark.mjs verify --install
-      - name: the manifest's signature, required on a release tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: node skills/waymark/scripts/waymark.mjs verify --install --require-signature
 
-  # The npm package (docs/adr/0082): only from a release tag, after the gate passed on both systems. With no NPM_TOKEN nothing is published and the run says so.
-  publish:
-    needs: verify
+  # What only a release has: the signature, the version and the package as a user gets it. Always checked, also when the suite is not repeated.
+  release:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write # npm provenance
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
+      - name: the files against the manifest, and its signature
+        run: node skills/waymark/scripts/waymark.mjs verify --install --require-signature
       - name: the tag is the version of the package and of the skills
         env:
           TAG: ${{ github.ref_name }}
         run: test "$TAG" = "v$(node -p "require('./package.json').version")" && test "$TAG" = "v$(cat skills/waymark/VERSION)"
-      # The package as a user gets it: packed, installed in a folder of its own, and run on a home with two agents in it. It refuses a manifest that is not signed.
+      # The package packed, installed in a folder of its own, and run on a home with two agents in it. It refuses a manifest that is not signed.
       - name: the package installs Waymark from its own tarball
         run: |
           export HOME="$RUNNER_TEMP/home" && mkdir -p "$HOME/.claude" "$HOME/.codex" "$RUNNER_TEMP/pkg" && touch "$HOME/.codex/config.toml"
@@ -83,12 +94,29 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/pkg/*.tgz
           "$RUNNER_TEMP/pkg/node_modules/.bin/waymark" install --yes
           test -f "$HOME/.agents/skills/waymark/SKILL.md" && grep -q waymark:begin "$HOME/.claude/CLAUDE.md" && grep -q waymark:begin "$HOME/.codex/AGENTS.md"
+
+  # npm knows this repository and this file as the package's trusted publisher: the run signs in by itself, with no token stored, and npm adds the provenance.
+  publish:
+    needs: [plan, verify, release]
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success' &&
+      (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.plan.outputs.proven == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: this npm signs in by itself (11.5.1 or newer)
+        run: node -e "const [a,b,c]=process.argv[1].split('.').map(Number);if(!(a>11||(a===11&&(b>5||(b===5&&c>=1))))){console.error('npm '+process.argv[1]+' is older than 11.5.1');process.exit(1)}" "$(npm --version)"
       - name: publish
-        if: env.NPM_TOKEN != ''
-        env:
-          NODE_AUTH_TOKEN: ${{ env.NPM_TOKEN }}
         # a run repeated after it published finds the version there and is done
-        run: npm view "@liriraid/waymark@${GITHUB_REF_NAME#v}" version 2>/dev/null | grep -q . || npm publish --provenance --access public
-      - name: not published
-        if: env.NPM_TOKEN == ''
-        run: echo "::warning::The secret NPM_TOKEN is not set, so @liriraid/waymark was not published."
+        run: npm view "@liriraid/waymark@${GITHUB_REF_NAME#v}" version 2>/dev/null | grep -q . || npm publish --access public
+      - name: how to let npm trust this workflow
+        if: failure()
+        run: echo "::error::npm did not accept the publish. On npmjs.com, package @liriraid/waymark → Settings → Trusted publishing, GitHub Actions - LiriRaid / waymark / verify.yml, action npm publish. A new setting expires if nothing is published in 2 days. Then run this job again."

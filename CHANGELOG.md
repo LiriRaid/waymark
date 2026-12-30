@@ -2,6 +2,19 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
+## 2.0.25 — in progress
+Faster releases, a routine that closes in ✔, plans and closes that are read at a glance, and one work order per task.
+
+**Improvements**
+- **No project names another (ADR 0093).** What your agent took as reference is described, never named, in files, commits, pull requests and documents. The names stay on your machine (`~/.waymark/projects.md`, and your own list in `~/.waymark/project-names.md`). Waymark tells the agent the file and the line; it stops nothing, and inside a project its own name is normal.
+- **A release does not repeat what `main` proved (ADR 0094).** A tag that only signs the manifest checks the signature, the version and the package, and publishes; the three passes of the suite run beside each other.
+- **npm with no token (ADR 0094).** The workflow signs in to npm by itself; no secret is stored.
+- **`waymark look --timeout <ms>`.**
+
+**Fixes**
+- `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.
+- A search for the words `git commit` was taken for a commit and asked for its trailer.
+
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.
 

@@ -489,6 +489,8 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0090 · Two skills for the work that was asked again and again, each with a scan](docs/adr/0090-two-skills-for-the-work-that-was-asked-again-and-again.md)
 - [0091 · A secret file is asked in the choice window, with how long the yes lasts](docs/adr/0091-a-secret-file-is-asked-in-the-choice-window-with-how-long-the-yes-lasts.md)
 - [0092 · Each task leaves its documentation true](docs/adr/0092-each-task-leaves-its-documentation-true.md)
+- [0093 · No project names another project](docs/adr/0093-no-project-names-another-project.md)
+- [0094 · A release does not repeat what main proved, and npm needs no token](docs/adr/0094-a-release-does-not-repeat-what-main-proved.md)
 <!-- adr-index:end -->
 
 ## Contributing back

@@ -4,7 +4,7 @@
 //   1. the default run, at most CONCURRENCY files at once
 //   2. --test-concurrency=1      (no test depends on running beside another)
 //   3. from a copy of the working tree under the OS temp folder (no test depends on where the repository lives)
-//   node scripts/gate-tests.mjs [--once]      --once runs only the first, for the loop of a change
+//   node scripts/gate-tests.mjs [--once | --pass=default|serial|copy]      --once runs only the first, for the loop of a change; --pass, that one
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -69,9 +69,17 @@ export function copyOfTree(root) {
   return dest;
 }
 
+// The passes by name: the CI runs each in a job of its own (docs/adr/0094).
+export const PASSES = {
+  default: [`default (concurrency ${CONCURRENCY})`, () => run(ROOT, [`--test-concurrency=${CONCURRENCY}`])],
+  serial: ['--test-concurrency=1', () => run(ROOT, ['--test-concurrency=1'])],
+  copy: ['a copy under the temp folder', () => { const d = copyOfTree(ROOT); try { return run(d, [`--test-concurrency=${CONCURRENCY}`]); } finally { fs.rmSync(d, { recursive: true, force: true }); } }],
+};
+
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
-  const once = process.argv.includes('--once');
-  const runs = [[`default (concurrency ${CONCURRENCY})`, () => run(ROOT, [`--test-concurrency=${CONCURRENCY}`])], ...(once ? [] : [['--test-concurrency=1', () => run(ROOT, ['--test-concurrency=1'])], ['a copy under the temp folder', () => { const d = copyOfTree(ROOT); try { return run(d, [`--test-concurrency=${CONCURRENCY}`]); } finally { fs.rmSync(d, { recursive: true, force: true }); } }]])];
+  const pass = process.argv.includes('--once') ? 'default' : process.argv.find((a) => a.startsWith('--pass='))?.slice(7);
+  if (pass !== undefined && !Object.hasOwn(PASSES, pass)) { console.error(`gate-tests: --pass is one of ${Object.keys(PASSES).join(', ')}`); process.exit(1); }
+  const runs = pass ? [PASSES[pass]] : Object.values(PASSES);
   let bad = 0;
   for (const [name, go] of runs) {
     const before = tempFolders();

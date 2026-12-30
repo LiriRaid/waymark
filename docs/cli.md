@@ -17,7 +17,7 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `waymark update` | Gets the latest published version and installs it over yours, the global command included |
 | `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
 | `waymark resume` | Where the work of this project stands: the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
-| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have |
+| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits (30000) |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |
 | any other | Goes to the install as it is: `waymark tasks`, `waymark check`, `waymark cost`, `waymark evaluate --all`… |

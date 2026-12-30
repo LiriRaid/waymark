@@ -18,7 +18,7 @@
 //                                           appended record (docs/adr/0055), its note and the chain untouched; the plan without --apply
 //   node waymark.mjs pack <file…>           per file, the last tasks that changed it (git log + their records): ID · agent · Aprendido · commit
 //   node waymark.mjs learned [--apply]      move memory.md's learned sections (Solved problems, Gotchas, Decisions) to engram (docs/adr/0015)
-//   node waymark.mjs look <http://localhost:…> --select "<css>" [--click "<css>"] [--width n] [--shot <file>]   what an element measures, in the browser of this machine (look.mjs)
+//   node waymark.mjs look <http://localhost:…> --select "<css>" [--click "<css>"] [--width n] [--shot <file>] [--timeout <ms>]   what an element measures, in the browser of this machine (look.mjs)
 //   node waymark.mjs review <file…>         the task's diff against HEAD and the review checklist (the review where the agent has no code-review)
 //   node waymark.mjs memory [<section>]     one section of the project memory (Conventions, Identity, Quality gates…); none → the section names
 //   node waymark.mjs stack-new <path>       draft a stack profile for a repository with none, from its manifests, scripts and CI (docs/adr/0039)

@@ -48,8 +48,9 @@ test('a look counts as the eyes only when it measured; the block names the comma
 });
 
 test('look: its arguments, and what it refuses', () => {
-  const o = L.parseLook(['http://localhost:3000/a', '--select', '.card', '--select=h1', '--width', '390', '--click', '#go']);
-  assert.deepEqual([o.url, o.select, o.width, o.click], ['http://localhost:3000/a', ['.card', 'h1'], 390, '#go']);
+  const o = L.parseLook(['http://localhost:3000/a', '--select', '.card', '--select=h1', '--width', '390', '--click', '#go', '--timeout', '3000']);
+  assert.deepEqual([o.url, o.select, o.width, o.click, o.timeout], ['http://localhost:3000/a', ['.card', 'h1'], 390, '#go', 3000]);
+  assert.equal(L.parseLook(['http://localhost:3000/a']).timeout, 30000);
   const no = (args, x = { chrome: '/c', socket: true }) => L.lookRefusal(L.parseLook(args), x);
   assert.equal(no(['http://localhost:3000', '--select', 'h1']), null);
   assert.match(no(['https://example.com', '--select', 'h1']), /local dev server/);
@@ -100,9 +101,9 @@ test(`look: a real page is opened, clicked and measured${real ? '' : ' (no brows
     const [first, click, b, p] = r.out.split('\n');
     assert.equal(first, url); assert.match(click, /done/);
     assert.deepEqual([JSON.parse(b).width, JSON.parse(b).height, JSON.parse(p).text], [120, 40, 'listo']);
-    const away = await run(`${url}fuera`, '--select', '#b');
-    assert.equal(away.code, 1); assert.doesNotMatch(away.out, /"count":/);
-    const missing = await run(url, '--select', '.no-existe');
+    const before = Date.now(), away = await run(`${url}fuera`, '--select', '#b', '--timeout', '3000'); // it goes to an address nobody answers
+    assert.equal(away.code, 1); assert.ok(Date.now() - before < 18000, `its own limit ends it, not the network's: ${Date.now() - before} ms`); assert.doesNotMatch(away.out, /"count":/);
+    const missing = await run(url, '--select', '.no-existe', '--timeout', '3000'); // it waits its whole limit for what never comes
     assert.equal(missing.code, 1); assert.match(missing.out, /"count":0/);
   } finally { server.close(); }
 });

@@ -1,7 +1,7 @@
 // Waymark · look: the eyes where there is no ego, no browser panel and no Playwright (docs/adr/0085). It drives the Chrome, Edge or Chromium already on the machine
 // through its DevTools protocol, with nothing installed: opens a local page, clicks if asked, and prints what each element measures. A clean temporary profile: it
 // never sees the user's sessions, so a page that needs a login says so by its address. Only the local host opens.
-//   waymark.mjs look <http://localhost:…> --select "<css>" [--select …] [--click "<css>"] [--width 390] [--height 844] [--shot <file.png>]
+//   waymark.mjs look <http://localhost:…> --select "<css>" [--select …] [--click "<css>"] [--width 390] [--height 844] [--shot <file.png>] [--timeout <ms>]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,13 +10,13 @@ import { whereTo } from './eyes.mjs';
 import { chromiumPath } from './lib/chromium.mjs';
 
 export function parseLook(args) {
-  const o = { url: null, select: [], click: null, width: 1280, height: 800, shot: null };
+  const o = { url: null, select: [], click: null, width: 1280, height: 800, shot: null, timeout: 30000 };
   for (let i = 0; i < args.length; i++) {
-    const m = String(args[i]).match(/^--(select|click|width|height|shot)(?:=([\s\S]*))?$/);
+    const m = String(args[i]).match(/^--(select|click|width|height|shot|timeout)(?:=([\s\S]*))?$/);
     if (!m) { if (!String(args[i]).startsWith('--')) o.url ??= args[i]; continue; }
     const v = m[2] ?? args[++i];
     if (v === undefined) continue;
-    if (m[1] === 'select') o.select.push(v); else if (/width|height/.test(m[1])) o[m[1]] = Math.min(4000, Math.max(200, Number(v) || o[m[1]])); else o[m[1]] = v;
+    if (m[1] === 'select') o.select.push(v); else if (m[1] === 'timeout') o.timeout = Math.min(120000, Math.max(1000, Number(v) || o.timeout)); else if (/width|height/.test(m[1])) o[m[1]] = Math.min(4000, Math.max(200, Number(v) || o[m[1]])); else o[m[1]] = v;
   }
   return o;
 }
@@ -94,7 +94,8 @@ export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {})
     const send = (m, p) => page.send(m, p, sessionId), run = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n')[0] || 'the page threw'); return r.result.value; };
     for (const d of ['Page', 'Runtime', 'Log']) await send(`${d}.enable`);
     await send('Emulation.setDeviceMetricsOverride', { width: o.width, height: o.height, deviceScaleFactor: 1, mobile: o.width < 768 });
-    const nav = await send('Page.navigate', { url: o.url });
+    // a host that never answers holds the navigation for as long as the system waits for it (21 s on Windows): the look's own limit ends it first
+    let late; const nav = await Promise.race([send('Page.navigate', { url: o.url }), new Promise((r) => { late = setTimeout(r, Math.max(0, until - Date.now()), { errorText: 'no answer in time' }); })]).finally(() => clearTimeout(late));
     if (nav.errorText) throw new Error(`${o.url} did not open (${nav.errorText}): is the dev server running?`);
     // ready: the document loaded, what is asked for is there, and its boxes stopped moving; a page that is changing may refuse a question, a closed browser ends the wait
     const settle = async (wanted) => { let last = ''; while (Date.now() < until) { const now = await run(`document.readyState==='complete'?JSON.stringify(${JSON.stringify(wanted)}.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})):''`).catch((e) => { if (!page.open()) throw e; return ''; }); if (now && now === last && !now.includes('null')) return true; last = now; await pause(250); if (Date.now() > until - timeout * 0.6 && now && now === last) return false; } return false; };
@@ -121,7 +122,7 @@ export async function main(args) {
   const o = parseLook(args), chrome = chromiumPath(), no = lookRefusal(o, { chrome });
   if (no) { console.error(`look: ${no}`); return 1; }
   try {
-    const r = await look(o, { chrome });
+    const r = await look(o, { chrome, timeout: o.timeout });
     console.log([r.url, ...(r.clicked === undefined ? [] : [`click ${o.click}: ${r.clicked ? 'done' : 'the element was not found'}`]), ...r.elements.map((e) => JSON.stringify(e)), `console errors: ${r.errors.length}${r.errors.length ? ` · ${r.errors.slice(0, 5).join(' · ')}` : ''}`, ...(r.shot ? [`capture: ${r.shot}`] : [])].join('\n'));
     return r.clicked === false || !r.elements.some((e) => e.count > 0) ? 1 : 0;
   } catch (e) { console.error(`look: ${e.message}`); return 1; }

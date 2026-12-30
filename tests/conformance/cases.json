@@ -36,7 +36,7 @@
     { "id": "stop.every-item-of-the-ask-is-answered", "area": "stop", "behaviour": "an L2 Cierre that leaves an item of the ask unanswered is recorded with it open, never blocked", "needs": ["reply"] },
     { "id": "resume.the-card-of-the-next-session-names-the-last-task", "area": "resume", "behaviour": "a new session of the same project starts from the record of the last task", "needs": [] },
     { "id": "resume.the-next-task-takes-the-next-number", "area": "resume", "behaviour": "the next prompt is offered the next T<n> and the follow-up of the last", "needs": ["reminder:prompt|post"] },
-    { "id": "adapter.capabilities-are-what-the-adapter-says", "area": "adapter", "behaviour": "what the driver declares (reply, brake, pack) is what the adapter's own exports say", "needs": [] },
+    { "id": "adapter.capabilities-are-what-the-adapter-says", "area": "adapter", "behaviour": "what the driver declares (reply, pack) is what the adapter's own exports say", "needs": [] },
     { "id": "adapter.pre-tool-call-maps-to-files-or-a-command", "area": "adapter", "behaviour": "an agent's pre-tool payload maps to the files it edits or the command it runs", "needs": [] }
   ]
 }

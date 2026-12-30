@@ -82,6 +82,8 @@ const TESTERS = /^(vitest|jest|karma|mocha|pytest|rspec|phpunit|pest|ava|tap|pla
 const SCRIPT_TEST = /(^|[:_-])(test|tests|spec|e2e|unit|vitest|jest)([:_-]|$)/i;
 const SCRIPT_BUILD = /(^|[:_-])build([:_-]|$)/i;
 const SCRIPT_GATE = /(typecheck|type-check|tsc|lint|check|types)/i;
+// The project's own script that runs its tests: node scripts/gate-tests.mjs, bash run-tests.sh, ./test-all.sh. A test file (x.test.mjs, test_x.py) is not one.
+export const OWN_SUITE = /(?:^|[\\/])(?:[\w]+-)*(?:run-?)?tests?(?:-(?:all|full|suite))?\.(?:[cm]?js|ts|sh|ps1|py|rb)$/i;
 function classify(words) {
   let w = words.filter((x) => x !== '');
   for (let guard = 0; guard < 4 && w.length; guard++) {
@@ -139,8 +141,9 @@ function classify(words) {
     const cli = prog === 'node' ? subs.findIndex((x) => /(?:^|[\\/])(?:node_modules|bin)[\\/](?:.*[\\/])?(?:ng|nest|vite|next|nuxt|astro|tsc|react-scripts|vue-cli-service|vitest|jest|mocha|eslint|karma|cypress)(?:\.[cm]?js)?$/.test(x)) : -1;
     if (cli >= 0 && !subs.slice(0, cli).some((x) => /^(-e|--eval|-p|--print)$/.test(x))) return classify([path.basename(String(a[cli]).replace(/\\/g, '/')).replace(/\.[cm]?js$/, ''), ...a.slice(cli + 1)]);
     if (subs.includes('--check') || /^(check|lint)$/.test(sub)) out.gate = true;
-    else if (subs.includes('--test') || sub === 'test') out.test = true;
-  } else if (/^(ng|nest|react-scripts|vue-cli-service|turbo|nx|vite|next|nuxt|astro|go|cargo|dotnet|mvn|mvnw|gradle|gradlew|make|cmake|ctest|rails|rake|artisan|php|terraform|tofu|composer|flutter|dart|mix|swift)$/.test(prog)) {
+    else if (subs.includes('--test') || sub === 'test' || OWN_SUITE.test(script || '')) out.test = true;
+  } else if (/^(bash|sh|zsh|pwsh|powershell|python3?|py)$/.test(prog) ? OWN_SUITE.test(script || '') : OWN_SUITE.test(prog)) out.test = true;
+  else if (/^(ng|nest|react-scripts|vue-cli-service|turbo|nx|vite|next|nuxt|astro|go|cargo|dotnet|mvn|mvnw|gradle|gradlew|make|cmake|ctest|rails|rake|artisan|php|terraform|tofu|composer|flutter|dart|mix|swift)$/.test(prog)) {
     // The verb is the first word that is no flag: `mvn -q test`, `cargo +nightly test`, `dotnet --nologo build`, `make -j8 test`, `terraform -chdir=x validate`
     // (docs/adr/0039: the reference bench found `mvn -q test` taken for no test at all). The value of make's -C and -f is no verb.
     const bare = subs.filter((x, i) => !/^[-+]/.test(x) && !(prog === 'make' && /^-[cfi]$/.test(subs[i - 1] || '')));
@@ -219,9 +222,18 @@ export const outsideProject = (c) => {
 
 // A shell command that changes project files: mutating, and not only about temp/scratch or Waymark's own memory, nor about a file it makes and removes itself.
 // `eph` (ephemeral) is the whole command's set when the part of a chained command is judged alone (splitAtChange).
+// Where a part of the command writes: a temp or scratch place when every file it can be seen to write is there, by its own path or by the `cd` before it. The text a
+// `sed` replaces or a file it only reads says nothing of that; a part whose files cannot be read is judged by its whole text, as before.
+const inTemp = (p) => TEMP.test(`${String(p)}/`);
+function tempPart(p, whole) {
+  const text = withVars(p.text, whole), cd = p.cd ? withVars(p.cd, whole) : '', named = shellTargets(text), targets = /^(?:cp|copy|xcopy|robocopy|copy-item)\s/i.test(text.trim()) ? named?.slice(-1) : named; // a copy reads its source and writes only its last word
+  if (!targets?.length) return inTemp(text) || inTemp(cd);
+  return targets.every((x) => inTemp(x) || (!!cd && inTemp(cd) && !/^(?:[A-Za-z]:|[\\/~$])/.test(x)));
+}
 export function changesProject(command, eph = ephemeral(command)) {
   const c = String(command || '');
-  if (!mutatesFiles(c) || TEMP.test(c) || /(\.waymark[\\/]|\.claude[\\/]projects)/i.test(c)) return false;
+  if (!mutatesFiles(c) || /(\.waymark[\\/]|\.claude[\\/]projects)/i.test(c)) return false;
+  if (TEMP.test(c)) return shellRuns(c).some((p) => mutatesFiles(p.text) && !tempPart(p, c) && !onlyEphemeral(p.text, eph)); // it names a temp place: each part is judged by where it writes
   if (!onlyEphemeral(c, eph)) return true;
   // it names a file it makes and removes: a change only when one of its parts mutates something else
   const parts = shellRuns(c);

@@ -169,7 +169,7 @@ export function digest(cwd, agentName = 'claude') {
 }
 
 export const HELD_MAX_CHARS = 20000; // a held message longer than this is a pasted document, not a request: it is bounded
-// The message the context brake kept in .waymark/next-prompt.md, if under a day old; the file is removed once read.
+// The message the context brake of 2.0.24 or older kept in .waymark/next-prompt.md, if under a day old; the file is removed once read. No version holds a message any more.
 export function heldPrompt(home, now = Date.now()) {
   const file = path.join(home.dir, 'next-prompt.md');
   let text = '';

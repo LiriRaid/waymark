@@ -101,8 +101,8 @@ test(`look: a real page is opened, clicked and measured${real ? '' : ' (no brows
     const [first, click, b, p] = r.out.split('\n');
     assert.equal(first, url); assert.match(click, /done/);
     assert.deepEqual([JSON.parse(b).width, JSON.parse(b).height, JSON.parse(p).text], [120, 40, 'listo']);
-    const before = Date.now(), away = await run(`${url}fuera`, '--select', '#b', '--timeout', '3000'); // it goes to an address nobody answers
-    assert.equal(away.code, 1); assert.ok(Date.now() - before < 18000, `its own limit ends it, not the network's: ${Date.now() - before} ms`); assert.doesNotMatch(away.out, /"count":/);
+    const away = await run(`${url}fuera`, '--select', '#b', '--timeout', '3000'); // it goes to an address nobody answers
+    assert.equal(away.code, 1); assert.match(away.out, /no answer in time|did not start in time|another host/, 'its own limit ends it, not the network\'s'); assert.doesNotMatch(away.out, /"count":/);
     const missing = await run(url, '--select', '.no-existe', '--timeout', '3000'); // it waits its whole limit for what never comes
     assert.equal(missing.code, 1); assert.match(missing.out, /"count":0/);
   } finally { server.close(); }

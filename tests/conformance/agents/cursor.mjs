@@ -9,7 +9,7 @@ const input = (kind, i) => (kind === 'shell' ? { command: i.command } : kind ===
 
 export default {
   key: 'cursor', name: 'Cursor',
-  caps: { reply: true, promptContext: false, reminder: 'post', packAt: 'post', readGuard: false, brake: true, choice: true, ruleInCard: true },
+  caps: { reply: true, promptContext: false, reminder: 'post', packAt: 'post', readGuard: false, choice: true, ruleInCard: true },
   events: { reply: true, pre: ['shell', 'edit', 'read', 'skill', 'ask'], post: ['shell', 'edit', 'read', 'skill', 'ask'] }, // hooks.json has no matcher: every tool
   argv: () => ['--agent', 'cursor'],
   payload(ev, a) {

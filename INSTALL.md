@@ -102,19 +102,19 @@ Generated from `agents/agents.json` and the adapters (`node skills/waymark/scrip
 
 **What each agent enforces.** *enforced*: a hook runs and can stop a call that needs a permission (a sensitive path, a push) to ask the user, or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.
 
-| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |
-|---|---|---|---|---|---|---|---|
-| Claude Code | enforced | its own prompt | enforced | prevent | prevent | detect | enforced |
-| Codex | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| Gemini CLI | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| OpenCode | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| Cursor | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| Antigravity | enforced | its own prompt | enforced | prevent | detect | detect | advisory |
-| Kiro | enforced | choice window | enforced | prevent | detect | detect | advisory |
-| Copilot CLI | enforced | choice window | enforced | prevent | detect | detect | advisory |
-| Qwen Code | enforced | choice window | enforced | prevent | prevent | detect | enforced |
-| Droid | enforced | choice window | enforced | prevent | prevent | detect | enforced |
-| Amp | enforced | choice window | enforced | prevent | prevent | detect | enforced |
+| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result |
+|---|---|---|---|---|---|---|
+| Claude Code | enforced | its own prompt | enforced | prevent | prevent | detect |
+| Codex | enforced | choice window | enforced | prevent | detect | detect |
+| Gemini CLI | enforced | choice window | enforced | prevent | detect | detect |
+| OpenCode | enforced | choice window | enforced | prevent | detect | detect |
+| Cursor | enforced | choice window | enforced | prevent | detect | detect |
+| Antigravity | enforced | its own prompt | enforced | prevent | detect | detect |
+| Kiro | enforced | choice window | enforced | prevent | detect | detect |
+| Copilot CLI | enforced | choice window | enforced | prevent | detect | detect |
+| Qwen Code | enforced | choice window | enforced | prevent | prevent | detect |
+| Droid | enforced | choice window | enforced | prevent | prevent | detect |
+| Amp | enforced | choice window | enforced | prevent | prevent | detect |
 
 Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no session start and no documented way to hand the model context (a pre-hook can only exit 2 with stderr), so it cannot carry a card, a task ID, a record or a Cierre); Crush (one event only (PreToolUse), so it cannot carry a card, a task ID, a record or a Cierre).
 <!-- agent-matrix:end -->

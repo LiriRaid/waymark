@@ -7,12 +7,12 @@
     "critical": ["(^|/)(db/)?migrat(e|ions?)/", "(^|/)(auth|authn|authz|security|permissions?|payments?|billing)([/.]|$)", "(^|/)(Dockerfile|docker-compose[^/]*[.]ya?ml)$", "(^|/)[.]github/workflows/"]
   },
   "testigos": [
-    { "id": "decision", "label": "Decision", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "what the task decided was said (Decidí: <what> ← <why>) or answered by the user in the choice window" },
+    { "id": "decision", "label": "Decision", "levels": [1, 2, 3], "when": "decides", "enforce": "record", "owed": true, "claim": "what the task decided was said (Decidí: <what> ← <why>) or answered by the user in the choice window" },
     { "id": "gate", "label": "Verificar", "levels": [1, 2, 3], "when": "code", "enforce": "record", "owed": true, "claim": "a gate passing after the last code change" },
     { "id": "cierre", "label": "Cierre", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "the Cierre complete (Resultado · Evidencia · Aprendido)" },
     { "id": "evidence", "label": "Evidencia", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "an Evidencia \"observada\" checked after the last change" },
     { "id": "secrets", "label": "Secretos", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "no secret in the memory or the task's diff and commits" },
-    { "id": "memory", "label": "Recordar", "levels": [1, 2, 3], "enforce": "record", "owed": true, "claim": "each file's memory pack, handed by the hook at its first edit (never run pack)" },
+    { "id": "memory", "label": "Recordar", "levels": [1, 2, 3], "when": "recalled", "enforce": "record", "owed": true, "claim": "each file's memory pack, handed by the hook at its first edit (never run pack)" },
     { "id": "review", "label": "Review", "levels": [2, 3], "when": "riskyCode", "enforce": "record", "owed": true, "claim": "L2+ with risky code: code-review (or W review <files>) once at the end" },
     { "id": "suite", "label": "Suite", "levels": [2, 3], "when": "fullSuite", "enforce": "record", "owed": true, "claim": "the whole suite after the last code change, only at the end of an L3 and of a large L2 (over 5 files or critical code)" },
     { "id": "judgement", "label": "Juicio", "levels": [2, 3], "when": "planned", "enforce": "record", "owed": true, "claim": "L2+ with a plan: judged before the first code change, each point J answered in the Cierre with its evidence" },

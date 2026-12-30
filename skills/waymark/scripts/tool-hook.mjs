@@ -22,12 +22,13 @@ import { changesProject, shellSkeleton, shellRuns, scriptWriteTargets } from './
 import { pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { recordSpend } from './statusline.mjs';
-import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos } from './lib/paths.mjs';
+import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome } from './lib/paths.mjs';
 import { projectNames, othersOf, namesIn } from './lib/names.mjs';
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
 import { census, groupOf, judgeMove } from './convention.mjs';
-import { loadRisk, isSensitive, allowPattern } from './lib/risk.mjs';
+import { loadRisk, isSensitive, isCritical, allowPattern } from './lib/risk.mjs';
+import { readJson } from './lib/fs.mjs';
 import { addDenied } from './lib/denied.mjs';
 import { commandSensitive, expandHome } from './lib/guard.mjs';
 import { grantsIn, recordGrants, WINDOW, EYES_WINDOW, eyesAllowed } from './lib/grants.mjs';
@@ -64,7 +65,7 @@ export function checkDecision(target, lines, session = 'unknown', stateFile = pa
   // The task starts after this session's last close: the previous task's question never counts for it.
   let records = [];
   try { records = readRecords(projectHome(cwd).log); } catch {}
-  if (askedChoice(taskLines(lines, { since: taskStart(records, session) })) || !once('decide')) return null;
+  if (level === 1 || askedChoice(taskLines(lines, { since: taskStart(records, session) })) || !once('decide')) return null;
   return `Waymark: this L${level} task is changing files and has said no decision yet. Take the option you would recommend and say it in one line the user can refute: "Decidí: <what> ← <why>". Ask in your choice window only what is the user's: it cannot be undone, it leaves the machine, it changes behavior they did not ask to change, or no option is clearly better. The change goes on.`;
 }
 
@@ -463,11 +464,13 @@ export function permission(hook, agent) {
   if (c.memory !== undefined) { const text = checkMemorySave(c.memory, cwd, session); return text && { text, ask: ASK.secret(), grants: [] }; }
   let kept = null;
   const turns = () => { if (kept) return kept; let since = 0; try { since = taskStart(readRecords(projectHome(project).log), session); } catch {} return (kept = readTurns((b) => agent.read(hook, b), 3, undefined, undefined, since)); }; // back to the task's start, so a task of many prompts keeps its first decision in view
-  const asks = !!agent.asks, once = asks ? null : undefined; // where the prompt asks, nothing is kept as "asked once": a refused call is asked again
+  const asks = !!agent.asks && !onErrand(session), once = asks ? null : undefined; // where the prompt asks, nothing is kept as "asked once": a refused call is asked again
   if (asks) try { settleAsks(session, (file) => (file ? readTail(file, 2 * 1024 * 1024) : agent.read(hook, 2 * 1024 * 1024)), () => ({ taskId: taskIds(cwd).next })); } catch (e) { logHookError('tool-hook asks', e); }
   const words = () => turns().filter(isPrompt).map(promptText);
-  const need = [], enough = (p) => { need.push(p); return !asks; }; // one is enough where the call comes back to be judged again
-  const all = () => (need.length ? { text: need[0].text, ask: need.length === 1 ? need[0].ask : `Waymark · Este comando necesita ${need.length} permisos, y un sí los da todos:\n${need.map((p) => `- ${p.ask.replace(/^Waymark · /, '')}`).join('\n')}`, grants: need.map((p) => p.grant).filter(Boolean) } : null);
+  // hard: it cannot be undone or it leaves the machine (a secret, a push, a pull request, the account). Where the agent cannot ask, only that one call is set aside and the rest of
+  // the work goes on; anything else is told and runs (docs/adr/0095). One hard permission is enough there: the call comes back to be judged again.
+  const need = [], enough = (p) => { need.push(p); return !asks && !p.soft; };
+  const all = () => (need.length ? !asks ? (({ text }, soft) => ({ text, ask: need[0].ask, grants: [], ...(soft ? { soft } : {}) }))(need.find((p) => !p.soft) || { text: need.map((p) => p.text).join('\n') }, need.every((p) => p.soft)) : { text: need[0].text, ask: need.length === 1 ? need[0].ask : `Waymark · Este comando necesita ${need.length} permisos, y un sí los da todos:\n${need.map((p) => `- ${p.ask.replace(/^Waymark · /, '')}`).join('\n')}`, grants: need.map((p) => p.grant).filter(Boolean) } : null);
   try {
     const text = checkSensitive(c, cwd, session, turns, asks), first = text?.match(/^Waymark: (.+?) is a sensitive path/)?.[1];
     if (text) for (const file of sensitiveFiles(c, cwd, session, first)) if (!fileGranted(words(), file) && enough({ text: text.replaceAll(first, file), ask: ASK.sensitive(file), grant: { kind: 'sensitive', path: file } })) return all();
@@ -478,10 +481,10 @@ export function permission(hook, agent) {
   const withNote = (p) => ({ ...p, text: p.text + agent.note(SKILLS_DIR) });
   const memory = () => { try { return fs.readFileSync(projectHome(project).memory, 'utf8'); } catch { return ''; } }; // what the user wrote in the project's memory.md: its design hosts, its related repositories, who pushes
   const own = projectHome(project).root, related = () => [...confirmedRepos(memory()), ...allowedRepos(own)];
-  const repoAsk = (root, lines) => { const text = checkRepo(root, own, lines, session, once, related()); return text && withNote({ text, ask: ASK.repo(path.basename(root), path.basename(own)), grant: { kind: 'repo', project: own, repo: path.basename(root) } }); };
+  const repoAsk = (root, lines) => { const text = checkRepo(root, own, lines, session, once, related()); return text && withNote({ soft: true, text, ask: ASK.repo(path.basename(root), path.basename(own)), grant: { kind: 'repo', project: own, repo: path.basename(root) } }); };
   if (c.command !== undefined) {
     const link = checkLink(c.command);
-    if (link && (asks || !saidYes(turns(), /(?:enlaza|enlace|link)\b.*node_modules/i, /node_modules/i)) && enough({ text: link, ask: ASK.link() })) return all();
+    if (link && (asks || !saidYes(turns(), /(?:enlaza|enlace|link)\b.*node_modules/i, /node_modules/i)) && enough({ soft: true, text: link, ask: ASK.link() })) return all();
     if (/\bgh(?:\.exe)?\s/.test(c.command)) { // the user's account and pull requests, and the project's rule of who opens them
       const text = checkGh(c.command, words().join('\n'), memory()), account = /changing the gh account/.test(text || '');
       if (text && (asks || !saidYes(turns(), account ? /(?:cambia|usa|switch)\b.*(?:gh|github)/i : /(?:abre|abr[ií]|crea|haz|hace|mergea|mezcla|open|create|merge)\b.*(?:\bPRs?\b|pull requests?)/i, account ? /\bgh auth\b|cuenta de (?:gh|github)|gh(?:ithub)? account/i : /\bPRs?\b|pull requests?/i)) && enough({ text, ask: account ? ASK.account() : ASK.pr() })) return all();
@@ -495,7 +498,7 @@ export function permission(hook, agent) {
       const seen = [];
       for (let text; seen.length < 10 && (text = checkEyes(c.command, turns, session, memory(), project, seen));) {
         const host = text.match(/it opens (\S+?), which/)?.[1];
-        if (enough(host ? { text, ask: ASK.host(host), grant: { kind: 'eyes', host } } : { text, ask: ASK.eyes() })) return all();
+        if (enough(host ? { soft: true, text, ask: ASK.host(host), grant: { kind: 'eyes', host } } : { text, ask: ASK.eyes() })) return all();
         if (!host) break; // what the script does, not where it goes: said once
         seen.push(host);
       }
@@ -505,7 +508,7 @@ export function permission(hook, agent) {
       const taskKey = () => { try { return String(taskStart(readRecords(projectHome(project).log), session)); } catch { return ''; } };
       let move = null;
       try { move = checkMove(c.command, cwd, session, taskKey(), once); } catch (e) { logHookError('tool-hook move', e); }
-      if (move && enough(withNote({ text: move, ask: ASK.move(move) }))) return all();
+      if (move && enough(withNote({ soft: true, text: move, ask: ASK.move(move) }))) return all();
     }
     for (const d of commandRepos(c.command, cwd)) { const p = repoAsk(repoOf(d), turns()); if (p && !need.some((x) => x.ask === p.ask) && enough(p)) return all(); }
     return all();
@@ -514,7 +517,7 @@ export function permission(hook, agent) {
     const p = repoAsk(repoOf(f), turns());
     if (p && !need.some((x) => x.ask === p.ask) && enough(p)) return all();
     const text = checkMigration(f, memory(), session, once);
-    if (text && enough(withNote({ text, ask: ASK.migration(f) }))) return all();
+    if (text && enough(withNote({ soft: true, text, ask: ASK.migration(f) }))) return all();
   }
   return all();
 }
@@ -532,6 +535,40 @@ export function advice(hook, agent) {
   const text = checkDecision(c.command !== undefined ? { command: c.command } : files[0], lines, session, undefined, project);
   return text ? text + agent.note(SKILLS_DIR) : '';
 }
+// An L1 about to change a delicate file (routine.json risk: permissions, payments, migrations, deployment) is told before the change, once per task: the level is said now, with its
+// reason, and never decided at the end (docs/adr/0095). → the advice, or ''.
+export function delicateAdvice(hook, agent, stateFile = path.join(waymarkHome(), '.delicate.json')) {
+  const c = agent.call(hook), cwd = hook.cwd || process.cwd();
+  const files = c?.command !== undefined ? (changesProject(c.command) ? commandFiles(c.command, cwd) : []) : c?.files || [];
+  const cfg = loadRisk(cwd), // the folder's own limits: read before anything that needs git
+     hot = files.find((f) => !exempt(f, cwd) && !/\.(?:spec|test)\.|_spec\.rb$|_test\./.test(f) && isCritical(f, cfg));
+  if (!hot) return '';
+  const session = hook.session_id || 'unknown', project = pinnedCwd(session, cwd, Date.now(), { write: false });
+  let since = 0;
+  try { since = taskStart(readRecords(projectHome(project).log), session); } catch {}
+  if (Number(routeOf(hook, agent, since).level) !== 1) return '';
+  const seen = readJson(stateFile, {}), key = `${session}:${since}`;
+  if (seen[key]) return '';
+  for (const [k, at] of Object.entries(seen)) if (Date.now() - at > 7 * 86400000) delete seen[k];
+  seen[key] = Date.now();
+  try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return ''; }
+  return `Waymark: this L1 is about to change ${path.basename(hot)}, a delicate file (permissions, payments, data or deployment). If it changes how it behaves, say it now in one line, "Sube a L2: <why>", and name the risk; if it does not, go on: the task is judged with the level it says. The change goes on.`;
+}
+// What the task still owes, told when the agent checks its work after changing code: the same reading the end of the turn makes (stop-hook.mjs owedNow), while there is still
+// time to do it. A list already said is not said again, and three are the most a task hears. → the text, or ''.
+export async function owedAdvice(hook, agent, stateFile = path.join(waymarkHome(), '.owed.json')) {
+  const command = agent.call(hook)?.command;
+  if (command === undefined || !(isCommit(command) || shellRuns(command).some((p) => p.gate || p.test || p.build))) return '';
+  const { owedNow } = await import('./stop-hook.mjs');
+  const owed = owedNow(hook, agent, command);
+  if (!owed?.items.length) return '';
+  const all = readJson(stateFile, {}), session = hook.session_id || 'unknown', st = all[session]?.since === owed.since ? all[session] : { since: owed.since, said: [] }, key = owed.items.map((x) => x.id).join();
+  if (st.said.includes(key) || st.said.length >= 3) return '';
+  for (const [k, v] of Object.entries(all)) if (Date.now() - (v.at || 0) > 7 * 86400000) delete all[k];
+  all[session] = { ...st, said: [...st.said, key], at: Date.now() };
+  try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(all)); } catch { return ''; }
+  return `Waymark: before its Cierre this L${owed.level} task still owes, besides what you are running now:\n${owed.items.map((x) => `- ${x.text}`).join('\n')}\nDo them in this turn, after your last change; what cannot be done is said with its reason ("Tests: no (<why>)", "Build: no (<why>)", "Ojos: no (<why>)").`;
+}
 // The third round of ego in a row with one action each: the agent is told once how to chain them (docs/adr/0087). Read only at such a round.
 export function walkAdvice(hook, agent) {
   const now = agent.call(hook)?.command;
@@ -541,14 +578,11 @@ export function walkAdvice(hook, agent) {
   const streak = rounds.length - 1 - rounds.findLastIndex((c) => !singleRound(c));
   return streak !== 2 ? '' : `Waymark: three rounds in a row with one action each; every one costs you a run and a reading. To see a whole site: await tour(page, { dir }), from the same file, visits every link and tab by itself. To do steps you can already name, chain them in one round, inside a frame too (targets by text or role): const { walk } = await import('file:///${SKILLS_DIR.replace(/\\/g, '/')}/browser-verify/scripts/walk.mjs'); await walk(page, [{ name, click: 'text=…' }, { name, at: [x, y] }, …], { dir }). Both wait by themselves, capture each step and print its new text; open the captures only for what must be seen, all in one response.`;
 }
-// The question a secret file is asked with where the agent has a choice window: its options say how long the yes lasts, which a permission prompt of yes and no cannot
-// (docs/adr/0091). Several files are several questions of one window; any other permission of the same command is asked after, in the prompt. '' with no secret file.
-export function secretWindow(asked) {
-  const files = asked.grants.filter((g) => g.kind === 'sensitive').map((g) => g.path);
-  if (!files.length) return '';
-  const several = files.length > 1 ? ` This command names ${files.length} such files: one question for each in the same window (${files.slice(0, 4).map((f) => `"Sensitive allow: ${f}"`).join(', ')}), at most four at a time.` : '';
-  return `${asked.text}${several} The command was not run: after a yes, run the same one again; after a "No", go on without the file.`;
-}
+// A call set aside where nobody can answer it now: the agent cannot ask (Codex, Cursor…) or the user left it an errand (docs/adr/0095). Only this call waits; the work goes on.
+const aside = (text) => `${text}\nOnly this call was set aside; nothing else stops. Write it down for the user as pending, with your recommendation, and go on with everything that does not depend on it.`;
+const goesOn = (text) => `${text}\nThis is told, not stopped: the call runs. If the user has not asked for it, say it in your reply and how to undo it.`;
+// The sessions whose user left and asked for the work to go on (~/.waymark/.errands.json, by session): no window is opened for them.
+export const onErrand = (session) => !!readJson(path.join(waymarkHome(), '.errands.json'), {})[session || 'unknown'];
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Recordar by the hook (docs/adr/0015): the first edit of each project file in a task gets that file's `pack` (what
@@ -688,12 +722,14 @@ export async function packContext(hook, agent, file = PACKED()) {
   for (const [k, v] of Object.entries(all)) if (Date.now() - (v.at || 0) > 7 * 86400000) delete all[k];
   const prev = all[session]?.since === since ? all[session] : null; // what this task's state already holds
   all[session] = { since, at: Date.now(), files: [...done, ...fresh.map(norm)], procs: [...procsDone, ...(procText ? [dept] : [])], ...(route.level || route.dept ? { route } : {}), late: prev?.late || [],
-    first: prev?.first || { dept: route.dept || null, at: Date.now() }, deliveries: [...(prev?.deliveries || []), ...(procText ? [{ dept, by: 'edit', at: Date.now() }] : [])].slice(-8) }; // the route at the first change and each delivery (docs/adr/0065)
+    kept: [...new Set([...(all[session]?.kept || []), ...procsDone, ...(procText ? [dept] : [])])], first: prev?.first || { dept: route.dept || null, at: Date.now() }, deliveries: [...(prev?.deliveries || []), ...(procText ? [{ dept, by: 'edit', at: Date.now() }] : [])].slice(-8) }; // the route at the first change and each delivery (docs/adr/0065)
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
   const memory = fresh.length ? `Waymark memory for the file${fresh.length > 1 ? 's' : ''} you are changing (the project memory, handed over by the hook; earlier tasks there, newest first):\n${text}` : '';
   const procs = procText ? `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook: it counts as read, no need to open the file):\n${procText}` : '';
+  // the first change of a task whose owner nobody loaded: said now, while the procedures can still guide it
+  const noDept = !dept && !prev && Number(route.level) >= 1 ? 'Waymark: no department was loaded for this task: load the owner dept-* skill now (its procedures are handed over with it); the change goes on.' : '';
   const owed = fresh.length && !done.size && Number(route.level) >= 1 ? owedAtClose(fresh, Number(route.level)) : ''; // with the first change of a task, never again: L1 gets its short flow, L2+ the whole list
-  return [memory, procs, owed].filter(Boolean).join('\n\n') || null;
+  return [memory, procs, noDept, owed].filter(Boolean).join('\n\n') || null;
 }
 
 // What the close of an L2+ task asks, handed once with the first change (the level is the agent's to declare, so not earlier): the Cierre is then written last and
@@ -717,7 +753,7 @@ export function owedAtClose(files, level = 2) {
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
   const agent = agentFrom();
-  let input = '', done = false, trailerAdvice = '';
+  let input = '', done = false, trailerAdvice = '', softAdvice = '';
   const run = async () => {
     if (done) return;
     done = true;
@@ -734,10 +770,10 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         // a shell change in another repo: its snapshot before the command runs, so the close sees what it changed there; also when a yes is what will run it
         const c = agent.call(hook);
         if ((!asked || agent.asks) && c?.command !== undefined && changesProject(c.command)) for (const d of commandRepos(c.command, hook.cwd || process.cwd())) addRepoSnapshot(hook.session_id, d);
-        const secret = asked && agent.windows && !agent.sidechain?.(hook) ? secretWindow(asked) : ''; // a subagent has no window: its call is asked in the prompt
-        if (secret) { answer(agent, agent.out.deny(secret)); return; }
-        if (asked && agent.asks) { for (const g of asked.grants) keepAsk(hook.session_id, hook.tool_use_id, g, agent.sidechain?.(hook)); answer(agent, agent.out.ask(asked.ask)); return; }
-        if (asked) { answer(agent, agent.out.deny(asked.text)); return; }
+        const waits = asked && agent.asks && !onErrand(hook.session_id);
+        if (waits) { for (const g of asked.grants) keepAsk(hook.session_id, hook.tool_use_id, g, agent.sidechain?.(hook)); answer(agent, agent.out.ask(asked.ask)); return; }
+        if (asked && !asked.soft) { answer(agent, agent.out.deny(aside(asked.text))); return; }
+        if (asked) softAdvice = goesOn(asked.text);
         // a commit whose message lacks the task's trailer, or names an ID never offered, is told how to write it; the commit itself goes through (ADR 0067)
         try { const c0 = agent.call(hook); if (c0?.command !== undefined && agent.preContext) { const project = pinnedCwd(hook.session_id, hook.cwd || process.cwd(), Date.now(), { write: false }); trailerAdvice = checkTrailer(c0.command, project) || missingTrailer(c0.command, hook.session_id, project) || ''; trailerAdvice = trailerAdvice.replace(/ Sent again without it, the commit goes through./, ''); } } catch (e) { logHookError('tool-hook trailer', e); }
       }
@@ -749,7 +785,10 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         if (!after) try { chain = walkAdvice(hook, agent); } catch (e) { logHookError('tool-hook walk', e); }
         let named = '';
         if (!after || !agent.preContext) try { named = checkNames(agent.call(hook), hook, undefined, after) || ''; } catch (e) { logHookError('tool-hook names', e); }
-        const text = [after ? agent.takePrompt?.(hook) : '', told, chain, named, trailerAdvice, await packContext(hook, agent)].filter(Boolean).join('\n\n');
+        let delicate = '', owed = '';
+        try { delicate = delicateAdvice(hook, agent); } catch (e) { logHookError('tool-hook delicate', e); }
+        try { owed = await owedAdvice(hook, agent); } catch (e) { logHookError('tool-hook owed', e); }
+        const text = [after ? agent.takePrompt?.(hook) : '', told, delicate, chain, named, softAdvice, trailerAdvice, owed, await packContext(hook, agent)].filter(Boolean).join('\n\n');
         if (text) { answer(agent, agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text)); return; }
       }
       if (agent.out.pass) answer(agent, agent.out.pass(hook.hook_event_name));

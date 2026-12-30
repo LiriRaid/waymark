@@ -92,6 +92,7 @@ test('a framework that already governs an agent stops the install until the user
 
 test('the program: help, version, a command passed to the install, and update that says when there is nothing newer or the registry does not answer', async () => {
   const reg = await new Promise((resolve) => { const s = http.createServer((q, a) => a.end(JSON.stringify({ version: '0.0.1' }))).listen(0, '127.0.0.1', () => resolve(s)); });
+  reg.unref(); // a failure below must not leave the whole suite waiting for it
   const [help, version, passed, bad] = await Promise.all([cli([]), cli(['version']), cli(['verify', '--install']), cli(['update'], { WAYMARK_UPDATE_URL: 'http://127.0.0.1:9/x' })]);
   assert.match(help.out, /waymark install[\s\S]*waymark update[\s\S]*waymark uninstall/);
   assert.match(version.out, new RegExp(`instalada: ${fs.readFileSync(path.join(ROOT, 'skills', 'waymark', 'VERSION'), 'utf8').trim().replace(/\./g, '\\.')}`));

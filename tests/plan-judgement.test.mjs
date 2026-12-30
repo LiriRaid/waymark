@@ -33,12 +33,12 @@ function close(steps, reply = cierre(), ctx = {}) {
 const step = (g, id) => g.steps.find((s) => s.id === id);
 const PLAN = 'Subtareas: T1.1 índice · T1.2 consulta\nJuicio: J1 la consulta usa el índice · J2 la respuesta tiene la misma forma';
 
-test('level: an L1 of several files with a small diff stays L1; a critical path or a change over the risk limits raises it and says why', () => {
+test('level: an L1 of several files with a small diff stays L1; a critical path or a change over the risk limits is written down with why, and the level stays the one it said (2.0.25)', () => {
   const l1 = (...x) => close([route('L1'), skill('dept-backend'), ...x]);
   const small = l1(...['a', 'b', 'c', 'd'].map((f) => edit(`src/${f}.ts`, 5)));
   assert.equal(small.level, 1); assert.equal(small.observed.raised, undefined);
   const hot = l1(edit('db/migrate/001_orders.ts'));
-  assert.equal(hot.level, 2); assert.match(hot.observed.raised, /critical path 001_orders\.ts/); assert.ok(hot.findings.some((f) => /judged L2, not L1/.test(f)));
+  assert.equal(hot.level, 1); assert.match(hot.observed.raised, /critical path 001_orders\.ts/); assert.ok(hot.findings.some((f) => /risk of an L2/.test(f)));
   assert.match(l1(edit('src/a.ts', 140)).observed.raised, /140 lines > 100/);
   assert.match(l1(...'abcde'.split('').map((f) => edit(`src/${f}.ts`))).observed.raised, /5 files > 4/);
 });
@@ -48,7 +48,7 @@ test('level: tests and docs are no risk, a refused edit changed nothing, and a d
   assert.equal(l1(edit('src/a.ts', 5), edit('src/a.spec.ts', 200), edit('README.md', 300)), 1);
   assert.equal(l1(edit(), call('Edit', { file_path: `${DIR}/src/b.ts`, old_string: 'x', new_string: lines(200) }, 'denied', true)), 1);
   assert.equal(close([route('L2'), edit()]).level, 2); assert.equal(close([route('L3'), edit()]).level, 3);
-  assert.equal(close([say('Waymark → Q · dept-backend'), edit()]).level, 2, 'a question that changed files is no question');
+  assert.equal(close([say('Waymark → Q · dept-backend'), edit()]).level, 1, 'a question that changed files is the smallest task');
   assert.equal(close([route('L1'), edit()], cierre(), { taskLevel: 2 }).level, 2, 'the level the task reached before');
 });
 
@@ -102,13 +102,11 @@ test('the points of a plan file count too, and the ones of an earlier turn of th
   assert.match(step(close([route('L2'), skill('judgement'), judge(), edit()], cierre(), { taskTexts: [PLAN] }), 'judgement').why.join(' '), /J1, J2/);
 });
 
-test('review: a command that writes no code before the judgement does not make it late, and the judgement of an L1 on a critical path is kept', () => {
+test('review: a command that writes no code before the judgement does not make it late, and an L1 on a critical path owes none', () => {
   const ok = cierre('Juicio: J1 ✔ visto en a:1 · J2 ✔ visto en b:1\n'), sh = (command) => call('Bash', { command });
   assert.equal(step(close([route('L2'), say(PLAN), sh('mkdir -p src/orders'), sh('pnpm install'), skill('judgement'), judge(), edit()], ok), 'judgement').pass, true);
   assert.match(step(close([route('L2'), say(PLAN), sh('echo "x" > src/orders.ts'), skill('judgement'), judge(), edit()], ok), 'judgement').why.join(' '), /after the first code change/, 'counter-example');
-  const hot = close([route('L1'), say(PLAN), skill('judgement'), judge(), judge(), edit('db/migrate/001.ts')], ok);
-  assert.equal(step(hot, 'judgement').pass, true); assert.equal(hot.observed.judgement.judges, 2);
-  assert.equal(step(close([route('L1'), say(PLAN), edit('db/migrate/001.ts')], ok), 'judgement').applies, false, 'raised by the hook, never planned as one');
+  assert.equal(step(close([route('L1'), say(PLAN), edit('db/migrate/001.ts')], ok), 'judgement').applies, false);
 });
 
 test('a session that takes up a plan file reads its points from it and needs no second judgement; one that never read it does', () => {

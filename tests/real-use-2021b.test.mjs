@@ -59,9 +59,9 @@ const recordOf = (route, files) => {
   return provenanceRecord(turn, cierreGaps(turn, CIERRE, undefined, undefined, ctx), ctx, { session: 's', cwd: '/work/proj' });
 };
 
-test('13: a turn routed L1 that changed five files is recorded measured L2 and declared L1', () => {
+test('13: a turn routed L1 that changed five files is recorded L1, with what the hook saw beside it (2.0.25)', () => {
   const r = recordOf('Waymark → L1 · dept-backend', ['/work/proj/src/a.mjs', '/work/proj/src/b.mjs', '/work/proj/src/c.mjs', '/work/proj/src/d.mjs', '/work/proj/src/e.mjs']);
-  assert.equal(r.level, 2, 'measured');
+  assert.equal(r.level, 1); assert.match(r.observed.raised, /5 files/);
   assert.equal(r.declared, 1, 'declared by the line');
 });
 

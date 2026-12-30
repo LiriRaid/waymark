@@ -13,7 +13,7 @@ const input = (kind, i) => (kind === 'shell' ? { command: i.command } : kind ===
 
 export default {
   key: 'qwen', name: 'Qwen Code',
-  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: true, brake: true, choice: false },
+  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: true, choice: false },
   events: { reply: false, pre: ['shell', 'edit', 'read', 'skill'], post: ['shell', 'edit', 'read', 'skill'] }, // the journal needs every tool and its result
   argv: () => ['--agent', 'qwen'],
   payload(ev, a) {

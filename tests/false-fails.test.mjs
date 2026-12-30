@@ -67,13 +67,13 @@ test('Recordar por shell: the files a shell command names get their pack before 
   assert.equal(await packContext({ tool_name: 'Bash', tool_input: { command: 'ls src' }, cwd: repo, session_id: 's-pack' }, claude, file), null, 'a command that changes nothing gets no pack');
 });
 
-test('Recordar tardío: a pack run after the first change no longer blocks; it is recorded late', () => {
+test('Recordar: a pack run after the first change counts, and one the hook could not hand is written down, never held against the task (2.0.25)', () => {
   const late = judge([...opening(), ...run('Edit', { file_path: FILE }), ...sh('node "/s/waymark.mjs" pack src/orders.service.mjs'), ...sh('node --check src/orders.service.mjs')]);
   assert.ok(!late.missing.some((m) => /project memory/.test(m)), late.missing.join(' | '));
-  assert.equal(step(late, 'memory').pass, false);
-  assert.ok(late.findings.some((f) => /after the task's first change/.test(f)));
+  assert.equal(step(late, 'memory').pass, true);
   const never = judge([...opening(), ...run('Edit', { file_path: FILE }), ...sh('node --check src/orders.service.mjs')]);
-  assert.ok(never.missing.some((m) => /project memory/.test(m)), 'no pack at all still blocks');
+  assert.equal(step(never, 'memory').applies, false); assert.ok(!never.missing.some((m) => /project memory/.test(m)));
+  assert.ok(never.findings.some((m) => /handed no project memory/.test(m)));
 });
 
 test('task start: the per-prompt mark starts the task (first task of a session too); a close or a Q clears it', () => {

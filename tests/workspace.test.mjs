@@ -2,7 +2,6 @@
 // task or opened a turn since this session's previous prompt, and nothing otherwise. Synthetic copies of the pattern: a logic case, a CSS/HTML
 // case and the counter-examples for each. Run: node --test tests/workspace.test.mjs
 import './helpers/isolate.mjs'; // first: no test touches the real home or inherits the session's environment
-process.env.WAYMARK_BRAKE_MODE = 'block'; // the cases here are the brake that stops a prompt (opt-in now); the default advice is tests/brake-advice.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -198,14 +197,3 @@ for (const [kind, file] of [['logic', 'src/orders.service.ts'], ['css/html', 'sr
   });
 }
 
-test('7: the context brake keeps a handoff behind the held message, and the card takes the message and leaves the handoff', async () => {
-  const { brake } = await import(`file://${SCRIPTS}/rule0-hook.mjs`);
-  const { api } = workspace(), h = P.projectHome(api);
-  writeRelay(h, rec('2026-10-25 · T2', 'parcial (falta el spec)', 'avance ← ✔1 · ▶2'));
-  const agent = { out: { blockPrompt: (m) => ({ block: m }) } };
-  const held = brake({ session_id: 's-brake', cwd: api, prompt: 'agrega un buscador al FAQ' }, agent, { context: 400000, lastAt: Date.now() }, path.join(home, 'brake-ws.json'));
-  assert.ok(held?.block, 'the message is held');
-  assert.equal(heldPrompt(h), 'agrega un buscador al FAQ', 'the card brings the user\'s message');
-  assert.match(readRelay(h), /▶2/, 'and the handoff survived it');
-  assert.equal(heldPrompt(h), '', 'nothing else is held');
-});

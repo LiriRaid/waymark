@@ -34,7 +34,6 @@ export const out = {
   context: (event, text) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: text } }),
   deny: (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
   block: (reason) => ({ decision: 'block', reason }),
-  blockPrompt: (reason) => ({ decision: 'block', reason }),
   notice: (text) => ({ systemMessage: text }),
 };
 

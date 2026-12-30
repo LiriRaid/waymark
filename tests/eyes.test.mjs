@@ -75,12 +75,10 @@ test('8: no provider, no eyes: not applicable, and the record says why', () => {
   assert.match(String(g.omitted?.Ojos || ''), /sin navegador|no browser/i);
 });
 
-test('8: the way out after the block: "Ojos: no (<why>)" passes as a declared exception, never as a pass', () => {
-  const g = judge(head(2, CSS), { blocked: true }, `${CIERRE}\nOjos: no (el servidor de desarrollo no arranca sin la base de datos)`);
+test('8: the way out: "Ojos: no (<why>)" is a declared exception with its reason, never a pass', () => {
+  const g = judge(head(2, CSS), {}, `${CIERRE}\nOjos: no (el servidor de desarrollo no arranca sin la base de datos)`);
   assert.equal(eyes(g).pass, true);
   assert.match(String(eyes(g).exception || ''), /servidor/);
-  const early = judge(head(2, CSS), {}, `${CIERRE}\nOjos: no (el servidor de desarrollo no arranca sin la base de datos)`);
-  assert.equal(eyes(early).pass, false, 'counter-example: a preventive line before any block cancels nothing');
 });
 
 test('8: a script file imported by ego is read: its measurement counts', () => {

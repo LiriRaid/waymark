@@ -70,14 +70,13 @@ const ASKED = [...call('AskUserQuestion', { questions: [] }), { type: 'user', me
 const cierre = '## Cierre · 2026-10-29 · T1\nResultado: hecho\nEvidencia: observada ok\nAprendido: x ← y';
 const L2 = (...change) => currentTurn([prompt('mueve el módulo'), say('Waymark → L2 · dept-backend'), ...call('Skill', { skill: 'dept-backend' }), ...ASKED, ...change, ...call('Bash', { command: 'node --check src/orders.service.mjs && npm run build' }), ...call('Skill', { skill: 'code-review' })]);
 const ctxWith = (extra = {}) => ({ ids: P.taskIds('/nowhere'), decisions: [{ question: '¿Cómo?', chosen: 'A', discarded: ['B'] }], cwd: '/work/proj', procDelivered: ['dept-backend'], ...extra });
-test('28: Recordar passes when the hook handed something at the first change, also one that named no file; with nothing handed and nothing searched it blocks, and the message agrees with the claim', () => {
+test('28: Recordar passes when the hook handed something at the first change, also one that named no file; with nothing handed it is the hook\'s to write down, not the task\'s to owe (2.0.25)', () => {
   const change = call('Bash', { command: 'node scripts/reorganize.mjs' });
   const gaps = (extra) => cierreGaps(L2(...change), cierre, undefined, undefined, ctxWith({ gitChanged: ['/work/proj/src/a.mjs'], ...extra }));
   assert.equal(gaps({ packed: 1 }).missing.some((m) => /project memory/.test(m)), false, 'handed');
-  const none = gaps({ packed: 0 }).missing.find((m) => /project memory/.test(m));
-  assert.match(none || '', /neither handed nor searched/);
-  assert.doesNotMatch(none || '', /pack <the changed files>/, 'it no longer tells the agent to run pack by hand: the claim says never');
-  assert.match(none || '', /memory <section>|mem_search/);
+  const none = gaps({ packed: 0 });
+  assert.equal(none.missing.some((m) => /project memory/.test(m)), false);
+  assert.ok(none.findings.some((m) => /handed no project memory/.test(m)));
 });
 
 // ---- 28(b): incidents ----
@@ -131,7 +130,7 @@ test('13: a reply that routes itself as a question while it changes files is gat
   assert.equal(openTaskRoute(closed), null, 'counter-example: the task closed');
   const judged = (extra) => cierreGaps(currentTurn([...open, ...reply, ...ASKED, ...call('Edit', { file_path: FILE }), ...call('Bash', { command: 'node --check src/orders.service.mjs && npm run build' })]), cierre, undefined, undefined, ctxWith({ taskTools: [], ...extra }));
   assert.equal(judged({ taskRoute: { level: 3, dept: 'dept-architecture' } }).level, 3, 'judged as L3');
-  assert.equal(judged({}).level, 2, 'counter-example: with no open task a question that changed files is judged as L2, as before');
+  assert.equal(judged({}).level, 1, '2.0.25: with no open task a question that changed files is the smallest task, never a level nobody announced');
 });
 
 test('review fix: Build is suspect only when a build ran and none of the commands kept after the last change failed', () => {

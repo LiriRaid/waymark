@@ -10,10 +10,18 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **A release does not repeat what `main` proved (ADR 0094).** A tag that only signs the manifest checks the signature, the version and the package, and publishes; the three passes of the suite run beside each other.
 - **npm with no token (ADR 0094).** The workflow signs in to npm by itself; no secret is stored.
 - **`waymark look --timeout <ms>`.**
+- **A task closes in ✔ because it was asked in time (ADR 0095).** When your agent checks its work after changing code, the hook tells it in a few lines what the task still owes (the suite, the build, the review, the screen), while it can still do it. What a task does not owe no longer appears, a ⚠ keeps the reason why it could not be done, and what you left out is said as left out by you.
+- **The level is the one the task said (ADR 0095).** It goes up or down only during the task, with its reason. A delicate file in a small task is told before the change, and nothing new is asked at the end.
+- **Nothing stops the work (ADR 0095).** A secret file is asked in your agent's own prompt, whose yes runs that same call. An agent that cannot ask sets aside only what cannot be undone or leaves your machine, and goes on with the rest. Your "sí" reaches the model, and `WAYMARK_BRAKE_MODE=block` is gone.
 
 **Fixes**
 - `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.
 - A search for the words `git commit` was taken for a commit and asked for its trailer.
+- A suite run in the background, or by the project's own script (`gate-tests.mjs`, `run-tests.sh`), was not seen.
+- "Tests: no (why)" and the other reasons were read only after a block, and no hook blocks any more.
+- A question asked in the middle of a task was marked as a late decision (✘).
+- A command that named the temp folder was taken for one that does not change the project, whatever else it wrote.
+- The procedures of a department were handed again at every task of the same session.
 
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.

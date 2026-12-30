@@ -90,3 +90,46 @@ test('review: an L2 turn that ends with no Cierre keeps the task open: an uneval
   assert.ok(records.some((r) => r.kind === 'unevaluated' && /no Cierre yet/.test(r.cause) && r.files?.length), JSON.stringify(records));
   assert.match(out.systemMessage || '', /Cierre/);
 });
+
+// ---- 2.0.25 · point 8 (docs/adr/0095): nothing stops the work, and nobody is waited for when the user left ----
+const repoOf = (name) => {
+  const d = fs.mkdtempSync(path.join(os.homedir(), `.wm-zb-${name}-`)); temps.push(d);
+  spawnSync('git', ['init', '-q'], { cwd: d });
+  fs.mkdirSync(path.join(d, '.waymark')); fs.writeFileSync(path.join(d, '.waymark', 'memory.md'), '# P\n\n## Conventions\n- Push: el usuario\n- PRs: el usuario\n- Migrations: `rails g migration`\n');
+  fs.writeFileSync(path.join(d, '.env'), 'K=1\n'); fs.mkdirSync(path.join(d, 'src')); fs.writeFileSync(path.join(d, 'src', 'a.mjs'), 'x\n');
+  return d;
+};
+const tool = (agent, cwd, command, session) => {
+  const transcript = path.join(home, `z-${++n}.jsonl`);
+  fs.writeFileSync(transcript, [prompt('sigue con los pedidos'), say('Waymark → L2 · dept-backend\nDecidí: a ← b')].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'tool-hook.mjs'), ...(agent ? ['--agent', agent] : [])], { input: JSON.stringify({ hook_event_name: 'PreToolUse', transcript_path: transcript, cwd, session_id: session, tool_name: 'Bash', tool_input: { command }, tool_use_id: `u${n}` }), encoding: 'utf8', env: { ...process.env, WAYMARK_HOME: home } });
+  return { ...(JSON.parse(r.stdout || '{}').hookSpecificOutput || {}), raw: r.stdout + r.stderr };
+};
+const HARD = ['cat .env', 'git push origin main', 'gh pr create --title x'], other = (from) => `cd ${path.relative(from, repoOf('other')).replace(/\\/g, '/')} && sed -i s/x/y/ src/a.mjs`; // relative: these repositories live under the test's temp folder
+
+test('2.0.25: in Claude Code no call is refused: what is the user\'s is asked, everything else runs', () => {
+  const d = repoOf('claude');
+  for (const c of [...HARD, other(d)]) assert.equal(tool('', d, c, `zc${n}`).permissionDecision, 'ask', c);
+  assert.equal(tool('', d, 'sed -i s/x/y/ src/a.mjs', 'zc').permissionDecision, undefined);
+});
+
+test('2.0.25: where the agent cannot ask, only what cannot be undone or leaves the machine is set aside, and the text says to go on; another repository is told and runs', () => {
+  const d = repoOf('codex');
+  for (const c of HARD) { const r = tool('codex', d, c, `zx${n}`); assert.equal(r.permissionDecision, 'deny', c); assert.match(r.permissionDecisionReason, /Only this call was set aside[^]*go on with everything/, c); }
+  const soft = tool('codex', d, other(d), 'zx');
+  assert.equal(soft.permissionDecision, undefined, soft.raw); assert.match(soft.additionalContext || '', /told, not stopped/);
+});
+
+test('2.0.25: an errand with nobody in front opens no window: what cannot be undone is set aside, the rest runs', () => {
+  const d = repoOf('errand');
+  fs.writeFileSync(path.join(home, '.errands.json'), JSON.stringify({ 's-errand': { at: Date.now() } }));
+  for (const c of HARD) assert.equal(tool('', d, c, 's-errand').permissionDecision, 'deny', c);
+  assert.equal(tool('', d, other(d), 's-errand').permissionDecision, undefined);
+  assert.equal(tool('', d, 'cat .env', 's-here').permissionDecision, 'ask', 'counter-example: a session with its user');
+});
+
+test('2.0.25: no hook of any agent stops a prompt or the end of a turn, and no adapter keeps the way to stop a prompt', () => {
+  for (const f of ['stop-hook.mjs', 'rule0-hook.mjs', 'session-hook.mjs']) assert.doesNotMatch(fs.readFileSync(path.join(SCRIPTS, f), 'utf8'), /out\.block(?:Prompt)?\(|decision: 'block'/, f);
+  for (const f of fs.readdirSync(path.join(SCRIPTS, 'agents'))) assert.doesNotMatch(fs.readFileSync(path.join(SCRIPTS, 'agents', f), 'utf8'), /blockPrompt:/, f);
+  assert.doesNotMatch(fs.readFileSync(path.join(SCRIPTS, 'rule0-hook.mjs'), 'utf8'), /process\.env\.WAYMARK_BRAKE_MODE/);
+});

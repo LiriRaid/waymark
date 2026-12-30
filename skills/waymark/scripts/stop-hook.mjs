@@ -33,7 +33,7 @@ import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { SIGN_IN_GAP, RUNS_EGO, readsEgoSkill, eyesProvider, hasPanel, asksEyes, eyesDue, observeEyes, memoryHosts, eyesGaps, eyesDir, referenceGaps, requestRefs } from './eyes.mjs';
 import { projectKind } from './report.mjs';
-import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd } from './runs.mjs';
+import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE } from './runs.mjs';
 import { base as idBase } from './provenance/ids.mjs';
 import { pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { subtasksOf, commitsSuggested, outsideCommits, subagentsRule } from './lib/flow.mjs';
@@ -133,7 +133,7 @@ export function testTargets(command) {
   const out = [];
   for (const p of shellRuns(command)) {
     if (!p.test) continue;
-    const w = [...String(p.text).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]), at = w.findIndex((x) => TEST_TOOL.test(path.basename(x)));
+    const w = [...String(p.text).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]), at = w.findIndex((x) => TEST_TOOL.test(path.basename(x)) || OWN_SUITE.test(x));
     for (let i = at + 1; at >= 0 && i < w.length; i++) {
       const x = w[i];
       if (REDIRECT.test(x)) { if (/^\d?(?:>{1,2}|<)$/.test(x)) i++; continue; } // `> "file"`, `>file`, `2>&1`: where the output goes, not what runs
@@ -724,13 +724,13 @@ function observeBuild(S) {
   const BG_OK = /<exit_code>\s*0\b|exit code:?\s*0\b|Build at:|[Cc]ompiled successfully|[Bb]uild succeeded|Application bundle generation complete|\bbuilt in \d/;
   const BG_BAD = /\bERROR in\b|Build failed|Failed to compile|<exit_code>\s*[1-9]/;
   const lostNotices = [];
-  const finished = (t, i) => {
+  const finished = (t, i, ok = BG_OK) => {
     const launch = String(S.result(t)?.text || ''), id = launch.match(/\bID:\s*([\w-]+)/)?.[1], file = launch.match(/written to:?\s*(\S+)/i)?.[1];
     for (let j = i + 1; j < turn.tools.length; j++) {
       const u = turn.tools[j], said = `${u.input?.command || ''} ${u.input?.file_path || ''}`;
       if (!((id && (u.input?.bash_id === id || u.input?.task_id === id)) || (file && said.includes(file)))) continue;
       const out = output(u);
-      if (BG_OK.test(out) && !BG_BAD.test(out) && !failOut(out)) return j;
+      if (ok.test(out) && !BG_BAD.test(out) && !failOut(out)) return j;
     }
     // Claude Code tells the agent not to read the file and sends a notice instead: a completed notice of this launch whose output file shows no failure
     // (read here, as the exit of a run piped to tail is tail's) is the pass; an exit 0 with no output at all is one too, as in the foreground.
@@ -738,7 +738,7 @@ function observeBuild(S) {
     if (note?.file) {
       let out = null;
       try { out = fs.readFileSync(note.file).subarray(-65536).toString('utf8'); } catch { if (!lostNotices.includes(note.file)) lostNotices.push(note.file); } // the notice named a file that is no longer there: nothing to read, and the build stays owed
-      if (out !== null && !BG_BAD.test(out) && !failOut(out) && (note.exit === 0 || BG_OK.test(out))) return i;
+      if (out !== null && !BG_BAD.test(out) && !failOut(out) && (note.exit === 0 || ok.test(out))) return i;
     }
     return -1;
   };
@@ -756,7 +756,7 @@ function observeBuild(S) {
   const buildAfter = (lastCode >= 0 || code.length > 0) && (codeRepos.length ? codeRepos.every(builtAfter) : builds.some((b) => b.i > lastBuilt));
   // the repos still owed a build, by folder name: a task that changed two repos is told which one has none (a repo the hook cannot tell is not named)
   const buildMissing = codeRepos.length > 1 ? codeRepos.filter((r) => r && !builtAfter(r)).map((r) => path.basename(String(r).replace(/\\/g, '/'))) : [];
-  return { near, committed, buildAfter, buildMissing, lostNotices, styleOnlyChange: code.length > 0 && !logic.length };
+  return { near, committed, buildAfter, buildMissing, lostNotices, finished, styleOnlyChange: code.length > 0 && !logic.length };
 }
 
 // Testigo evidence (docs/adr/0025, 0026): an Evidencia "observada" needs a check after the last change, and each fact it cites is looked up in the tool calls.
@@ -853,14 +853,12 @@ function readSkips(S) {
   return { skip, extras };
 }
 
-// The exception lines a reply writes after a block (docs/adr/0012).
+// The exception lines of a reply.
 function readExceptions(S) {
-  const { ctx, reply } = S;
-  // The exception lines (Tests: no, Build: no, no comprobado, Secretos: no) answer a block: written before the hook
-  // blocked, a preventive one would cancel a real block. Read only in the reply that follows the block (stop_hook_active).
-  const exc = ctx.blocked ? reply : '';
-  // The exception lines (docs/adr/0012): written after a block, they let the step pass as ⚠ "excepción declarada", never
-  // as ✔ (nothing ran to prove it). → the line, or undefined.
+  const { reply } = S;
+  // The exception lines (docs/adr/0012, 0095): Tests: no (<why>), Build: no, Ojos: no, Secretos: no, no comprobado (<why>). They say what could not be done and why, so the
+  // step is ⚠ with that reason, never ✔ (nothing ran to prove it) and never left open. No hook blocks a close any more, so there is no block to wait for. → the line, or undefined.
+  const exc = reply;
   const excLine = (re) => exc.match(re)?.[0]?.trim().slice(0, 160);
   const noComp = excLine(/no comprobado \(.{3,}\)/i), testsNo = excLine(/Tests:\s*no \(.{3,}\)/i), buildNo = excLine(/Build:\s*no \(.{3,}\)/i), secretsNo = excLine(/Secretos:\s*no \(.{3,}\)/i), eyesNo = excLine(/Ojos:\s*no \(.{3,}\)/i);
   const excepted = {};
@@ -905,7 +903,7 @@ function decisionWitness(S) {
     if (observed) observed.options = { missing: [], ...(observed.options || {}), foreseen: foreseen.length, offered: foreseen.length - left.length };
     if (left.length) decision.push(`the review reported ${foreseen.length} finding(s) and ${left.length} never reached the user (${left.slice(0, 4).map((f) => (f.line ? `${f.file}:${f.line}` : f.file)).join(', ')}): apply the ones with a clear fix and list every one with its file:line as "Decidí: <applied | left> <file:line> ← <why>"; ask only the ones that need the user's judgement`);
   }
-  return { decision, lateDecision };
+  return { decision, lateDecision, camino };
 }
 
 // Testigo gate: the exit of the agent's last gate after its last code change, and the tests that failed after it.
@@ -942,8 +940,8 @@ function gateWitness(S) {
     const tried = turn.tools.slice(lastCode + 1).filter((t) => gateCmd(t) && envFail(t) && !apart(t)).pop();
     const missing = run?.unavailable || (!run && tried ? (cmdKey(tried).split(/\s+/)[0] || 'the tool') : null);
     const cannot = (cmd) => `the gate could not run here (${cmd}; ${missing} is not available or the run was refused): write "no comprobado (<why>)" and say what to run where it is installed, or install it and run it`;
-    // the reply that follows the block already says the task is incomplete and why (`Resultado: parcial (<why>)`): that is the exception
-    const partial = ctx.blocked ? String(S.reply || '').match(/Resultado:\s*(?:parcial|bloqueado)\s*\((.{3,}?)\)/i)?.[0] : null;
+    // the Cierre already says the task could not be finished and why (`Resultado: bloqueado (<why>)`): that is the exception
+    const partial = String(S.reply || '').match(/Resultado:\s*bloqueado\s*\((.{3,}?)\)/i)?.[0] || null;
     if (missing) { if (noComp || partial) excepted.gate = noComp || partial; else gate.push(cannot(run?.cmd || cmdKey(tried).slice(0, 100))); }
     else if (!run) gate.push(`${none}${ctx.rerun ? ' and the repo has no typecheck the hook can run (memory.md Quality gates, package.json, tsconfig)' : ''}: run the project's gate once now (the full one at the end, per repo)`);
     else if (run.timedOut) gate.push(`${none} and the repo typecheck (${run.cmd}) took over 40 s: run the project's gate yourself once now`);
@@ -998,7 +996,7 @@ function whenOf(S) {
   const closes = !/^\s*(?:parcial|bloqueado)\b/i.test(CIERRE.test(String(S.reply || '')) ? field(S.reply, 'Resultado') : '');
   const when = {
     riskyCode: risk.review && !deferred,
-    engram: !!ctx.engram, code: code.length > 0, build: closes && code.some((f) => !SPEC.test(path.basename(f))) && !noBuild, ui, specNear: !!near && !skip.Tests, commit: committed && !!ctx.commits,
+    engram: !!ctx.engram, code: code.length > 0, build: closes && code.some((f) => !SPEC.test(path.basename(f))) && !noBuild, ui, specNear: !!near, commit: committed && !!ctx.commits,
     // from what ran, never from words: a gate failed twice, the judged gate failed, a spec and code changed
     repeatedFailure: retried.length > 0, gateFailed: observed.gate?.ok === false || redTests.length > 0,
     specAndCode: closes && observed.tests.specsChanged.length > 0 && code.some((f) => !SPEC.test(path.basename(f))),
@@ -1007,6 +1005,8 @@ function whenOf(S) {
     fullSuite: closes && code.length > 0 && (Number(level) === 3 || (Number(level) === 2 && (changed.length > 5 || /critical/i.test(String(risk.reason || ''))))),
     subtasksDeclared: declaredSubtasks(S).length > 0,
     planned: closes && S.codeTask.length > 0 && !!S.judgement,
+    decides: Number(level) >= 2 || (ctx.decisions || []).length > 0 || !!observed.decided?.length || S.camino || S.decision.some((w) => /finding\(s\)/.test(w)), // an L1 with nothing to decide owes no decision
+    recalled: observed.memory.searched || observed.memory.late, // the memory is the hook's to hand: one it could not hand is written down, never held against the task
     docsNamed: closes && !!S.drift && S.drift.stale.length + S.drift.touched.length > 0,
     eyesDue: closes && eyesDue({ provider: observed.eyes?.provider, ui, level: Number(level), changed, asked: eyesAsked }), // a seen change at L2+, or an L1 of styles and templates with no spec, a browser to look with, and the user asked for the screen
   };
@@ -1062,11 +1062,15 @@ export function suiteOverrun(S) {
   if (S.observed?.tests && runs) S.observed.tests.suiteRuns = runs;
   return wasted ? [`the whole suite ran again ${wasted} time(s) with nothing changed since it passed: run only the tests of what changed while working, and the suite once at the end`] : [];
 }
+const SUITE_OK = /\bfail(?:ed|ures?)?\s*:?\s*0\b|\b0 fail(?:ed|ures?)\b|\bclean\b|Tests?:?\s+\d+ passed|^\s*OK\b/im; // what a suite prints when it passed
 // Testigo suite: the project's whole suite after the last code change, owed at the end of an L3 and of a large L2 (ADR 0071); the related tests of a task or subtask are not it.
 function suiteWitness(S) {
   const { lastCode, testCmd, envFail, apart, failedRun, turn } = S;
   if (!S.when?.fullSuite) return [];
-  const runs = turn.tools.slice(lastCode + 1).filter((t) => testCmd(t) && !envFail(t) && !apart(t) && runsWholeSuite(cmdOf(t)));
+  const after = turn.tools.map((t, i) => [t, i]).filter(([t, i]) => i > lastCode && testCmd(t) && !envFail(t) && !apart(t) && runsWholeSuite(cmdOf(t)));
+  if (after.some(([t, i]) => t.input?.run_in_background && S.finished(t, i, SUITE_OK) >= 0)) return []; // launched after the last change, and its end was seen green
+  const runs = after.filter(([t]) => !t.input?.run_in_background).map(([t]) => t);
+  if (!runs.length && after.length) return ['the whole suite was launched in the background after the last code change and nothing shows it passed: wait for its notice, or read its output'];
   if (!runs.length) return ['the whole suite was not run after the last code change: this task owes it at its end (an L3, or an L2 over 5 files or with critical code), once, in the foreground; the related tests of each subtask are not it'];
   const last = runs.at(-1);
   return failedRun(last, 'test') ? [`the whole suite failed after the last code change (${keepCmd(cmdOf(last)).cmd}): fix what it names and run it again`] : [];
@@ -1087,7 +1091,7 @@ const WITNESS = {
   },
   memory: (S) => {
     const { observed } = S;
-    return observed.memory.searched || observed.memory.late ? [] : [`the project memory was neither handed nor searched before the first change (the hook hands each file's pack at the first edit, and this change named no file it could find): read it now with ${WAYMARK_CMD} memory <section> or mem_search if you use engram`];
+    return observed.memory.searched || observed.memory.late ? [] : ['the project memory was not handed'];
   },
   review: (S) => {
     const { ctx, observed, reviewLeft, skip } = S;
@@ -1112,8 +1116,8 @@ const WITNESS = {
   },
   procedure: (S) => S.procedure,
   spec: (S) => {
-    const { excepted, near, observed, testsNo } = S;
-    return observed.tests.specsChanged.length ? [] : testsNo ? (excepted.spec = testsNo, []) : [`${near} sits next to the changed code and no spec was added or changed: add or update it and run it, or write Tests: no (<why no spec can cover it>)`];
+    const { excepted, near, observed, skip, testsNo } = S;
+    return skip.Tests || observed.tests.specsChanged.length ? [] : testsNo ? (excepted.spec = testsNo, []) : [`${near} sits next to the changed code and no spec was added or changed: add or update it and run it, or write Tests: no (<why no spec can cover it>)`];
   },
   red: (S) => {
     const { copyStep, excepted, observed, testsNo } = S;
@@ -1149,6 +1153,8 @@ function composeSteps(S) {
   const { askedRepos, changed, ctx, dept, excepted, extras, fails, firstRealChange, lateDecision, level, observed, outsideRepos, renamed, reply, retried, risk, when, win } = S;
   // an L2+ that changes files outside the repo (a reinstall, a copy into the agent's folder) still answers the window first; an L1, a push or the repo's own cache does not
   const outsideL2 = Number(level) >= 2 && (S.turn?.tools || []).some((t) => shell(t) && !t.error && changesProject(t.input.command) && writesOutside(t.input.command, ctx.cwd || process.cwd()));
+  // what the user left out in their words (Tests | Review: omitido (usuario: "…")) and nobody did all the same: neither done nor owed
+  const leftOut = (id) => (id === 'spec' && S.skip.Tests && !observed.tests.specsChanged.length) || (id === 'review' && S.skip.Review && !observed.review);
   const steps = ROUTINE.testigos.map((s) => {
     const lacked = (ctx.lacks || []).includes(s.id); // the agent has no capability for it (docs/adr/0009): not applicable
     // a task that changed no project file (a push, a commit, an install the user asked for): the user's order is the
@@ -1157,15 +1163,12 @@ function composeSteps(S) {
     const ordered = (s.id === 'decision' || s.id === 'memory' || s.id === 'procedure') && !changed.length && !(s.id === 'decision' && outsideL2); // nothing was changed: the procedure guides no change, so none is owed (a task with no file never got one handed)
     const applies = s.levels.includes(level) && (!s.when || when[s.when]) && !lacked && !ordered;
     const why = applies ? fails[s.id] || [] : [];
-    return { id: s.id, label: s.label, enforce: s.enforce, owed: !!s.owed, applies, pass: applies ? !why.length : null, why, baseWhy: why.length, ...(applies && !why.length && excepted[s.id] ? { exception: excepted[s.id] } : {}), ...(lacked ? { na: ctx.agent || 'agent' } : {}) };
+    return { id: s.id, label: s.label, enforce: s.enforce, owed: !!s.owed, applies, pass: applies ? !why.length : null, why, baseWhy: why.length, ...(applies && !why.length && excepted[s.id] ? { exception: excepted[s.id] } : {}), ...(applies && !why.length && leftOut(s.id) ? { omitted: true } : {}), ...(lacked ? { na: ctx.agent || 'agent' } : {}) };
   });
   const missing = steps.filter((s) => s.applies && s.owed).flatMap((s) => s.why); // what the close lacks (ADR 0067): recorded and suggested, never a block
   const findings = [...steps.filter((s) => s.applies && !s.owed).flatMap((s) => s.why), ...extras];
   const dec = steps.find((s) => s.id === 'decision');
-  if (lateDecision && dec?.applies) { // cannot be undone, so it does not block; the evaluation keeps it
-    const why = 'the first choice-window question came after the task\'s first change';
-    dec.pass = false; dec.why = [...dec.why, why]; findings.push(why);
-  }
+  if (lateDecision && dec?.applies) findings.push('the first choice-window question came after the task\'s first change (recorded, not held against it: a question is asked when it comes up)');
   const ev = steps.find((s) => s.id === 'evidence');
   if (ev?.applies && ev.pass && observed.evidence?.unbacked.length) { // a fact no tool call shows: a ⚠, never blocked
     const why = `Evidencia cites what no tool call of the task shows (sin respaldo): ${observed.evidence.unbacked.join(' · ').slice(0, 160)}`;
@@ -1177,11 +1180,7 @@ function composeSteps(S) {
     findings.push(...why);
     if (!blind.every((r) => r.fixed)) { docsStep.pass = false; docsStep.unfinished = true; docsStep.why = [...docsStep.why, ...why]; } // ADR 0074: ✔ when the task got it passing, ⚠ when it ended without passing, never ✘
   }
-  const mem = steps.find((s) => s.id === 'memory');
-  if (mem?.applies && mem.pass && !observed.memory.searched && observed.memory.late) { // too late to inform the change: recorded, not blocked
-    const why = 'the project memory was searched after the task\'s first change';
-    mem.pass = false; mem.why = [why]; findings.push(why);
-  }
+  if (changed.length && !observed.memory.searched) findings.push('the hook handed no project memory for this change: it named no file the hook could find (recorded, not the task\'s)');
   const launched = (S.turn?.tools || []).filter((t) => t.name === 'Agent' || t.name === 'Task');
   const judged = [...(S.turn?.tools || []), ...(ctx.stretchTools || [])].some((t) => t.name === 'Skill' && /(?:^|:)judgement$/.test(String(t.input?.skill || ''))); // the skill that asks for its two agents is their permission (docs/adr/0081)
   if (launched.length && !ctx.subagents && !judged) findings.push(`a sub-agent was launched (${launched.length}) and the user wrote no "Subagents: yes" line (memory.md Conventions or preferences.md): the model works alone by default (recorded, not blocked)`);
@@ -1191,7 +1190,7 @@ function composeSteps(S) {
   for (const c of bangShell(reply, ctx.shell)) findings.push(`a command handed with "!" is written for the other shell (this session's is ${ctx.shell}): "${c}"`);
   if (observed.eyes?.offHost) findings.push(`an eyes call opened a page that is not local nor the design link the user wrote (${observed.eyes.offHost}): it does not count as the look of the change`);
   findings.push(...suiteOverrun(S));
-  if (S.raised) findings.push(`judged L2, not L1: ${S.raised}`);
+  if (S.raised) findings.push(`an L1 with the risk of an L2 (${S.raised}): judged as the L1 it said (recorded, not the task's)`);
   const left = (S.judgement?.points || []).filter((p) => p.state === 'failed');
   if (left.length) findings.push(`point(s) of the judgement left open: ${left.map((p) => `${p.id} ✘ ${p.evidence}`).join(' · ').slice(0, 300)}`);
   if (Number(level) === 3 && S.judgement?.judges === 1) findings.push('the plan of an L3 had one judge: two see more where a mistake is hard to undo');
@@ -1249,7 +1248,7 @@ export function splitShellCalls(tools) {
   });
 }
 
-// The fact that makes an L1 an L2, over the whole task: its code files (a spec is proof, not risk) and the lines its calls edited in them.
+// The fact that says an L1 had the risk of an L2, over the whole task: its code files (a spec is proof, not risk) and the lines its calls edited in them.
 function raisedLevel(turn, ctx, agentFiles, denied) {
   const isCode = (f) => !NOT_CODE.test(f) && !SPEC.test(path.basename(f)), edits = [...new Map([...(ctx.stretchTools || []), ...turn.tools].map((t) => [t.id || t, t])).values()].filter((t) => EDITS.test(t.name) && !denied(t) && !exempt(fileOf(t)) && isCode(fileOf(t)));
   const code = [...new Set([...agentFiles, ...edits.map((t) => norm(fileOf(t)))])].filter(isCode);
@@ -1268,7 +1267,7 @@ function judgedPlan(S) {
   // the plan itself, for whoever goes on with the task: its file, or what the chat said that holds its parts
   const file = tools.map((t) => String(t.input?.file_path || t.input?.command || '').match(PLAN_FILE)?.[1]).filter(Boolean).map(planText).filter(Boolean).pop();
   const plan = maskSecrets((file || texts.filter((t) => /^[ \t#*]*(?:Subtareas|Plan|Tareas|Encontrado|Juicio)\b/im.test(t)).join('\n')).replace(/<!--[\s\S]*?-->|^Waymark →.*$/gm, '').trim()).slice(0, 3000);
-  const judgement = raised && !found?.ran ? null : found;
+  const judgement = found;
   if (judgement) observed.judgement = judgement;
   return { judgement, ...(plan ? { plan } : {}), ...(file ? { planFile: file } : {}) };
 }
@@ -1293,6 +1292,9 @@ function driftWitness(S) {
   return [`the documentation still names what this task changed or removed: ${list}${left.length > 5 ? ` (+${left.length - 5})` : ''}. Update it or delete what no longer exists, or say it in one line, "Documentación: nada ← <why>"`];
 }
 
+// The level said in the middle of the task, with its reason: "Sube a L3: hay que migrar datos", "Baja a L1: solo era un texto". The last one counts. → 1..3 or 0
+const LEVEL_SAID = /(?:^|\n|[.:;]\s)[ \t]*(?:[-*>][ \t]*)?(?:\*\*)?(?:sube|subo|baja|bajo|raise[ds]?|lower(?:s|ed)?)(?: \w+){0,3}? (?:a|to) L([1-3])\b(?:\*\*)?[ \t]*(?::|←|—|-|\()[ \t]*\S/gi;
+export const saidLevel = (texts) => Number([...texts.filter((t) => !CIERRE_HEAD.test(String(t).replace(/\*\*|__/g, ''))).join('\n').matchAll(LEVEL_SAID)].at(-1)?.[1]) || 0;
 export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.prompt], ctx = {}) {
   const sameTools = allTools === turn.tools;
   turn = { ...turn, tools: splitShellCalls(turn.tools) };
@@ -1317,16 +1319,17 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
   // is not a field (found when the hook read a bullet of the reply as Decisión).
   const reply = full.match(/^[ \t]*##\s*Cierre[\s\S]*/m)?.[0] || full;
   const lineLevel = routedLevel([...turn.texts, full], turn.tools), routed = lineLevel || ctx.inherited?.level || 0; // an unrouted reply inside an open task; `said` is what this turn's line declared
-  // The level judged is the declared one unless a fact contradicts it (docs/adr/0086): an L1 on a critical path or over the `risk` limits is an L2, and the record says
-  // why; the number of small files says nothing. L3 only when declared; an explicit L0 keeps its skip for a single file; a Q turn that changed files is judged as L2.
+  // The level judged is the one the task said (docs/adr/0095): with its route, or raised or lowered in the middle with its reason ("Sube a L3: …"). What the hook sees otherwise
+  // (a critical path, a size over the `risk` limits) was told before the change and is written down here; it asks nothing new at the end. An explicit L0 keeps its skip for a
+  // single file; a Q turn that changed files is the smallest task, or the open one it continues.
   const agentFiles = new Set(turn.tools.filter((t) => EDITS.test(t.name) && !denied(t) && !exempt(fileOf(t))).map((t) => norm(fileOf(t))));
   if (turn.tools.some((t) => shell(t) && changesProject(t.input.command))) for (const f of ctx.gitChanged || []) if (!exempt(f)) agentFiles.add(norm(f));
   const explicitL0 = /^[ \t]*Waymark →\s*L0\b(?!\s*(?:\||or)\s*Q)/m.test([...turn.texts, full].join('\n'));
-  const declared = routed === 'Q' ? Math.max(2, Number(ctx.taskRoute?.level) || 0) : routed || (CIERRE.test(reply) ? 1 : 0);
+  const declared = routed === 'Q' ? Math.max(1, Number(ctx.taskRoute?.level) || 0) : routed || (CIERRE.test(reply) ? 1 : 0);
   // a short turn that continues the open task keeps the highest level the task reached: "do the migrate" after an L2 build is judged L2, not an L1 with fewer testigos
   const floor = declared === 3 ? 3 : explicitL0 && agentFiles.size <= 1 ? 0 : Math.max(declared, agentFiles.size ? 1 : 0, Number(ctx.taskLevel) || 0);
   if (!floor) return null;
-  const raised = floor === 1 ? raisedLevel(turn, ctx, agentFiles, denied) : '', level = raised ? 2 : floor;
+  const moved = saidLevel([...(ctx.taskTexts || []), ...turn.texts]), level = floor && moved ? moved : floor, raised = level === 1 ? raisedLevel(turn, ctx, agentFiles, denied) : '';
   // what the user chose in the window is an item the Cierre answers (recorded, never blocked), and the repos the Pedido names against the ones changed (docs/adr/0046)
   const win = Number(level) >= 2 ? windowCheck(ctx.decisions, reply) : null;
   const askedRepos = namedRepos(turn.texts), outsideRepos = reposNotNamed(changed, ctx.root, askedRepos, (ctx.decisions || []).map((d) => d.chosen).join(' '), ctx.confirmedRepos || []);
@@ -1344,7 +1347,9 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
   Object.assign(S, whenOf(S));
   Object.assign(S, procedureWitness(S));
   Object.assign(S, failsOf(S));
-  return composeSteps(S);
+  const out = composeSteps(S);
+  Object.defineProperty(out, 'S', { value: S }); // what was observed, for owedNow; never written to the record
+  return out;
 }
 
 
@@ -1355,19 +1360,20 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
 // passed with a warning (an Evidencia fact sin respaldo) is 'warn' (⚠): counted as passed, shown so it is looked at.
 export function evaluate(gaps, usage, model = null, measured = null, links = null) {
   const steps = {};
-  const rank = (v) => (v === false ? 0 : v === 'exception' ? 1 : v === 'warn' ? 2 : 3);
+  const rank = (v) => (v === false ? 0 : v === 'exception' ? 1 : v === 'omitted' ? 2 : v === 'warn' ? 3 : 4);
   const worst = (a, b) => (rank(a) <= rank(b) ? a : b);
-  for (const s of gaps.steps.filter((x) => x.applies)) steps[s.label] = worst(steps[s.label] ?? true, s.pass === false ? (s.unfinished ? 'exception' : false) : s.exception ? 'exception' : s.warn ? 'warn' : true);
+  for (const s of gaps.steps.filter((x) => x.applies)) steps[s.label] = worst(steps[s.label] ?? true, s.pass === false ? (s.unfinished ? 'exception' : false) : s.exception ? 'exception' : s.omitted ? 'omitted' : s.warn ? 'warn' : true);
   // a turn the quota or the provider cut judged nothing: each step it would have applied is 'na', and the score says why instead of 0/0
   if (gaps.external) for (const s of gaps.steps.filter((x) => x.na === gaps.external.cause)) steps[s.label] = 'na';
   const ok = Object.values(steps).filter((v) => v === true || v === 'warn').length, exceptions = Object.values(steps).filter((v) => v === 'exception').length;
   const marks = exceptions + Object.values(steps).filter((v) => v === 'warn').length;
-  const score = gaps.external ? `n/a (cut: ${gaps.external.cause})` : `${ok}/${Object.keys(steps).length}${marks ? ` · ${marks} ⚠` : ''}`;
+  const score = gaps.external ? `n/a (cut: ${gaps.external.cause})` : `${ok}/${Object.values(steps).filter((v) => v !== 'omitted').length}${marks ? ` · ${marks} ⚠` : ''}`;
   const est = estimate(usage, model); // the user's own pairs per model (calibrate.mjs); none → no %
   const split = usage?.cacheRead !== undefined ? { usage: { input: usage.input, cacheWrite: usage.cacheWrite, cacheRead: usage.cacheRead, output: usage.output } } : {};
   // shared with another session: quotaOwn is this session's part, prorated by cost (an estimate, never a pair)
   const quota = measured ? { quotaPct: measured.pct, quotaBy: measured.shared ? 'measured:shared' : 'measured', quotaEst: est.pct, ...(measured.shared && measured.own !== undefined ? { quotaOwn: measured.own } : {}) } : { quotaPct: est.pct, quotaBy: est.by };
-  return { steps, score, ...(exceptions ? { exceptions } : {}), ...(gaps.omitted ? { omitted: gaps.omitted } : {}), tokens: usage?.total || 0, ...split, ...(links ? { links } : {}), model, ...quota };
+  const reasons = Object.fromEntries(gaps.steps.filter((x) => x.applies && x.exception).map((x) => [x.label, maskSecrets(String(x.exception)).slice(0, 200)])); // why a ⚠ could not be done
+  return { steps, score, ...(Object.keys(reasons).length ? { reasons } : {}), ...(exceptions ? { exceptions } : {}), ...(gaps.omitted ? { omitted: gaps.omitted } : {}), tokens: usage?.total || 0, ...split, ...(links ? { links } : {}), model, ...quota };
 }
 
 // Branch of the repo that holds each changed file (null when not a repo), so the record shows where the work went.
@@ -1534,7 +1540,7 @@ export function cutCierre(rec, changed, stopped) {
   return `## Cierre · ${rec.id}\nResultado: parcial (${stopped.cause})\nAprendido: pedido «${ask}» ← ✔1 cambiado: ${files || 'nada'} · ▶2 terminar, verificar y cerrar (el turno se cortó: nada se evaluó)`;
 }
 export function summaryLine(id, ev, context = 0, { ask: asking = true } = {}) {
-  const s = Object.entries(ev.steps).map(([k, v]) => `${k} ${v === 'na' ? 'n/a' : v === 'exception' || v === 'warn' ? '⚠' : v ? '✔' : '✘'}`).join(' · ');
+  const s = Object.entries(ev.steps).map(([k, v]) => `${k} ${v === 'na' ? 'n/a' : v === 'omitted' ? 'omitido por ti' : v === 'exception' || v === 'warn' ? '⚠' : v ? '✔' : '✘'}`).join(' · ');
   const ask = asking && /^(none|default|pairs:[12]|family:.+)$/.test(String(ev.quotaBy || ''))
     ? ` · ¿qué % marcó tu cuota en esta tarea? node "${path.join(path.dirname(fileURLToPath(import.meta.url)), 'calibrate.mjs').replace(/\\/g, '/')}" "${id}" <pct>` : '';
   const fresh = context > NEW_SESSION ? ` · contexto ~${Math.round(context / 1000)}k: la próxima tarea, en una sesión nueva (la tarjeta la retoma)` : '';
@@ -1543,6 +1549,84 @@ export function summaryLine(id, ev, context = 0, { ask: asking = true } = {}) {
   const how = by === 'measured' ? 'medido' : by === 'measured:shared' ? `medido, con otra sesión activa${own}` : by.startsWith('family:') ? `estimado con tus medidas de ${by.slice(7)}${ev.model && ev.model !== by.slice(7) ? `; de ${ev.model} aún no hay` : ''}` : 'estimado';
   const pct = by.startsWith('measured') && ev.quotaPct === 0 ? '<1%' : `≈ ${ev.quotaPct}%`; // below the reading's resolution
   return `Waymark ${id} · ${s} · ${ev.score} · ${(ev.tokens / 1e6).toFixed(2)}M tokens${ev.quotaPct !== null && ev.quotaPct !== undefined ? ` ${pct} de la cuota (${how})` : ''}${fresh}${ask}`;
+}
+
+// What the end of the turn knows of the task besides its calls: the records, the memory, what git changed, what the user asked. Read by the end-of-turn hook and by owedNow.
+// quick: with no git process (the pre-tool hook runs while the agent waits): what changed is read from the calls alone, and the commits are not asked.
+function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quick = false }) {
+  const stretch = taskLines(lines, { since: taskStart(records, h.session_id) }), task = taskLines(lines, { since: taskStart(records, h.session_id, claimed) });
+  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : idsFor(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
+  try { const o = openTurn(cwd, h.session_id); if (o && 'followUp' in o) ctx.offered = o.followUp || null; } catch {} // the follow-up the per-prompt hook offered this ask
+  ctx.commits = quick ? [] : commitsFor(cwd, claimed);
+  if (!quick) try { ctx.trailered = turnCommits(turn.tools, cwd, claimed, ctx.ids, turn.startedAt || 0); } catch {} // another repo, an earlier task's ID
+  try { const start = taskStart(records, h.session_id); ctx.packed = packedFiles(h.session_id, start).size || (packedAny(h.session_id, start) ? 1 : 0); } catch {} // Recordar handed over by the pre/after-tool hook; a change that named no file left nothing to hand, and the hook says it did look
+  try { ctx.procDelivered = [...procDelivered(h.session_id, taskStart(records, h.session_id))]; } catch {} // the owner's procedures.md, handed over the same way
+  try { ctx.procHistory = procHistory(h.session_id, taskStart(records, h.session_id)); } catch {} // when the route was known at the first change and each delivery, for the record
+  try { ctx.procLate = [...procLate(h.session_id, taskStart(records, h.session_id))]; } catch {} // handed when the department loaded after the first change
+  ctx.sessionDepts = records.filter((r) => r.session === h.session_id).flatMap((r) => r.department?.invoked || []); // loaded earlier in this session
+  ctx.taskPrompts = task.filter(isPrompt).map(promptText);
+  ctx.pedido = pedidoItems(task); // the numbered items of the Pedido line the agent wrote (L2+): what the Cierre owes an answer to
+  ctx.inputs = turnInputs(taskLines(lines, { prompts: 1 }), cwd, agent.instructions);
+  if (!quick) try { const e = engramInput(); if (e) ctx.inputs.engram = e; } catch {} // the learned layer's version (docs/adr/0036); a record without engram keeps its old shape
+  ctx.gitChanged = quick ? namedChanges(turn.tools, cwd) : turnChanged(h.session_id, cwd); // from the per-prompt snapshot, and other repos' from the pre-tool hook
+  try { ctx.taskLevel = taskLevel(stretch); } catch {} // the highest level any turn of the open task routed itself at
+  ctx.inherited = inheritedRoute(lines); // an unrouted reply inside an open task keeps its routing
+  ctx.taskRoute = openTaskRoute(lines); // and a reply that routes itself as a question while changing files is judged at the open task's level
+  ctx.engram = lines.some((d) => JSON.stringify(d.attachment || '').includes('mcp__engram__') || (d.message?.content || []).some?.((c) => c.type === 'tool_use' && String(c.name).startsWith('mcp__engram__')));
+  const all = sessionTools(lines);
+  ctx.taskTools = sessionTools(task); // the task's tool calls (review)
+  ctx.stretchTools = sessionTools(stretch); // since the last close (decision)
+  ctx.taskTexts = stretch.flatMap((d) => (d.type === 'assistant' && !d.isSidechain && Array.isArray(d.message?.content) ? d.message.content : [])).filter((c) => c.type === 'text').map((c) => String(c.text || '')); // what the agent said since then ("Decidí:" lines)
+  // testigos that execute (testigos.mjs): the repo typecheck when the agent ran no gate, secrets in what the task
+  // wrote, and the chain (with its notes) as it stands before this record
+  // ADR 0068: the hook runs no typecheck of its own (an 8 to 40 s wait on every close): the task runs its gate, and a gate that never ran is ⚠ (not finished), never skipped for its time
+  ctx.noBuild = buildNone(home.memory);
+  ctx.testsBroken = testsBroken(home.memory);
+  try { ctx.legacy = legacyStack(home.root, fs.existsSync(home.memory) ? fs.readFileSync(home.memory, 'utf8') : ''); } catch {} // a framework under its legacy major, or a runtime row older than the machine's
+  try { ctx.subagents = subagentsRule([home.memory, path.join(waymarkHome(), 'preferences.md')].map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n')); } catch {} // the user's rule, in their words
+  try { ctx.owned = ownedSteps([home.memory, path.join(waymarkHome(), 'preferences.md')].map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n')); } catch {} // the user's own steps: their words, written in Conventions
+  try { ctx.copyInstall = copyInstall(stackOf(home.root)); } catch {}
+  ctx.related = (files) => { try { return relatedRun(home.memory, home.root, files); } catch { return null; } }; // the run of only these specs, from memory.md
+  ctx.root = home.root;
+  let added = null; // looked up once, and only when a red proof would be owed
+  ctx.newAtHead = (f) => { try { added ??= addedPaths(home.root); const rel = path.relative(home.root, f).split(path.sep).join('/'); return !rel.startsWith('..') && added.has(rel); } catch { return false; } }; // HEAD never held it, under any name
+  if (!quick) try { ctx.kind = projectKind(home.root); } catch {}
+  try { ctx.eyes = { provider: eyesProvider({ root: home.root, panel: hasPanel(lines) }), skillSeen: all.slice(0, Math.max(0, all.length - turn.tools.length)).some(readsEgoSkill) }; } catch {} // skillSeen: ego's skill read in an earlier turn of the task // the browser this machine has to look with (docs/adr/0047)
+  try { ctx.userWords = [...earlierWords(records, h.session_id).map((text) => ({ text, from: 'an earlier prompt of the session' })), ...ruleWords(home.memory)]; } catch {} // where a skip the user quoted may come from besides this task's prompts
+  try { ctx.notifications = taskNotifications(lines); } catch {} // the ends of the background runs: a gate the agent was told not to poll is proven by its notice and file
+  try { const mem = fs.readFileSync(home.memory, 'utf8'); ctx.memoryHosts = memoryHosts(mem); ctx.confirmedRepos = confirmedRepos(mem); } catch {} // what the user wrote in memory.md: the design hosts of Conventions and the related repositories they confirmed
+  try { ctx.requests = requestRefs(task.filter(isPrompt)); } catch {} // the screenshots and the design links the user sent: what the eyes compare against
+  // the shell a "!" command runs in, only from evidence: the session used PowerShell, or Bash off Windows; otherwise none is judged
+  try { const used = new Set(sessionTools(lines).map((t) => t.name)); ctx.shell = used.has('PowerShell') ? 'powershell' : used.has('Bash') && process.platform !== 'win32' ? 'bash' : null; } catch {}
+  return { turn, ctx, stretch, task, all };
+}
+
+// The files the shell calls of a turn can be seen to write in the project, resolved by the `cd` before each part.
+const namedChanges = (tools, cwd) => [...new Set(tools.filter((t) => shell(t) && !t.error && changesProject(cmdOf(t))).flatMap((t) => shellRuns(cmdOf(t)).flatMap((p) => (changesProject(p.text) ? shellTargets(p.text) || [] : []).map((x) => path.resolve(cwd, winPath(String(p.cd || '.').replace(/^["']|["']$/g, '')), winPath(x))))))].filter((f) => /\.\w+$/.test(f));
+
+// What a task in progress still owes, read as the end of the turn would read it now (docs/adr/0095): asked by the pre-tool hook when the agent checks its work after changing
+// code. `running`: the command about to run, whose own proofs are not asked. What only the Cierre says is left out. → { level, since, items: [{ id, text }] } or null.
+const OWED_NOW = {
+  suite: () => 'the whole suite, once, after the last code change',
+  build: (S, why) => `the build, once, after the last code change${why.match(/that has none: ([^(]+)/) ? ` (${why.match(/that has none: ([^(]+)/)[1].trim()})` : ''}`,
+  review: (S, why) => `code-review of what changed${why.match(/\(([^)]*)\)/) ? ` (${why.match(/\(([^)]*)\)\s*(?:—|$)/)?.[1] || 'the code files'})` : ''}: apply the clear findings and list each with its file:line`,
+  spec: (S) => `a test for what changed: ${path.basename(String(S.near))} already covers that piece, so update it or add a case there`,
+  red: (S) => `${S.observed.tests.notRed.slice(0, 3).join(', ')} was not seen failing before the code: show it in a clean copy (${WAYMARK_CMD} copy HEAD)`,
+  eyes: (S) => `the look at the screen after the last change${S.ctx.requests?.images ? `, with one line per element of the ${S.ctx.requests.images} screenshot(s) sent` : ''}`,
+  decision: (S, why) => (/finding/.test(why) ? 'the review findings, each with its file:line and what you did' : 'what you decided, one line each: "Decidí: <what> ← <why>"'),
+  judgement: () => 'the judgement of the plan, or why it needs none: "Juicio: omitido (<why>)"',
+  subtasks: () => '',
+};
+export function owedNow(h, agent, running = '') {
+  const cwd = pinnedCwd(h.session_id, h.cwd || process.cwd(), Date.now(), { write: false }), home = projectHome(cwd);
+  if (!fs.existsSync(home.memory)) return null;
+  const records = readRecords(home.log), start = taskStart(records, h.session_id), lines = readTurns((bytes) => agent.read(h, bytes), 3, 4 * 1024 * 1024, undefined, start);
+  const { turn, ctx, all } = turnContext({ h, agent, cwd, home, lines, since: sessionStart(records, h.session_id), claimed: null, records, quick: true });
+  const gaps = cierreGaps(turn, '', all, lines.filter(isPrompt).map(promptText), ctx);
+  if (!gaps || !gaps.S.code.length || Number(gaps.level) < 1) return null;
+  const now = shellRuns(running), runs = { suite: runsWholeSuite(running), build: now.some((p) => p.build) };
+  const items = gaps.steps.filter((s) => s.applies && s.pass === false && OWED_NOW[s.id] && !runs[s.id]).map((s) => ({ id: s.id, text: OWED_NOW[s.id](gaps.S, s.why[0] || '') })).filter((x) => x.text);
+  return { level: gaps.level, since: start, items };
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
@@ -1590,50 +1674,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const claimed = String(h.last_assistant_message || '').replace(/\*\*|__/g, '').match(/^[ \t]*##\s*Cierre\s*·\s*(.+)/m)?.[1]?.match(ID)?.[0];
       // the stretch since this session's last close holds the decisions; a follow-up's task reaches back to its start
       const records = readRecords(home.log);
-      const stretch = taskLines(lines, { since: taskStart(records, h.session_id) }), task = taskLines(lines, { since: taskStart(records, h.session_id, claimed) });
-      const turn = currentTurn(lines, since), ctx = { ids: idsFor(cwd, h.session_id), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
-      try { const o = openTurn(cwd, h.session_id); if (o && 'followUp' in o) ctx.offered = o.followUp || null; } catch {} // the follow-up the per-prompt hook offered this ask
-      ctx.commits = commitsFor(cwd, claimed);
-      try { ctx.trailered = turnCommits(turn.tools, cwd, claimed, ctx.ids, turn.startedAt || 0); } catch {} // another repo, an earlier task's ID
-      try { const start = taskStart(records, h.session_id); ctx.packed = packedFiles(h.session_id, start).size || (packedAny(h.session_id, start) ? 1 : 0); } catch {} // Recordar handed over by the pre/after-tool hook; a change that named no file left nothing to hand, and the hook says it did look
-      try { ctx.procDelivered = [...procDelivered(h.session_id, taskStart(records, h.session_id))]; } catch {} // the owner's procedures.md, handed over the same way
-      try { ctx.procHistory = procHistory(h.session_id, taskStart(records, h.session_id)); } catch {} // when the route was known at the first change and each delivery, for the record
-      try { ctx.procLate = [...procLate(h.session_id, taskStart(records, h.session_id))]; } catch {} // handed when the department loaded after the first change
-      ctx.sessionDepts = records.filter((r) => r.session === h.session_id).flatMap((r) => r.department?.invoked || []); // loaded earlier in this session
-      ctx.taskPrompts = task.filter(isPrompt).map(promptText);
-      ctx.pedido = pedidoItems(task); // the numbered items of the Pedido line the agent wrote (L2+): what the Cierre owes an answer to
-      ctx.inputs = turnInputs(taskLines(lines, { prompts: 1 }), cwd, agent.instructions);
-      try { const e = engramInput(); if (e) ctx.inputs.engram = e; } catch {} // the learned layer's version (docs/adr/0036); a record without engram keeps its old shape
-      ctx.gitChanged = turnChanged(h.session_id, cwd); // from the per-prompt snapshot, and other repos' from the pre-tool hook
-      try { ctx.taskLevel = taskLevel(stretch); } catch {} // the highest level any turn of the open task routed itself at
-      ctx.inherited = inheritedRoute(lines); // an unrouted reply inside an open task keeps its routing
-      ctx.taskRoute = openTaskRoute(lines); // and a reply that routes itself as a question while changing files is judged at the open task's level
-      ctx.engram = lines.some((d) => JSON.stringify(d.attachment || '').includes('mcp__engram__') || (d.message?.content || []).some?.((c) => c.type === 'tool_use' && String(c.name).startsWith('mcp__engram__')));
-      const all = sessionTools(lines);
-      ctx.taskTools = sessionTools(task); // the task's tool calls (review)
-      ctx.stretchTools = sessionTools(stretch); // since the last close (decision)
-      ctx.taskTexts = stretch.flatMap((d) => (d.type === 'assistant' && !d.isSidechain && Array.isArray(d.message?.content) ? d.message.content : [])).filter((c) => c.type === 'text').map((c) => String(c.text || '')); // what the agent said since then ("Decidí:" lines)
-      // testigos that execute (testigos.mjs): the repo typecheck when the agent ran no gate, secrets in what the task
-      // wrote, and the chain (with its notes) as it stands before this record
-      // ADR 0068: the hook runs no typecheck of its own (an 8 to 40 s wait on every close): the task runs its gate, and a gate that never ran is ⚠ (not finished), never skipped for its time
-      ctx.noBuild = buildNone(home.memory);
-      ctx.testsBroken = testsBroken(home.memory);
-      try { ctx.legacy = legacyStack(home.root, fs.existsSync(home.memory) ? fs.readFileSync(home.memory, 'utf8') : ''); } catch {} // a framework under its legacy major, or a runtime row older than the machine's
-      try { ctx.subagents = subagentsRule([home.memory, path.join(waymarkHome(), 'preferences.md')].map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n')); } catch {} // the user's rule, in their words
-      try { ctx.owned = ownedSteps([home.memory, path.join(waymarkHome(), 'preferences.md')].map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n')); } catch {} // the user's own steps: their words, written in Conventions
-      try { ctx.copyInstall = copyInstall(stackOf(home.root)); } catch {}
-      ctx.related = (files) => { try { return relatedRun(home.memory, home.root, files); } catch { return null; } }; // the run of only these specs, from memory.md
-      ctx.root = home.root;
-      let added = null; // looked up once, and only when a red proof would be owed
-      ctx.newAtHead = (f) => { try { added ??= addedPaths(home.root); const rel = path.relative(home.root, f).split(path.sep).join('/'); return !rel.startsWith('..') && added.has(rel); } catch { return false; } }; // HEAD never held it, under any name
-      try { ctx.kind = projectKind(home.root); } catch {}
-      try { ctx.eyes = { provider: eyesProvider({ root: home.root, panel: hasPanel(lines) }), skillSeen: all.slice(0, Math.max(0, all.length - turn.tools.length)).some(readsEgoSkill) }; } catch {} // skillSeen: ego's skill read in an earlier turn of the task // the browser this machine has to look with (docs/adr/0047)
-      try { ctx.userWords = [...earlierWords(records, h.session_id).map((text) => ({ text, from: 'an earlier prompt of the session' })), ...ruleWords(home.memory)]; } catch {} // where a skip the user quoted may come from besides this task's prompts
-      try { ctx.notifications = taskNotifications(lines); } catch {} // the ends of the background runs: a gate the agent was told not to poll is proven by its notice and file
-      try { const mem = fs.readFileSync(home.memory, 'utf8'); ctx.memoryHosts = memoryHosts(mem); ctx.confirmedRepos = confirmedRepos(mem); } catch {} // what the user wrote in memory.md: the design hosts of Conventions and the related repositories they confirmed
-      try { ctx.requests = requestRefs(task.filter(isPrompt)); } catch {} // the screenshots and the design links the user sent: what the eyes compare against
-      // the shell a "!" command runs in, only from evidence: the session used PowerShell, or Bash off Windows; otherwise none is judged
-      try { const used = new Set(sessionTools(lines).map((t) => t.name)); ctx.shell = used.has('PowerShell') ? 'powershell' : used.has('Bash') && process.platform !== 'win32' ? 'bash' : null; } catch {}
+      const { turn, ctx, stretch, all } = turnContext({ h, agent, cwd, home, lines, since, claimed, records });
       // every commit of the turn, with or without a trailer and in any repo it committed in, besides the task's own
       let turnAll = [];
       try { if (turn.startedAt) turnAll = turnCommitsAll(turn.tools, cwd, turn.startedAt); } catch (e) { logHookError('stop-hook commits', e); }

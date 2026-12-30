@@ -277,8 +277,7 @@ const silent = ['guest', 'other-leads', 'skills-only'].includes(mode);
 // Context brake (docs/adr/0016): every response re-reads the whole session, so a session past BRAKE_TOKENS is advised, once per
 // BRAKE_STEP the context grows (300k, 400k, 500k…): one line in the reminder says a new session is cheaper, after the job's state is
 // saved in .waymark/ (tasks.md names what is open). It never stops a prompt: a stopped prompt with screenshots is a message the user
-// cannot resend as it was. WAYMARK_BRAKE_MODE=block keeps the stop before the model, with the message kept in
-// .waymark/next-prompt.md for the next session's card. WAYMARK_BRAKE_TOKENS tunes it (0 = off); WAYMARK_BRAKE_STEP the step (0 = once per session).
+// cannot resend as it was (the mode that did is gone, docs/adr/0095). WAYMARK_BRAKE_TOKENS tunes it (0 = off); WAYMARK_BRAKE_STEP the step (0 = once per session).
 // A new ask that needs a plan (L2, L3) is advised earlier, past PLAN_TOKENS: its plan is written first, so the new session starts from it (docs/adr/0086).
 // Neither brake holds a message mid-task (no Cierre yet, or cut by the quota): a new session mid-task would rebuild what
 // this one holds, so past HARD_TOKENS the agent is told to offer one in its window. A task closed parcial or bloqueado is
@@ -293,12 +292,11 @@ export const HARD_TOKENS = Number(process.env.WAYMARK_HARD_TOKENS ?? 500000); //
 export const IDLE_TOKENS =Number(process.env.WAYMARK_IDLE_TOKENS ?? 100000);
 export const IDLE_MINUTES = Number(process.env.WAYMARK_IDLE_MINUTES ?? 60);
 export const PLAN_TOKENS = 200000;
-export const NEXT_PROMPT = 'next-prompt.md';
 // What an advice to leave needs on disk first: tasks.md with the job still open (started, not closed) and the plan line of its last close.
 const saveState = (hook) => { try { const home = projectHome(hook.cwd || process.cwd()); if (home.dir && !home.legacy) refreshTasks(home, true); } catch {} };
 export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'), now = Date.now()) {
   const context = st.context || 0, idleMin = st.lastAt ? (now - st.lastAt) / 60000 : 0;
-  const blocks = agent.out.blockPrompt && (process.env.WAYMARK_BRAKE_MODE || 'advice') === 'block', planned = !blocks && askedLevel(hook.prompt) >= 2;
+  const planned = askedLevel(hook.prompt) >= 2;
   const big = BRAKE_TOKENS && context >= (planned ? Math.min(BRAKE_TOKENS, PLAN_TOKENS) : BRAKE_TOKENS);
   const idle = IDLE_TOKENS && IDLE_MINUTES && context >= IDLE_TOKENS && idleMin > IDLE_MINUTES;
   if ((!big && !idle) || !String(hook.prompt || '').trim()) return null;
@@ -319,27 +317,15 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
   const step = big && BRAKE_STEP ? Math.floor((context - BRAKE_TOKENS) / BRAKE_STEP) : 0;
   const sizeKey = step ? `${session}:${step}` : session;
   const key = idle ? `${session}:idle:${st.lastAt}` : sizeKey;
-  if (seen[key] || (!idle && seen[sizeKey])) { // braked already: the user chose to continue here, so this session's held message is not for a new one
-    try {
-      const home = projectHome(hook.cwd || process.cwd()), file = path.join(home.dir, NEXT_PROMPT);
-      if (home.dir && !home.legacy && fs.readFileSync(file, 'utf8').split('\n')[0].includes(`· session ${session} -->`)) fs.rmSync(file, { force: true });
-    } catch {}
-    return null;
-  }
+  if (seen[key] || (!idle && seen[sizeKey])) return null; // told already
   for (const [s, at] of Object.entries(seen)) if (now - at > 7 * 86400000) delete seen[s];
   seen[key] = now;
   try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(seen)); } catch { return null; }
   const why = idle
     ? `this session holds ~${k} tokens of context and was idle ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${Math.round(idleMin)} min`}: its cache expired, so the next response re-writes all of it, which costs far more than a new session.`
     : `this session holds ~${k} tokens of context and every response re-reads all of it.`;
-  if (!blocks) { saveState(hook); return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first in .waymark/plans/<task ID>.md (waymark/templates/plan.template.md), and offer to build it in the new session, which starts from it.' : ''}` }; }
-  const home = projectHome(hook.cwd || process.cwd());
-  let kept = '';
-  try { if (home.dir && !home.legacy) { // a handoff already in the file follows the held message (the card takes the message, then leaves the handoff)
-    let handoff = '';
-    try { const t = fs.readFileSync(path.join(home.dir, NEXT_PROMPT), 'utf8'); if (t.startsWith(RELAY_MARK)) handoff = t; } catch {}
-    fs.writeFileSync(path.join(home.dir, NEXT_PROMPT), `<!-- ${new Date(now).toISOString()} · held by the context brake (~${k}${idle ? ', idle' : ''}) · session ${session} -->\n${String(hook.prompt).trim()}\n${handoff}`); kept = ` Your message is kept in .waymark/${NEXT_PROMPT}: the new session's card brings it.`; } } catch {}
-  return { block: agent.out.blockPrompt(`Waymark: ${why} Open a new session (the card, tasks.md and engram carry the work over).${kept} Send it again here to continue in this session.`) };
+  saveState(hook);
+  return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first in .waymark/plans/<task ID>.md (waymark/templates/plan.template.md), and offer to build it in the new session, which starts from it.' : ''}` };
 }
 
 // What the session's last task closed without: the end-of-turn hook blocks nothing and tells only the user, so the agent hears it here, at the next task's first prompt.
@@ -364,14 +350,13 @@ export function reminder(hook, agent) {
   let yes = null;
   try { yes = confirmation(hook, agent, cwd); } catch (e) { logHookError('rule0-hook confirmation', e); }
   const plural = yes?.ids?.length > 1;
-  if (yes?.ids) return agent.out.blockPrompt ? agent.out.blockPrompt(`Waymark: ${yes.id} ${plural ? 'confirmadas como hechas' : 'confirmada como hecha'} (tu «sí»); no queda nada por hacer en ${plural ? 'ellas' : 'ella'}.`) : agent.out.context('UserPromptSubmit', `Waymark: the user's "sí" confirmed ${yes.id} as done and the hook closed ${plural ? 'them' : 'it'}. Answer in one line: no routing line, no Cierre.${agent.note(SKILLS_DIR)}`);
+  if (yes?.ids) return agent.out.context('UserPromptSubmit', `Waymark: the user's "sí" confirmed ${yes.id} as done and the hook closed ${plural ? 'them' : 'it'}. Answer in one line: no routing line, no Cierre.${agent.note(SKILLS_DIR)}`);
   const refuted = yes?.no ? ` The user said "no" to ${yes.no}: it is not done. Continue it as its follow-up; ask what is missing if it is not clear.` : '';
   let st = { openedWithWaymark: false };
   let lines = null;
   try { lines = agent.read(hook); st = sessionState(lines); } catch {}
   let held = null;
   try { held = brake(hook, agent, st); } catch {}
-  if (held?.block) return held.block; // stopped before the model: no snapshot, no open turn
   const session = hook.session_id || 'unknown';
   let ids = '', other = '', unclosed = false, offered;
   const started = taskStartMark(session); // read once: a later prompt of a task in progress has it, the task's first has none

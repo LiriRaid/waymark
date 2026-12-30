@@ -50,14 +50,14 @@ const closed = (dir, session, { result = 'hecho', file = 'src/a.mjs', extra = {}
 };
 const ask = (dir, session, text, reply = 'Listo. Cierre arriba.') => hookRun('rule0-hook.mjs', { hook_event_name: 'UserPromptSubmit', prompt: text, cwd: dir, session_id: session, transcript_path: transcript(dir, reply) });
 
-// ---- 2e · the user's "sí" closes the task and the model never reads it ----
+// ---- 2e · the user's "sí" closes the task; the message still reaches the model (2.0.25), which answers it in one line ----
 for (const [kind, file] of [['logic', 'src/orders.service.mjs'], ['CSS/HTML', 'src/app.css']]) {
-  test(`2e: ${kind} — a bare "sí" after a hecho confirms the task, blocks the prompt and starts no task; the question is asked at the close`, async () => {
+  test(`2e: ${kind} — a bare "sí" after a hecho confirms the task, is never stopped and starts no task; the question is asked at the close`, async () => {
     const dir = tmpRepo(), session = `s-yes-${kind}`;
     closed(dir, session, { file });
     assert.match(confirmAsk({ outcome: { result: 'hecho' } }), /¿Se completó lo que pediste\?/);
     const r = await ask(dir, session, 'sí');
-    assert.match(r.out, /"decision":"block"[^}]*2026-10-25 · T1 confirmada como hecha/, 'the prompt is stopped before the model');
+    assert.doesNotMatch(r.out, /"decision":"block"/); assert.match(r.out, /confirmed 2026-10-25 · T1 as done[^"]*Answer in one line/);
     assert.deepEqual(P.readRecords(P.projectHome(dir).log).filter((x) => x.kind === 'confirm').map((x) => x.confirmed), [['2026-10-25 · T1']], 'the confirmation is chained');
     assert.ok(!fs.existsSync(path.join(dir, '.waymark', 'open.json')), 'no task was started by it');
     assert.equal(confirmAsk({ outcome: { result: 'parcial' } }), '', 'counter-example: only a hecho asks');
@@ -205,7 +205,7 @@ test('2e: logic — "sí T1, T2" confirms both tasks of the session; a number th
   const dir = tmpRepo(), s = 's-ids';
   closedAs(dir, s, '2026-10-26 · T1'); closedAs(dir, s, '2026-10-26 · T2', 'src/app.css');
   const r = await ask(dir, s, 'sí T1, T2');
-  assert.match(r.out, /confirmadas? como hechas?/);
+  assert.match(r.out, /confirmed [^"]*T1, [^"]*T2 as done/);
   assert.deepEqual(confirmed(dir).sort(), ['2026-10-26 · T1', '2026-10-26 · T2']);
   const other = tmpRepo();
   closedAs(other, s, '2026-10-26 · T1');

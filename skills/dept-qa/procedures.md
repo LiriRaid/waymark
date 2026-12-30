@@ -35,7 +35,7 @@ Per task of the plan, in three steps:
 1. **RED:** by function, never by file or by inner detail; each test prepares its data, does one action and checks what its user sees or receives, in the project's own style (`test model` in memory.md). One test per rule asked and one per existing behavior the change touches, no more; an edge case (empty, null, limit, error, permission) only where the rule has one. Write the specs of the task together and run them once: each fails for the expected reason (an assertion, not an import).
 2. **GREEN:** the minimum code for all of them, in one response where it can be, and the same run once. No branches "for later".
 3. **REFACTOR:** only when there is something to clean; the same run again after it.
-4. While working, only the test of the subtask. At the end, once and in one command per repository: typecheck, build and the affected tests; the whole suite at L3 or when something shared changed. What is joined with no import (templates, routes, injection by name, queries) is not in `W affected`: add the tests of that area by hand.
+4. While working, only the test of the subtask. At the end, once and in one command per repository: typecheck, build and the affected tests; the whole suite at L3 or when something shared changed, with `W suite`: it starts with what failed, does not repeat a pass of the same code and names the slow and the unstable tests. What is joined with no import (templates, routes, injection by name, queries) is not in `W affected`: add the tests of that area by hand.
 5. A slow or flaky test is written down and mended apart: never skipped, loosened or run again until it passes.
 
 ### Bug fix

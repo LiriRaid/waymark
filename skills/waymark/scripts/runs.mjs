@@ -84,6 +84,7 @@ const SCRIPT_BUILD = /(^|[:_-])build([:_-]|$)/i;
 const SCRIPT_GATE = /(typecheck|type-check|tsc|lint|check|types)/i;
 // The project's own script that runs its tests: node scripts/gate-tests.mjs, bash run-tests.sh, ./test-all.sh. A test file (x.test.mjs, test_x.py) is not one.
 export const TEST_SCRIPT = /\.(?:test|spec)\.[cm]?[jt]s$|(?:^|[\\/])test_[\w-]+\.py$/i; // a test file run by itself: node total.test.js, python test_total.py
+export const WAYMARK_SUITE = /[\\/]waymark\.mjs["']?\s+suite\b/; // the project's whole suite, run by lib/suite.mjs (docs/adr/0105)
 export const OWN_SUITE = /(?:^|[\\/])(?:[\w]+-)*(?:run-?)?tests?(?:-(?:all|full|suite))?\.(?:[cm]?js|ts|sh|ps1|py|rb)$/i;
 function classify(words) {
   let w = words.filter((x) => x !== '');
@@ -142,7 +143,7 @@ function classify(words) {
     const cli = prog === 'node' ? subs.findIndex((x) => /(?:^|[\\/])(?:node_modules|bin)[\\/](?:.*[\\/])?(?:ng|nest|vite|next|nuxt|astro|tsc|react-scripts|vue-cli-service|vitest|jest|mocha|eslint|karma|cypress)(?:\.[cm]?js)?$/.test(x)) : -1;
     if (cli >= 0 && !subs.slice(0, cli).some((x) => /^(-e|--eval|-p|--print)$/.test(x))) return classify([path.basename(String(a[cli]).replace(/\\/g, '/')).replace(/\.[cm]?js$/, ''), ...a.slice(cli + 1)]);
     if (subs.includes('--check') || /^(check|lint)$/.test(sub)) out.gate = true;
-    else if (subs.includes('--test') || sub === 'test' || OWN_SUITE.test(script || '') || TEST_SCRIPT.test(script || '')) out.test = true;
+    else if (subs.includes('--test') || sub === 'test' || OWN_SUITE.test(script || '') || TEST_SCRIPT.test(script || '') || WAYMARK_SUITE.test(w.join(' '))) out.test = true;
   } else if (/^(bash|sh|zsh|pwsh|powershell|python3?|py)$/.test(prog) ? OWN_SUITE.test(script || '') || TEST_SCRIPT.test(script || '') : OWN_SUITE.test(prog)) out.test = true;
   else if (/^(ng|nest|react-scripts|vue-cli-service|turbo|nx|vite|next|nuxt|astro|go|cargo|dotnet|mvn|mvnw|gradle|gradlew|make|cmake|ctest|rails|rake|artisan|php|terraform|tofu|composer|flutter|dart|mix|swift)$/.test(prog)) {
     // The verb is the first word that is no flag: `mvn -q test`, `cargo +nightly test`, `dotnet --nologo build`, `make -j8 test`, `terraform -chdir=x validate`

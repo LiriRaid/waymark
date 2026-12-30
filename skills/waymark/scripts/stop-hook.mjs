@@ -33,7 +33,7 @@ import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { SIGN_IN_GAP, RUNS_EGO, readsEgoSkill, eyesProvider, hasPanel, asksEyes, eyesDue, observeEyes, memoryHosts, eyesGaps, eyesDir, referenceGaps, requestRefs } from './eyes.mjs';
 import { projectKind } from './report.mjs';
-import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE, TEST_SCRIPT } from './runs.mjs';
+import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE, WAYMARK_SUITE, TEST_SCRIPT } from './runs.mjs';
 import { base as idBase } from './provenance/ids.mjs';
 import { markOpen, handedIds, pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { subtasksOf, commitsSuggested, outsideCommits, subagentsRule } from './lib/flow.mjs';
@@ -132,7 +132,7 @@ const TEST_TOOL = /^(vitest|jest|mocha|karma|pytest|rspec|phpunit|ava|tap|test)$
 // A run narrowed to some cases or to the specs of some files, whatever its paths say: it is not the whole suite.
 const NARROWED = /(?:^|\s)(?:-t|-k|-g|--grep|--include|--changed|--findRelatedTests|--test(?:Name|Path)Patterns?|--test-name-pattern|related)(?:[=\s]|$)/;
 const REDIRECT = /^\d?(?:>{1,2}|<)(?:&\d)?/;
-const testRuns = (command) => shellRuns(command).filter((p) => p.test).map((p) => ({ targets: testTargets(p.text), narrowed: NARROWED.test(shellSkeleton(p.text)) }));
+const testRuns = (command) => shellRuns(command).filter((p) => p.test).map((p) => ({ targets: WAYMARK_SUITE.test(p.text) ? [] : testTargets(p.text), narrowed: NARROWED.test(shellSkeleton(p.text)) }));
 // A command one of whose test runs takes no file, only globs (tests/*.test.mjs), and no filter: the project's whole suite.
 export const runsWholeSuite = (command) => testRuns(command).some((r) => !r.narrowed && (r.targets.length === 0 || r.targets.every((x) => x.includes('*'))));
 export function testTargets(command) {
@@ -1654,7 +1654,7 @@ const taskOpenId = (home, id) => fs.existsSync(orderFile(home.dir, id) || ''); /
 // What a task in progress still owes, read as the end of the turn would read it now (docs/adr/0095): asked by the pre-tool hook when the agent checks its work after changing
 // code. `running`: the command about to run, whose own proofs are not asked. What only the Cierre says is left out. → { level, since, items: [{ id, text }] } or null.
 const OWED_NOW = {
-  suite: () => 'the whole suite, once, after the last code change',
+  suite: () => 'the whole suite, once, after the last code change (`W suite`)',
   build: (S, why) => `the build, once, after the last code change${why.match(/that has none: ([^(]+)/) ? ` (${why.match(/that has none: ([^(]+)/)[1].trim()})` : ''}`,
   review: (S, why) => `code-review of what changed${why.match(/\(([^)]*)\)/) ? ` (${why.match(/\(([^)]*)\)\s*(?:—|$)/)?.[1] || 'the code files'})` : ''}: apply the clear findings and list each with its file:line`,
   spec: (S) => (S.ctx.noTests ? 'the proof of a project with no tests: the same check, failing before the change and passing after it' : S.own.length ? `the test of what changed: ${S.own.slice(0, 2).map((f) => path.basename(f)).join(', ')} already covers that piece, so update it or add its case there` : `a test for what changed (${path.basename(String(S.near))} shows how they are written there)`),

@@ -16,6 +16,7 @@
 //                                           chained again and a rewrite anchor in git with the reason (docs/adr/0025); the plan without --apply
 //   node waymark.mjs close <ID> --evidencia "…" --aprendido "…" --reason "…" [--result hecho] [--apply]  close afterwards a task the hook recorded with no Cierre: one
 //                                           appended record (docs/adr/0055), its note and the chain untouched; the plan without --apply
+//   node waymark.mjs suite [--again]        the project's whole suite: what failed goes first, the same code is not run twice, the slow and the unstable ones are named (docs/adr/0105)
 //   node waymark.mjs map <file…>            the pieces of a long file and their lines, to read only the ones you need (docs/adr/0102)
 //   node waymark.mjs pack <file…>           per file, the last tasks that changed it (git log + their records): ID · agent · Aprendido · commit
 //   node waymark.mjs learned [--apply]      move memory.md's learned sections (Solved problems, Gotchas, Decisions) to engram (docs/adr/0015)
@@ -647,6 +648,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     const { prepare } = await import('./prepare.mjs');
     const r = prepare(process.cwd(), { run: !rest.includes('--no-run'), again: rest.includes('--again'), log: (l) => console.log(`- ${l}`) });
     console.log(r.lines.length && !/^prepare: /.test(r.lines.at(-1)) ? 'prepare: written in .waymark/memory.md → Quality gates; every later task reads it there.' : r.lines.at(-1));
+  } else if (sub === 'suite') {
+    const { suite } = await import('./lib/suite.mjs'), r = suite(process.cwd(), { again: rest.includes('--again') });
+    console.log(r.text); process.exitCode = r.code;
   } else if (sub === 'affected') {
     const { importGraph, affectedTests, sharedWhy } = await import('./lib/affected.mjs');
     const root = projectHome(process.cwd()).root, given = rest.filter((x) => !x.startsWith('--')).map((f) => path.resolve(f));

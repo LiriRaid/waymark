@@ -501,6 +501,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0102 · What enters the conversation is what the task needs, and a cut never hides an error](docs/adr/0102-what-enters-the-conversation-is-what-the-task-needs.md)
 - [0103 · A hook does not wait for the disk or the network, and a judge starts small](docs/adr/0103-a-hook-does-not-wait-for-the-disk-or-the-network-and-a-judge-starts-small.md)
 - [0104 · A small change has a short path](docs/adr/0104-a-small-change-has-a-short-path.md)
+- [0105 · The whole suite waits for nothing it can avoid](docs/adr/0105-the-whole-suite-waits-for-nothing-it-can-avoid.md)
 <!-- adr-index:end -->
 
 ## Contributing back

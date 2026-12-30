@@ -35,7 +35,7 @@ import { SIGN_IN_GAP, RUNS_EGO, readsEgoSkill, eyesProvider, hasPanel, asksEyes,
 import { projectKind } from './report.mjs';
 import { FILE_WRITES, namedInScript, changesProject, outsideProject, mutatesFiles, shellTargets, slash, shellSkeleton, shellRuns, splitAtChange, copyPaths, inCopy as inCopyCmd, apart as apartCmd, OWN_SUITE, WAYMARK_SUITE, TEST_SCRIPT } from './runs.mjs';
 import { base as idBase } from './provenance/ids.mjs';
-import { markOpen, handedIds, pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
+import { markOpen, handedIds, pinnedCwd, taskBlocks, noteTaskBlock, pendingSteps, ID, RECORD_V2, v2Fields, pedidoItems, unanswered, pedidoAnswers, askedGaps, optionsLint, windowCheck, pinnedRules, taskIds, validId, taskLines, taskStart, taskFiles, decisionsIn, appendRecord, openTurn, turnInputs, commitsFor, saveSnapshot, projectHome, refreshTasks, ensureLocal, closeOpen, readRecords, maskSecrets, recordedDecisions, deepMask, verifyChain, anchorsFor, readNotes, writeTaskLine, writeRelay, readTaskRecords, gitNote, aprendidoOf, turnChanged, markPaused, clearTaskStart, taskStartMark, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { subtasksOf, commitsSuggested, outsideCommits, subagentsRule } from './lib/flow.mjs';
 export { subtasksOf, commitsSuggested };
 import { rerunGate, secretSources, secretHits, buildNone, testsBroken } from './testigos.mjs';
@@ -48,6 +48,7 @@ import { startPushNotes, pushPref } from './notes-remote.mjs';
 import { saveLearned, saveQuestion, engramInput } from './engram.mjs';
 import { softCapLine } from './rule0-hook.mjs';
 import { noteGrowth } from './lib/growth.mjs';
+import { pointsOf } from './lib/ask.mjs';
 import { packedFiles, packedAny, procDelivered, procLate, procHistory } from './lib/packed.mjs';
 import { tagLatency } from './lib/latency.mjs';
 import { commitSignatures } from './verify.mjs';
@@ -121,6 +122,7 @@ export function cdPaths(command) {
   }
   return out.length ? ` ${out.join(' ')}` : '';
 }
+const ASK_MAX = 20000; // the ask is kept whole (docs/adr/0106); the cap is for a file pasted in it
 const cmdOf = (t) => String(t.input.command || '');
 // A gate's command is kept whole: the hook re-runs it and learn.mjs writes it into Quality gates, so a cut one (it once became
 // `tsc -p ts`) failed on every later task. Only one over CMD_MAX is cut, and then marked `cut`: never re-run, never learned.
@@ -1499,8 +1501,8 @@ export function provenanceRecord(turn, gaps, ctx, meta = {}) {
     id: ok ? claimed : ctx.ids.next, ...(ok ? {} : { idBy: 'hook', ...(claimed ? { claimed } : {}) }), agent: meta.agent || null, at: new Date().toISOString(), session: meta.session, cwd: meta.cwd,
     // Never a secret in the chained record (it cannot be edited later): picked labels only, no free-text answer, and
     // passwords, tokens and keys masked in what is kept as text.
-    level: gaps.level, declared: gaps.declared ?? null, department: gaps.dept, prompt: maskSecrets(String(turn.prompt || '').slice(0, 600)), decisions: recordedDecisions(ctx.decisions),
-    ...(ctx.taskPrompts?.length > 1 ? { prompts: ctx.taskPrompts.slice(-12).map((p) => maskSecrets(String(p || '').slice(0, 600))) } : {}), // every ask of the task, in order: a correction or an addition is part of it
+    level: gaps.level, declared: gaps.declared ?? null, department: gaps.dept, prompt: maskSecrets(String(turn.prompt || '').slice(0, ASK_MAX)), decisions: recordedDecisions(ctx.decisions),
+    ...(ctx.taskPrompts?.length > 1 ? { prompts: ctx.taskPrompts.slice(-12).map((p) => maskSecrets(String(p || '').slice(0, ASK_MAX))) } : {}), // every ask of the task, in order: a correction or an addition is part of it
     files: [...new Set(gaps.changed)],
     ...v2Fields({ prompt: turn.prompt, files: gaps.changed, level: gaps.level, records: ctx.records, self: ok ? claimed : ctx.ids.next, norm, pedido: Number(gaps.level) >= 2 ? ctx.pedido || [] : [] }), // schema v2: taskType, asked, reworks, reworkFiles
     ...(answers.length ? { answered: answers } : {}), // what the Cierre's Pedido line says of each item
@@ -1665,6 +1667,15 @@ const OWED_NOW = {
   subtasks: () => '',
 };
 // The order as soon as there is a plan: at the task's first change, before any check runs.
+// The points of a list of three or more that the close answers with no line. A close whose tasks are the points, all done, answers them there.
+function unsaid(prompt, reply) {
+  const { items } = pointsOf(prompt);
+  if (items.length < 3) return '';
+  const answers = pedidoAnswers(reply), subs = subtasksOf(String(reply || ''));
+  if (!answers.length && subs.length >= items.length && subs.every((s) => s.state === 'done')) return '';
+  const left = unanswered(items, answers);
+  return left.length ? `Sin responder de lo que pediste: ${left.slice(0, 6).join(' · ')}${left.length > 6 ? ` (+${left.length - 6})` : ''}` : '';
+}
 export function openOrder(h, agent, files = []) {
   const cwd = pinnedCwd(h.session_id, h.cwd || process.cwd(), Date.now(), { write: false }), home = projectHome(cwd);
   if (!fs.existsSync(home.memory)) return null;
@@ -1871,7 +1882,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const moved = gaps.renamed ? ` · registrada como ${rec.id}: ${gaps.renamed.why === 'offer' ? `el pedido no sigue ni rehace ${gaps.renamed.from.replace(/[a-z]$/, '')}` : `${gaps.renamed.from} no toca archivos de ${gaps.renamed.from.replace(/[a-z]$/, '')}`}` : '';
       let ask = true; // a Claude session the status line watches is measured: the close never asks its %
       try { ask = !(agent.name === 'claude' && watched(h.session_id)); } catch {}
-      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
+      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
     } catch (e) {
       logHookError('stop-hook', e);
       // a turn the hook could not judge leaves a record that says so, and the user sees it: never silence

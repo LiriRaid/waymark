@@ -29,6 +29,7 @@ export {
   optionsLint,
   pedidoAnswers,
   pedidoItems,
+  unanswered,
   replayV2,
   reworkOf,
   taskTypeOf,

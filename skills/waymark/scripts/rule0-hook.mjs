@@ -32,6 +32,7 @@ import { stackLine, directBins } from './stack.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { markStart } from './statusline.mjs';
 import { waymarkHome } from './lib/paths.mjs';
+import { askLine, gatherLine, decidesLine, guessLine } from './lib/ask.mjs';
 import { contextLimit, growthOf, LIMIT } from './lib/growth.mjs';
 import { tagLatency } from './lib/latency.mjs';
 
@@ -455,6 +456,8 @@ export function reminder(hook, agent) {
   try { go = yesLine(hook.prompt, replyText(lines)); } catch (e) { logHookError('rule0-hook yes', e); }
   try { browse = browseLine(hook.prompt); } catch (e) { logHookError('rule0-hook browse', e); }
   try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number((String(goesOn && idNow(cwd, session)) || '').match(/T(\d+)/)?.[1] || String(ids).match(/ID: (?:new )?[^;.]*?T(\d+)/)?.[1]) || '<n>', orderNow(cwd, session)) : ''; } catch (e) { logHookError('rule0-hook added', e); } // a task in progress is routed already: only its first prompt is told
+  // how to take what was said (docs/adr/0106): a list still being made comes before everything else, and no yes begins it
+  try { const gathering = gatherLine(hook.prompt, session); if (gathering) { change = gathering; go = ''; } else change += (started ? '' : askLine(hook.prompt)) + decidesLine(hook.prompt) + guessLine(hook.prompt); } catch (e) { logHookError('rule0-hook ask', e); }
   let quota = '';
   try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
   try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }

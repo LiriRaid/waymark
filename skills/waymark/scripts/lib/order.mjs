@@ -169,7 +169,7 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   if (!file) return null;
   const was = read(file), before = was ? keepLoose(readPlan(was, n, true)) : null, p = readPlan([before ? render(before) : '', ...texts, reply].filter(Boolean).join('\n\n'), n);
   if (before) p.notes = before.notes; else p.notes = p.notes.filter(([k]) => /^(?:encontrado|documentaci[oó]n)$/.test(fold(k)));
-  const words = prompts.map((t) => maskSecrets(String(t).replace(/<pasted_content\b[\s\S]*?(?:<\/pasted_content[^>]*>|$)/gi, '[pegado]').replace(/\s+/g, ' ').trim()).slice(0, 1200)).filter(Boolean);
+  const words = prompts.map((t) => maskSecrets(String(t).replace(/<pasted_content\b[\s\S]*?(?:<\/pasted_content[^>]*>|$)/gi, '[pegado]').replace(/\s+/g, ' ').trim()).slice(0, 20000)).filter(Boolean); // whole (docs/adr/0106)
   p.messages = [...new Set([...(before?.messages || []), ...words.map((t) => `«${t}»`)])];
   if (!p.asked && words.length) p.asked = `«${words[0].slice(0, 300)}»`;
   if (!was && !p.title && !p.asked && !words.length && !p.subtasks.length) return null; // nothing was said yet

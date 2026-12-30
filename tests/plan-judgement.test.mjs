@@ -186,7 +186,7 @@ test('several specs of a task written together are proven red by one run', () =>
 test('the texts say it once each: levels, plan template, judges by level, the review that answers, tests in three steps, one pass', () => {
   const block = read('waymark', 'templates', 'instructions.md'), l2 = read('waymark', 'references', 'protocol', 'l2.md'), l3 = read('waymark', 'references', 'protocol', 'l3.md'), tpl = read('waymark', 'templates', 'plan.template.md');
   for (const text of [block, read('waymark', 'SKILL.md')]) assert.doesNotMatch(text, />\s?2 files|1–2 (?:known )?files/);
-  assert.match(block, /orders\/<YYYY-MM-DD>-T<n>\.md[^]*# T<n> · <title>\n\*\*Objetivo:\*\*[^]*- Listo cuando:/);
+  assert.match(block, /orders\/<YYYY-MM-DD>-T<n>\.md[^]*in the form the hook hands[^]*plan\.template\.md/); assert.match(tpl, /An L1: `# T<n> · <title>`, `\*\*Objetivo:\*\*[^\n]*Listo cuando:/);
   const parts = ['Lo que se pide:', 'Objetivo:', 'No cambia:', 'Se cumple cuando:', 'T<n>.1 ·', 'Encontrado', 'Documentación', 'Decisiones', 'Lo que revisó el juez'].map((x) => tpl.indexOf(`**${x}`));
   assert.ok(parts.every((x, i) => x > (parts[i - 1] ?? 0)), 'its parts, in order');
   assert.match(l2, /plan\.template\.md/); assert.match(l3, /\.waymark\/orders\//);

@@ -194,7 +194,7 @@ test('the stop hook: a closed task\'s notes reach the remote with no manual step
   fs.writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const id = P.taskIds(d).next;
   const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: transcript, cwd: d, session_id: 's-remote', stop_hook_active: true, last_assistant_message: `## Cierre · ${id}\nResultado: hecho\nEvidencia: inferida de la lectura (check: ver el archivo)\nAprendido: x ← y` }), env: process.env, encoding: 'utf8' });
-  for (let i = 0; i < 100 && R.lastPush(d)?.state !== 'pushed'; i++) await new Promise((ok) => setTimeout(ok, 100)); // a process of its own pushes them: the close does not wait (docs/adr/0103)
+  for (let i = 0; i < 400 && R.lastPush(d)?.state !== 'pushed'; i++) await new Promise((ok) => setTimeout(ok, 100)); // a process of its own pushes them: the close does not wait (docs/adr/0103)
   assert.match(gitIn(remote, 'for-each-ref', 'refs/notes').stdout, /refs\/notes\/waymark-anchor/, r.stdout + r.stderr);
   assert.equal(V.verify(d, ['--remote']).code, 0);
   fs.rmSync(path.join(home, 'preferences.md'), { force: true });

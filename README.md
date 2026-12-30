@@ -502,6 +502,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0103 · A hook does not wait for the disk or the network, and a judge starts small](docs/adr/0103-a-hook-does-not-wait-for-the-disk-or-the-network-and-a-judge-starts-small.md)
 - [0104 · A small change has a short path](docs/adr/0104-a-small-change-has-a-short-path.md)
 - [0105 · The whole suite waits for nothing it can avoid](docs/adr/0105-the-whole-suite-waits-for-nothing-it-can-avoid.md)
+- [0106 · The ask is read whole and answered point by point](docs/adr/0106-the-ask-is-read-whole-and-answered-point-by-point.md)
 <!-- adr-index:end -->
 
 ## Contributing back

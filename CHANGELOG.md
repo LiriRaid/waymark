@@ -30,6 +30,7 @@ The tasks of 2.0.22's real use were judged again from their transcripts: most of
 - A scratch file written after the gates made them count as old.
 - Codex inside VS Code: its commands were not read, so its tasks had no department, no tests and no gate.
 - Codex: the choice window closed because our note told it to end the turn at once. It waits up to 60 s and leaves the options numbered in the chat; answering with a number works.
+- `waymark look` waited forever when it lost the connection with the browser, and left it open: now it ends at once with "the browser closed" and cleans up.
 - A task you cut was marked for the suite and the build it did not reach.
 - A repository's own dotfiles (`.gitignore`) are not code.
 - `waymark update` refreshes the rules and hooks of your Kiro projects.

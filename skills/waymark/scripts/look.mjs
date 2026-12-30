@@ -40,14 +40,16 @@ const MEASURE = (list) => `(${((selectors) => selectors.map((s) => {
     color: c.color, background: c.backgroundColor, font: `${c.fontSize} ${c.fontWeight}`, padding: c.padding, text: (e.innerText || e.value || '').trim().slice(0, 120) };
 })).toString()})(${JSON.stringify(list)})`;
 
-function connect(url) {
+// A closed socket drops what it is given without a word: from then on every `send` is refused at once, as is what was still waiting.
+export function connect(url) {
   const ws = new WebSocket(url), waiting = new Map(), heard = [];
+  const open = () => ws.readyState === WebSocket.OPEN, gone = () => new Error('the browser closed');
   let id = 0;
   ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id) { const w = waiting.get(d.id); waiting.delete(d.id); if (d.error) w?.reject(new Error(d.error.message)); else w?.resolve(d.result); } else heard.push(d); });
-  ws.addEventListener('close', () => { for (const w of waiting.values()) w.reject(new Error('the browser closed')); });
+  ws.addEventListener('close', () => { for (const w of waiting.values()) w.reject(gone()); waiting.clear(); });
   return new Promise((resolve, reject) => {
     ws.addEventListener('error', () => reject(new Error('the browser did not accept the connection')));
-    ws.addEventListener('open', () => resolve({ heard, close: () => ws.close(), send: (method, params = {}, sessionId) => new Promise((res, rej) => { waiting.set(++id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }) }));
+    ws.addEventListener('open', () => resolve({ heard, open, close: () => ws.close(), send: (method, params = {}, sessionId) => new Promise((res, rej) => { if (!open()) return rej(gone()); waiting.set(++id, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }) }));
   });
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -94,8 +96,8 @@ export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {})
     await send('Emulation.setDeviceMetricsOverride', { width: o.width, height: o.height, deviceScaleFactor: 1, mobile: o.width < 768 });
     const nav = await send('Page.navigate', { url: o.url });
     if (nav.errorText) throw new Error(`${o.url} did not open (${nav.errorText}): is the dev server running?`);
-    // ready: the document loaded, what is asked for is there, and its boxes stopped moving
-    const settle = async (wanted) => { let last = ''; while (Date.now() < until) { const now = await run(`document.readyState==='complete'?JSON.stringify(${JSON.stringify(wanted)}.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})):''`).catch(() => ''); if (now && now === last && !now.includes('null')) return true; last = now; await pause(250); if (Date.now() > until - timeout * 0.6 && now && now === last) return false; } return false; };
+    // ready: the document loaded, what is asked for is there, and its boxes stopped moving; a page that is changing may refuse a question, a closed browser ends the wait
+    const settle = async (wanted) => { let last = ''; while (Date.now() < until) { const now = await run(`document.readyState==='complete'?JSON.stringify(${JSON.stringify(wanted)}.map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})):''`).catch((e) => { if (!page.open()) throw e; return ''; }); if (now && now === last && !now.includes('null')) return true; last = now; await pause(250); if (Date.now() > until - timeout * 0.6 && now && now === last) return false; } return false; };
     await settle(o.click ? [o.click] : o.select);
     const local = async () => { const now = await run('location.href'); if (whereTo(now) !== 'local') throw new Error('the page went to another host: only the local dev server is looked at'); return now; };
     await local();

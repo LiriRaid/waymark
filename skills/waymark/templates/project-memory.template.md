@@ -58,7 +58,7 @@ Maintained by ui-system (discover mode). Source of truth for ui-build / ui-refin
 
 
 ## Repeated procedures
-The end-of-turn hook counts the same run of 3 to 5 action commands across tasks (docs/adr/0023). At 2 → the session card proposes a project skill; write its name in *Project skill* once it exists.
+The end-of-turn hook writes the kinds of task that repeat (docs/adr/0107). At 2 → the session card proposes the skill, already written; put its name in *Project skill* if one covers it already.
 | Procedure | Times | Project skill |
 |---|---|---|
 

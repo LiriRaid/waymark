@@ -74,11 +74,12 @@ test('11: what the user decides rules over what was written before; what they bl
 });
 
 test('11: corrections are counted by task, with the ones that came as a follow-up; an addition and a thanks are not one', () => {
-  for (const t of ['no es eso', 'te faltó el envío', 'sigue sin funcionar', 'eso está mal, era el neto', 'así no me gusta', 'otra vez el mismo error', 'te dije que solo una', 'arreglaste solo la primera', 'no funciona', "that's not what I asked"]) assert.ok(A.isCorrection(t), t);
+  for (const t of ['no es eso', 'te faltó el envío', 'sigue sin funcionar', 'eso está mal, era el neto', 'así no me gusta', 'otra vez el mismo error', 'te dije que solo una', 'arreglaste solo la primera', 'no funciona', 'está mal, se ven rotos los acentos', 'no, están mal los totales', "that's not what I asked"]) assert.ok(A.isCorrection(t), t);
   for (const t of ['gracias, quedó bien', 'agrega también el IVA', '¿qué falta?', 'sigue con el siguiente', 'no hace falta, así está bien', 'corrige el total del recibo', 'termina lo que falto']) assert.ok(!A.isCorrection(t), t);
   const r = (id, ...prompts) => ({ id, prompt: prompts[0], prompts, level: 2 });
   const c = A.correctionsBy([r('2026-12-30 · T1', 'haz x', 'no es eso', 'agrega y'), r('2026-12-30 · T1b', 'te faltó el envío'), r('2026-12-30 · T2', 'haz z')]);
   assert.deepEqual([c.tasks, c.corrections, c.clean], [2, 2, 1]);
+  assert.equal(A.correctionsBy([r('2026-12-30 · T1', 'haz x'), r('2026-12-30 · T1b', 'haz x', 'no es eso'), r('2026-12-30 · T1c', 'haz x', 'no es eso', 'listo')]).corrections, 1, 'a follow-up carries the messages before it: each is counted once');
 });
 
 test('11: the hooks: the ask is kept whole, the order too, and the notice names the point nobody answered', () => {

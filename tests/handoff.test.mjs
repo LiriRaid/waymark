@@ -45,7 +45,7 @@ describe('handoff', { concurrency: true }, () => {
         const text = to.caps.reminder === 'post' ? (await b.tool('shell', { command: 'ls src' })).context : reminder.context;
         if (to.caps.reminder) {
           assert.match(text, new RegExp(`ID: new ${day} · T2; follow-up ${day} · T1b`), 'the next number follows the last record, whichever agent wrote it (an open task has no number until it closes)');
-          if (to.caps.prompt !== false && from.caps.prompt !== false) assert.match(text, new RegExp(`Precedent ${day} · T1`), 'the earlier task whose ask resembles this one is handed over, whichever agent recorded it');
+          if (to.caps.prompt !== false && from.caps.prompt !== false) assert.match(text, new RegExp(`(?:Precedent|Recipe) ${day} · T1`), 'the earlier task whose ask resembles this one is handed over, whichever agent recorded it');
         }
 
         // the second agent finishes its own task: one chain, two agents

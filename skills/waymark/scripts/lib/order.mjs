@@ -25,7 +25,7 @@ function boxOf(l) {
 }
 const KEYS = [[/^que se hace$/, 'what'], [/^donde$/, 'where'], [/^listo cuando$/, 'done'], [/^prueba$/, 'test'], [/^riesgo$/, 'risk']];
 const FIELDS = [[/^lo que se pide$/, 'asked'], [/^de que va$/, 'about'], [/^objetivo$/, 'goal'], [/^no cambia$/, 'keeps'], [/^se cumple cuando$/, 'doneWhen'], [/^riesgo$/, 'risk'], [/^resultado$/, 'result'], [/^que cambio$/, 'changed'], [/^por$/, 'by']];
-const SECTIONS = [[/^tareas$/, 'tasks'], [/^decisiones$/, 'decisions'], [/^(?:lo que reviso el juez|juicio)$/, 'judge'], [/^evidencia$/, 'evidence'], [/^aprendido$/, 'learned'], [/^sigue$/, 'next'], [/^commits(?: hechos)?$/, 'commits'], [/^tus mensajes$/, 'messages'], [/^archivos$/, 'files']];
+const SECTIONS = [[/^tareas$/, 'tasks'], [/^decisiones$/, 'decisions'], [/^(?:lo que reviso el juez|juicio)$/, 'judge'], [/^evidencia$/, 'evidence'], [/^aprendido$/, 'learned'], [/^sigue$/, 'next'], [/^commits(?: hechos)?$/, 'commits'], [/^tus mensajes$/, 'messages'], [/^archivos$/, 'files'], [/^receta$/, 'recipe']];
 const pick = (list, name) => list.find(([re]) => re.test(fold(name)))?.[1];
 const MARK = { '✔': 'done', '✘': 'failed' };
 
@@ -141,7 +141,7 @@ export function canon(reply) {
 export const orderFile = (dir, id) => { const m = String(id).match(/^(\d{4}-\d{2}-\d{2}) · (T\d+)/); return m ? path.join(dir, 'orders', `${m[1]}-${m[2]}.md`) : null; };
 const numberOf = (id) => Number(String(id).match(/T(\d+)/)?.[1] || 0);
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const sha = (t) => crypto.createHash('sha256').update(t.replace(/\n\*\*Receta\*\*\n(?:- [^\n]*\n)*/, '')).digest('hex'); // the recipe is the hook's, added after the close: it is no change of the order
 
 const subLine = (s) => { const notes = [s.after && `después de ${s.after}`, s.added && 'añadido', s.reopened && s.state !== 'done' && `reabierta: ${s.reopened}`, s.state === 'waiting' && 'espera tu prueba'].filter(Boolean).join(', '); return [`- [${s.state === 'done' ? 'x' : ' '}] **${s.id} · ${s.title}**${notes ? ` (${notes})` : ''}${s.state === 'failed' ? ' — ✘' : ''}${s.proof ? ` — ${s.proof}` : ''}`, ...[['Qué se hace', s.what], ['Dónde', s.where], ['Listo cuando', s.done], ['Prueba', s.test]].filter(([, v]) => v).map(([k, v]) => `  - ${k}: ${v}`), ...(s.more || [])].join('\n'); };
 const mark = (j) => (j.state === 'done' ? '✔ ' : j.state === 'failed' ? '✘ ' : '');
@@ -152,7 +152,7 @@ function render(p) {
     ...(p.subtasks.length ? [] : [p.what && `- Qué se hace: ${p.what}`, p.where && `- Dónde: ${p.where}`, p.done && `- Listo cuando: ${p.done}`]),
     p.result ? `\n**Resultado:** ${/^hecho/i.test(p.result) ? '✔' : /^bloqueado/i.test(p.result) ? '✘' : '▶'} ${p.result.replace(/^[✔✘▶]\s*/, '')}` : null, field('Qué cambió', p.changed),
     section('Tareas', p.subtasks.map(subLine)), section('Decisiones', p.decisions.map((d) => `${d.kind === 'ask' ? 'Necesito que elijas' : 'Decidí'}: ${d.text}`)),
-    section('Lo que revisó el juez', p.points.map((j) => `${mark(j)}**${j.id}** · ${j.text}${j.evidence ? ` — ${j.evidence}` : ''}`)), section('Evidencia', p.evidence), section('Aprendido', p.learned), section('Sigue', p.next),
+    section('Lo que revisó el juez', p.points.map((j) => `${mark(j)}**${j.id}** · ${j.text}${j.evidence ? ` — ${j.evidence}` : ''}`)), section('Evidencia', p.evidence), section('Aprendido', p.learned), section('Sigue', p.next), section('Receta', p.recipe),
     section('Commits', p.commits), section('Archivos', p.files), section('Tus mensajes', p.messages), ...p.notes.map(([k, v]) => `\n**${k}**\n${v}`)].filter((x) => x !== null && x !== undefined && x !== '').join('\n')}\n`;
 }
 
@@ -191,6 +191,15 @@ export function confirmOrder(dir, id) {
   const p = keepLoose(readPlan(was, numberOf(id), true));
   p.result = 'hecho (confirmado por ti)';
   try { fs.writeFileSync(file, render(p)); } catch {}
+}
+// What serves to repeat a task the user gave as good (docs/adr/0107), written once in its order and again only when it changed.
+export function keepRecipe(dir, id, lines) {
+  const file = orderFile(dir, id), was = file && read(file);
+  if (!was) return;
+  const p = keepLoose(readPlan(was, numberOf(id), true));
+  if (JSON.stringify(p.recipe) === JSON.stringify(lines)) return;
+  p.recipe = lines;
+  fs.writeFileSync(file, render(p));
 }
 // The order as it is on disk, and whether somebody changed it since its record kept its hash.
 export const orderText = (dir, id) => { const text = read(orderFile(dir, id) || ''); return { text, changed: (was) => sha(text) !== was }; };
@@ -252,7 +261,7 @@ export function shareAnswer(decisions) {
 const MACHINE = /(?<![\p{L}\p{N}])(?:[A-Za-z]:[\\/](?!\/)|\\\\[\w.-]+\\|~[\\/]|\/(?:Users|home|srv|var|opt|mnt|media|root|tmp|usr|etc|private|Volumes|workspace|[a-z](?=\/(?:Users|[\w.-]+\/[\w.-]+\/)))\/)[^\s`"')]*/gu;
 export function cleanCopy(dir, id, { names = [] } = {}) {
   const p = readPlan(orderText(dir, id).text, numberOf(id));
-  for (const k of ['messages', 'commits', 'by']) delete p[k];
+  for (const k of ['messages', 'commits', 'by', 'recipe']) delete p[k]; // the recipe quotes the user
   if (/^«/.test(p.asked || '')) delete p.asked;
   p.notes = [];
   let t = render(p).replace(MACHINE, '…');

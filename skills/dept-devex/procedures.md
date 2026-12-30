@@ -34,9 +34,9 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 3. Add or fix its entry in `skill-map.json`, run sync, confirm the status reads `installed` / `configured`.
 
 ### Generate a project skill
-1. Trigger: a procedure counted twice in project memory (*Repeated procedures*), or the user asks.
-2. Copy `../waymark/templates/project-skill.template.md` (`skill-creator` for wording): description = the user's real phrases; procedure = real paths and verified gates.
-3. Ask before writing `<project>/.agents/skills/<slug>-<topic>/SKILL.md`, its `name` equal to the folder. That is the only real copy, in every agent's folder: Codex, OpenCode and Gemini CLI read it, and the session hook links it into `.claude/skills` for Claude Code. Never write a project skill into an agent's own folder (`.claude/skills`, `.opencode/skills`, `.gemini/skills`). Both folders stay out of git (docs/adr/0017).
+1. A kind of task that repeats comes already written (docs/adr/0107): show `W recipes draft <name>`; on the user's yes, `W recipes create <name>`, then step 4.
+2. The user asks for one: copy `../waymark/templates/project-skill.template.md`: description = the user's real phrases; procedure = real paths and verified gates.
+3. Ask before writing `<project>/.agents/skills/<slug>-<topic>/SKILL.md`, its `name` equal to the folder: the only real copy, which every agent reads and the session hook links into `.claude/skills`. Never write it into an agent's own folder. Both stay out of git (docs/adr/0017).
 4. Register it in project memory → *Project skills*, run sync (it appears under `## Project skills`).
 
 ### Private layer maintenance

@@ -57,15 +57,17 @@ export const guessLine = (prompt) => { const t = bare(prompt); return BROKEN.tes
 
 // ---- the corrections of a task ----
 const WRONG = W(String.raw`no\s+(?:es|era)\s+(?:eso|as[ií]|lo\s+que)|(?:me|te|le|nos)\s+falt[oó]|(?<!lo\s+que\s+)falt[oó]\s+(?:el|la|los|las|que|agregar|arreglar|poner)|te\s+(?:olvidaste|saltaste)|(?:nunca\s+)?te\s+dije|(?:solo\s+arreglaste|arreglaste\s+solo)|no\s+funciona|deshaz(?:lo)?|deshice|sigue\s+(?:sin|igual|fallando|mal|roto|rota)|(?:eso|esto|as[ií])\s+est[aá]\s+mal|est[aá]\s+mal\s+hecho|as[ií]\s+no(?:\s+me)?(?:\s+(?:gusta|sirve|va))?|no\s+me\s+(?:gusta|convence|sirve)|no\s+qued[oó]\s+bien|(?:otra\s+vez|de\s+nuevo)\s+(?:el\s+mismo|lo\s+mismo|mal|falla)|todav[ií]a\s+(?:falla|no\s+funciona)|not\s+what\s+i\s+asked|you\s+(?:missed|forgot)|still\s+(?:broken|fails|not|doesn'?t|wrong)|that'?s\s+(?:wrong|not)|i\s+don'?t\s+like`);
-export const isCorrection = (prompt) => { const t = bare(prompt).trim(); return t.length > 0 && t.length < 4000 && WRONG.test(t); };
+const WRONG_FIRST = /^\s*(?:(?:no|pero|mira|ok)[\s,.]+)*est[aá]n?\s+mal(?!\p{L})/iu; // "está mal" is a correction where the message begins; further in, it may speak of anything
+export const isCorrection = (prompt) => { const t = bare(prompt).trim(); return t.length > 0 && t.length < 4000 && (WRONG.test(t) || WRONG_FIRST.test(t)); };
 // By task, its follow-ups (T5b) added to it: a follow-up counts from its first message, a task from its second. → { tasks, corrections, clean: tasks with none }
 export function correctionsBy(records) {
-  const by = new Map();
+  const by = new Map(), heard = new Map();
   for (const r of records || []) {
     const m = String(r.id || '').match(/^(.*T\d+)([a-z]*)$/);
     if (!m || r.kind) continue;
-    const said = r.prompts?.length ? r.prompts : [r.prompt];
-    by.set(m[1], (by.get(m[1]) || 0) + said.slice(m[2] ? 0 : 1).filter(isCorrection).length);
+    const said = r.prompts?.length ? r.prompts : [r.prompt], before = heard.get(m[1]) || heard.set(m[1], new Set()).get(m[1]);
+    by.set(m[1], (by.get(m[1]) || 0) + said.slice(m[2] ? 0 : 1).filter((t) => !before.has(t) && isCorrection(t)).length);
+    for (const t of said) before.add(t); // a follow-up carries the messages before it
   }
   const n = [...by.values()];
   return { tasks: n.length, corrections: n.reduce((a, b) => a + b, 0), clean: n.filter((x) => !x).length };

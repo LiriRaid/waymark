@@ -138,7 +138,7 @@ const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), '
 export function keepPrecedent(session, p, now = Date.now()) {
   const all = readState(), id = session || 'unknown';
   for (const [k, v] of Object.entries(all)) if (now - (v.at || 0) > 7 * 86400000) delete all[k];
-  if (p) all[id] = { task: p.task, score: p.score, files: p.files, chars: p.chars, at: now }; else delete all[id];
+  if (p) all[id] = { task: p.task, score: p.score, files: p.files, chars: p.chars, ...(p.recipe ? { recipe: true } : {}), ...(p.external ? { external: true } : {}), at: now }; else delete all[id];
   try { fs.mkdirSync(path.dirname(stateFile()), { recursive: true }); fs.writeFileSync(stateFile(), JSON.stringify(all)); } catch {}
 }
 export const takePrecedent = (session) => readState()[session || 'unknown'] || null;

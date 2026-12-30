@@ -263,7 +263,7 @@ It reads the agent's own session transcript (offline, no model call) and shows, 
 
 `node "<skills-dir>/waymark/scripts/waymark.mjs" cost` does the same over your task records: per Waymark version and level, the tokens per task, how the cost splits between routine, work and reply (in cost units, each token weighted by its price ratio, next to raw tokens), the fixed context, the cost of a resume and the measured share of your 5-hour window. `bench/replay.mjs` replays the same recorded tasks under the injection of another version, so a change in what Waymark injects is shown on the same tasks; it does not replay the agent's behaviour. In the author's records, what Waymark injects is under 1 % of a task's cost and the routine responses are 8 to 13 % (`docs/adr/0031`).
 
-A task that resembles an earlier one starts from it: at the first prompt of a task the hook searches the project's earlier tasks (the words of the ask and of what each learned, offline, no model) and hands over, in about 400 characters, the best match with its files, the gates it needed and its lesson, marked as earlier evidence to check; it hands nothing when nothing resembles the ask. `node "<skills-dir>/waymark/scripts/waymark.mjs" precedent --eval` replays that on your own history (the best three contain an earlier task on the same files 87 % of the time in the author's, against 66 % by chance; `docs/adr/0033`).
+A task that resembles an earlier one starts from it: at the first prompt of a task the hook searches the project's earlier tasks (the words of the ask and of what each learned, offline, no model) and hands over, in about 400 characters, the best match with its files, the gates it needed and its lesson, marked as earlier evidence to check; it hands nothing when nothing resembles the ask. When a finished task is of the same kind, it hands its recipe instead: the files it left, what you corrected and how it was fixed, its proofs, and the plan says what is equal, different and new. From another of your projects only the way of doing it travels, never its code, files or names. A kind of task that repeats is proposed as a skill, already written (`waymark recipes`; `docs/adr/0107`). `node "<skills-dir>/waymark/scripts/waymark.mjs" precedent --eval` replays that on your own history (the best three contain an earlier task on the same files 87 % of the time in the author's, against 66 % by chance; `docs/adr/0033`).
 
 ### Your quota, per terminal
 
@@ -503,6 +503,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0104 · A small change has a short path](docs/adr/0104-a-small-change-has-a-short-path.md)
 - [0105 · The whole suite waits for nothing it can avoid](docs/adr/0105-the-whole-suite-waits-for-nothing-it-can-avoid.md)
 - [0106 · The ask is read whole and answered point by point](docs/adr/0106-the-ask-is-read-whole-and-answered-point-by-point.md)
+- [0107 · A finished task is the recipe of the next one, and one that repeats becomes a skill](docs/adr/0107-a-finished-task-is-the-recipe-of-the-next-one.md)
 <!-- adr-index:end -->
 
 ## Contributing back

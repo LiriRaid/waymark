@@ -26,6 +26,7 @@ import { asksWhere, resumeText } from './lib/resume.mjs';
 import { openPlans } from './lib/plan.mjs';
 import { taskIds, saveSnapshot, ensureLocal, markOpen, openTurn, confirmTasks, appendRecord, refreshTasks, otherOpen, markTaskStart, taskStartMark, taskOffer, taskInProgress, pinnedCwd, pendingSteps, projectHome, workspaceSiblings, aprendidoOf, RELAY_MARK, readRecords, readTaskRecords, logHookError, PROBE_OK } from './provenance.mjs';
 import { precedentFor, keepPrecedent } from './precedent.mjs';
+import { recipeFor } from './recipes.mjs';
 import { changesProject } from './runs.mjs';
 import { commandFiles } from './tool-hook.mjs';
 import { stackLine, directBins } from './stack.mjs';
@@ -432,7 +433,7 @@ export function reminder(hook, agent) {
   let prec = '', left = '', where = '';
   try {
     if (!started) {
-      const home = projectHome(cwd), kept = home.dir && !home.legacy ? readTaskRecords(home) : null, p = kept ? precedentFor(hook.prompt, kept, undefined, hook.session_id) : null;
+      const home = projectHome(cwd), kept = home.dir && !home.legacy ? readTaskRecords(home) : null, p = kept ? (goesOn ? null : recipeFor(hook.prompt, home, { session: hook.session_id })) || precedentFor(hook.prompt, kept, undefined, hook.session_id) : null; // a finished task alike comes before a resemblance (docs/adr/0107)
       left = leftLine(kept, hook.session_id);
       keepPrecedent(hook.session_id, p);
       if (p) prec = ` ${p.text}`;

@@ -55,7 +55,7 @@ test('13: the close does not wait for the network: the notes go up on their own 
   assert.equal(R.startPushNotes(d, slug).state, 'off', 'no yes, nothing leaves');
   R.savePushPref(slug);
   assert.equal(R.startPushNotes(d, slug).state, 'started');
-  const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await new Promise((r) => setTimeout(r, 100)); return f(); // a process of its own, on a machine that may be busy: up to 40 s };
+  const until = async (f) => { for (let i = 0; i < 400 && !f(); i++) await new Promise((r) => setTimeout(r, 100)); return f(); }; // a process of its own, on a machine that may be busy: up to 40 s
   assert.ok(await until(() => /waymark-anchor/.test(git(remote, 'for-each-ref', 'refs/notes').stdout)), 'they arrive');
   assert.ok(await until(() => R.lastPush(d)?.state === 'pushed'));
   assert.equal(R.startPushNotes(d, slug).state, 'nothing');

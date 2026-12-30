@@ -85,7 +85,7 @@ test('25: a new manifest or lockfile makes the card old, and only then', () => {
 const at = () => new Date(Date.now() - 60000 + ids++ * 10).toISOString();
 const say = (text) => ({ type: 'assistant', timestamp: at(), message: { content: [{ type: 'text', text }] } });
 const call = (name, input, content = 'ok', error = false) => { const id = `t${++ids}`; return [{ type: 'assistant', timestamp: at(), message: { content: [{ type: 'tool_use', id, name, input }] } }, { type: 'user', timestamp: at(), message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: error }] } }]; };
-const open = () => [{ type: 'user', uuid: `p${ids}`, timestamp: at(), message: { role: 'user', content: 'corrige el total' } }, say('Waymark → L1 · dept-backend · skills: ninguna'), ...call('Skill', { skill: 'dept-backend' })];
+const open = (level = 1) => [{ type: 'user', uuid: `p${ids}`, timestamp: at(), message: { role: 'user', content: 'corrige el total' } }, say(`Waymark → L${level} · dept-backend · skills: ninguna`), ...call('Skill', { skill: 'dept-backend' })];
 const CIERRE = `## Cierre · ${new Date().toLocaleDateString('sv')} · T1\nResultado: hecho\nEvidencia: observada la salida del script\nAprendido: x ← y`;
 const run = (script, d, lines, extra) => {
   const t = path.join(base, `t${++n}.jsonl`);
@@ -93,11 +93,11 @@ const run = (script, d, lines, extra) => {
   return JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, script)], { input: JSON.stringify({ transcript_path: t, cwd: d, session_id: `s${n}`, ...extra }), encoding: 'utf8' }).stdout || '{}');
 };
 const stop = (d, lines, last = CIERRE) => { run('stop-hook.mjs', d, [...lines, say(last)], { hook_event_name: 'Stop', last_assistant_message: last }); return readLog(d).filter((r) => r.id).at(-1); };
-const first = (d) => run('tool-hook.mjs', d, open(), { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(d, 'a.mjs'), old_string: 'a', new_string: 'b' } }).hookSpecificOutput?.additionalContext || '';
+const first = (d, level = 2) => run('tool-hook.mjs', d, open(level), { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(d, 'a.mjs'), old_string: 'a', new_string: 'b' } }).hookSpecificOutput?.additionalContext || '';
 
 test('25: the first code change of a project with no verified command says to prepare it, once and for all', () => {
   const d = repo(APP);
-  assert.match(first(d), /prepare/); prepare(d, { run: false }); assert.doesNotMatch(first(d), /waymark\.mjs" prepare/);
+  assert.match(first(d, 2), /prepare/); assert.doesNotMatch(first(repo(APP), 1), /waymark\.mjs" prepare/, 'an L1 goes its short path'); prepare(d, { run: false }); assert.doesNotMatch(first(d), /waymark\.mjs" prepare/);
 });
 
 test('25: with no tests in the project, a check that failed before the change and passes after it is the proof; the same check only after it is not', () => {

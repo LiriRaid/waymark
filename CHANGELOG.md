@@ -30,7 +30,8 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **The way of working is handed once per session,** and in one line at the next tasks.
 - **The hooks do not wait (ADR 0103).** The end of a turn no longer reads back the log it has just written, which an antivirus made slow, nor waits for the push of your task notes: a process of its own does it, and a failure is said at the next close. A hook that takes over 5 seconds leaves in `~/.waymark/slow.log` where its time went, and `waymark check` says it.
 - **A lighter judge (ADR 0103).** It starts with half the context, with the evidence already cut and a limit of reading: 41 % less in three test plans, with the same ten faults found.
-- **With and without Waymark, measured (ADR 0103).** In small tasks both ways get it right and Waymark costs several times more, because it takes more responses. The README says it with its limits.
+- **A small change has a short path (ADR 0104).** Read, change with its plan and its test, check, close. Waymark makes the project's memory by itself, its weekly check waits until the task is done, the commits are listed and your "sí" makes them, and the browser opens only if you ask.
+- **With and without Waymark, measured (ADR 0103).** In small tasks both ways get it right and Waymark costs about twice as much; before the short path it was almost five times. The README says it with its limits.
 
 **Fixes**
 - `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.

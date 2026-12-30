@@ -61,8 +61,8 @@ Commands come from project memory → *Quality gates* (`<project>/.waymark/memor
 4. Never skip, comment out or loosen a test or lint rule to get green.
 5. After 3 honest attempts, stop and report the remaining failures verbatim; do not claim done.
 
-### Browser verification (the eyes: automatic at the end of a seen change; anything wider only when the user asks)
-The eyes run by themselves at the end of an L2/L3 task that changes something seen, and of an L1 CSS/HTML change with no spec: `browser-verify` → `modes/eyes.md` (localhost only, the user already logged in, never credentials; ego-browser first, the agent's panel next, Playwright where the project declares it). Beyond them it is never offered; when the user asks:
+### Browser verification (the eyes: only when the user asks)
+When the user asked to look, the eyes run once, at the end of the task that changes something seen: `browser-verify` → `modes/eyes.md` (localhost only, the user already logged in, never credentials; ego-browser first, the agent's panel next, Playwright where the project declares it). Beyond them it is never offered; when the user asks:
 1. Start the app with `run` (dev command from project memory or the stack profile).
 2. With `browser-verify`: golden path, then at least two edge cases (empty, error, long content, slow network).
 3. Console and network: no new errors or failed requests.

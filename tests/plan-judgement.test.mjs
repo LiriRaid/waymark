@@ -230,7 +230,8 @@ test('9: the risk of the plan file counts, and what the hook says at the first c
   const g = close([route('L2'), call('Write', { file_path: file, content: `# T1 · x\n**${RISK.replace(':', ':**')}\n\n**Tareas**\n- [ ] **T1.1 · a**\n` }), edit()]);
   assert.match(g.observed.judgement.risk, /cambia la respuesta/); assert.equal(step(g, 'judgement').applies, true);
   for (const l of [2, 3]) assert.match(H.owedAtClose(['src/a.ts'], l), /only for a risk you can name/);
-  for (const l of [1, 2, 3]) assert.match(H.owedAtClose(['src/a.ts'], l), /its tests and its documentation in that same commit/);
+  assert.match(H.owedAtClose(['src/a.ts'], 1), /with its tests and its documentation/);
+  for (const l of [2, 3]) assert.match(H.owedAtClose(['src/a.ts'], l), /its tests and its documentation in that same commit/);
 });
 
 test('9: no text asks for a judge or a review by level or size, nor contradicts another', () => {

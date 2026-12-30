@@ -1018,7 +1018,7 @@ test('session hook: new location points to tasks.md; the bridge says old locatio
   fs.mkdirSync(path.join(repo, '.waymark'));
   fs.writeFileSync(path.join(repo, '.waymark', 'memory.md'), '# P\n\n## Work in progress\n- ▶ C\n');
   assert.match(run(repo), /Project memory: .*\.waymark\/memory\.md \(read; full file there\) and tasks\.md next to it \(where the work stands\)\. W = node "[^"]+waymark\.mjs"\.[\s\S]*- ▶ C/);
-  assert.match(run(tmpRepo('fresh')), /Project memory: none .* Create .*\.waymark\/memory\.md/);
+  assert.match(run(tmpRepo('fresh')), /Project memory: none .* It goes in .*\.waymark\/memory\.md: the hook makes it/);
 });
 
 // ---- Step 3 (docs/adr/0008): the hooks are the chain; the rest is waymark.mjs; one adapter per agent ----
@@ -1053,7 +1053,7 @@ test('session hook: one pointer to waymark check when the last check is older th
   temps.push(own);
   const env = { ...process.env, WAYMARK_HOME: own };
   const run = () => JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, 'session-hook.mjs')], { input: JSON.stringify({ cwd: tmpRepo('pointer') }), env, encoding: 'utf8' }).stdout).hookSpecificOutput.additionalContext;
-  assert.match(run(), /Waymark check \(last run: never\): before the task, run node ".*waymark\.mjs" check/);
+  assert.match(run(), /Waymark check \(last run: never\): do not run it now\. .*on a yes run node ".*waymark\.mjs" check/);
   assert.doesNotMatch(run(), /Waymark check/, 'once a week');
   fs.writeFileSync(path.join(own, '.check.json'), JSON.stringify({ checkedAt: Date.now() - 9 * 86400000, pointedAt: Date.now() - 8 * 86400000 }));
   assert.match(run(), /Waymark check \(last run: 9 days ago\)/);

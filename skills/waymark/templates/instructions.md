@@ -37,7 +37,7 @@ L2+: with a box a subtask, `- [ ] **T<n>.1 · <title>**` (`waymark/templates/pla
 ```
 What could not be done, with its reason: `Tests: no (<why>)`, `Build: no`, `Ojos: no`; what the user left out: `Tests | Review: omitido (usuario: "<3+ of their words>")`.
 The hooks never block: they hand memory and procedures, say what is still owed (do it then) and record each testigo (`waymark/routine.json`). A commit holds its change's tests and docs, and carries `Waymark-Task: <task ID>` in the message's last paragraph, next to Co-Authored-By.
-- **Memory** — the session card; obey its *Environment*. Hooks installed, no card and no hook line → not running: say it, run `node "<skills-dir>/waymark/scripts/waymark.mjs" check` (= W). Project memory: `<project>/.waymark/memory.md`; read `.waymark/tasks.md` first. Missing → create it (`waymark/references/project-detection.md` → *Minimal bootstrap*). Never edit *Work in progress*. Lessons go in the Aprendido (never `mem_save`).
+- **Memory** — the session card; obey its *Environment*. Hooks installed, no card and no hook line → not running: say it, run `node "<skills-dir>/waymark/scripts/waymark.mjs" check` (= W). Project memory: `<project>/.waymark/memory.md`; read `.waymark/tasks.md` first. Missing → the hook makes it at the first change. Never edit *Work in progress*. Lessons go in the Aprendido (never `mem_save`).
 - **Departments** — `waymark/skill-registry.md` only for a capability with no installed provider.
 - **Evidencia** — observe the real state; code read is not observed.
 - **Pace** — reads together, a task's edits in one response, no text between calls.
@@ -51,7 +51,7 @@ The hooks never block: they hand memory and procedures, say what is still owed (
 
 UI code: component, screen, modal, form, styles, visual bug → `dept-frontend` · look & feel, accessibility, motion, tokens → `dept-ux-ui` · API, service, job, webhook, realtime → `dept-backend` · schema, migration, query, cache, state → `dept-data` · auth, permissions, secrets, vulnerabilities → `dept-security` · tests, bug with no clear layer → `dept-qa` · review, judgement → `dept-review` · build, CI, git, deploy → `dept-devops` · structure, refactor, patterns, new module → `dept-architecture` · idea → scope, criteria, plan → `dept-product` · skills, agent config, docs, Waymark → `dept-devex` · unsure / new project → `waymark`
 
-**L1** clear, one behavior, low risk · **L2** several steps or a decision → `waymark/references/protocol/l2.md` · **L3** structure, migration, new module → + `waymark/references/protocol/l3.md`, `dept-architecture`. Only skills and MCP servers this user has. `waymark/…` = `<skills-dir>/waymark/`. A project `CLAUDE.md` / `AGENTS.md` wins there.
+**L1** clear, one behavior, low risk: the hook's short path, ~4 responses · **L2** several steps or a decision → `waymark/references/protocol/l2.md` · **L3** structure, migration, new module → + `waymark/references/protocol/l3.md`, `dept-architecture`. Only skills and MCP servers this user has. `waymark/…` = `<skills-dir>/waymark/`. A project `CLAUDE.md` / `AGENTS.md` wins there.
 
 ## General rules
 

@@ -64,7 +64,7 @@ const wIn = (text) => (text.includes(` W = ${W_CMD}`) ? 'W' : W_CMD);
 // The lines added after the card's cap, built here so size.mjs measures the same text.
 export const EXTRA = {
   held: (msg) => `\nHeld message (stopped by the context brake; the user's request, start with it): ${msg}`,
-  pointer: (last, w = W_CMD) => `\nWaymark check (last run: ${last}): before the task, run ${w} check — read-only: update, skills, MCP fit, migration, agents, frameworks, session size — and offer with your choice window only what it reports as pending; nothing pending → do not mention it.`,
+  pointer: (last, w = W_CMD) => `\nWaymark check (last run: ${last}): do not run it now. When the task is done, say in one line that you can check Waymark (update, skills, MCP, agents) if they want; on a yes run ${w} check, read-only, and offer only what it reports as pending.`,
   agents: (names, w = W_CMD) => `\nNew agents on this machine (said once): ${names.join(', ')}. Before the task, run ${w} check and offer in your choice window what it reports for them.`,
   proposals: (texts, w = W_CMD) => `\nProposals (said once; offer each in your choice window, write it only after the user's yes; ${w} check lists them): ${texts.join('; ')}`,
 };
@@ -86,7 +86,7 @@ export function digest(cwd, agentName = 'claude') {
   const where = home.memory.replace(/\\/g, '/');
   const best = { text: read(home.memory) };
   if (!best.text) {
-    out.push(`Project memory: none for ${cwd}. Create ${where} now with the Minimal bootstrap (waymark/references/project-detection.md) before the first edit${home.dir ? '. The hook adds the line .waymark/ to .gitignore as the folder is made: it is Waymark\'s, goes with the first commit and is no finding to report' : ''}.`);
+    out.push(`Project memory: none for ${cwd}. It goes in ${where}: the hook makes it at the first change, so do not write it nor look for it${home.dir ? '. It also adds the line .waymark/ to .gitignore as the folder is made: it is Waymark\'s, goes with the first commit and is no finding to report' : ''}.`);
     return out.join('\n');
   }
   // the template's Architecture placeholder becomes what the repo itself shows (docs/adr/0043), never over a line somebody wrote

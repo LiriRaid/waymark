@@ -61,7 +61,7 @@ test('(b) lazy loading: a turn that changes nothing is handed no procedures and 
     assert.equal(await packContext(call(tool, input), claude, file), null, `${tool}: nothing handed over`);
   }
   const load = await packContext(call('Skill', { skill: 'dept-backend', args: 'L1' }), claude, file); // a department loading for a change: only the form of the plan, a few words
-  assert.match(load, /\.waymark\/orders\/[^]*before the first change/); assert.doesNotMatch(load, /Waymark procedures|Waymark memory/); assert.ok(load.length < 750, `${load.length}`);
+  assert.match(load, /short path[^]*\.waymark\/orders\//); assert.doesNotMatch(load, /Waymark procedures|Waymark memory/); assert.ok(load.length < 750, `${load.length}`);
   // the first change brings the procedures once, then each file its own pack
   const first = await packContext(call('Edit', { file_path: path.join(repo, 'src', 'a.mjs') }), claude, file);
   assert.match(first, /Waymark procedures of dept-backend/);

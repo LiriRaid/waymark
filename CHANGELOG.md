@@ -36,6 +36,7 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - What you wrote while the agent was working did not reach the task's record.
 - A numbered list written in one line ("1. … 2. … 3. …") was taken for a small task.
 - A project whose manifest has no build was asked for one.
+- The list written under "Qué cambió" did not reach the work order, a subtask closed as `- ✔ T1.1 · title` kept a loose dot, and an `Evidencia:` in one line after the tasks was read as missing.
 
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.

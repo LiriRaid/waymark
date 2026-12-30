@@ -54,8 +54,10 @@ export function readPlan(text, n, own = false) {
   const put = (s) => { const was = subs.get(s.id); subs.set(s.id, { ...was, ...s, title: s.title || was?.title || '', ...(was?.added ? { added: true } : {}), ...(was && s.state === 'open' && was.state === 'done' && !s.reopened ? { state: 'done' } : {}) }); if (s.state === 'done') delete subs.get(s.id).reopened; };
   // the same decision said twice is one: with its reason, when one of them has it
   const what = (t) => fold(t.split(/\s*(?:←|<-)\s*/)[0]).replace(/[.;]$/, ''), decide = (t) => { const was = p.decisions.find((x) => x.kind === 'decided' && what(x.text) === what(t)); if (!was) p.decisions.push({ kind: 'decided', text: t }); else if (/←|<-/.test(t)) was.text = t; };
-  let sub = null, mine = own;
+  let sub = null, mine = own, change = false; // change: the bullets right under "Qué cambió" are part of it
   for (const x of parts(text)) {
+    if (x.kind === 'line' && change && /^[-*][ \t]/.test(x.text) && !boxOf(x.text)) { p.changed += `\n${x.text.trim()}`; continue; }
+    if (x.kind !== 'line' || x.text.trim()) change = x.kind === 'field' && x.key === 'changed' && !!mine && !!x.value;
     if (x.kind === 'title') {
       const m = x.text.match(/(?:^|·\s*)(T\d+)[a-z]?\s*(?:·\s*(.+))?$/) || x.text.match(/(T\d+)[a-z]?\s*·\s*(.+)$/), about = m && Number(m[1].slice(1)) === Number(n);
       if (/^(?:plan|cierre|t\d)/i.test(fold(x.text))) { mine = !!about; if (about && m[2]) p.title = m[2].trim(); }
@@ -88,7 +90,7 @@ export function readPlan(text, n, own = false) {
     else if (x.key === 'decisions') for (const b of bullets(x.lines).map(clean).filter((b) => !/^(?:Decid[ií]|Necesito que elijas):/.test(b))) decide(b);
     else if (x.key && x.key !== 'tasks') { const cut = x.lines.findIndex((l) => /^[ \t]*(?:[-*][ \t]+)?Commits sugeridos\b/i.test(clean(l))), l = bullets(cut < 0 ? x.lines : x.lines.slice(0, cut)); if (l.length) p[x.key] = l; }
     else if (/^avance$/.test(fold(x.name))) for (const s of oldSubtasks(x.lines.join(' · '), n, true)) put(s);
-    else if (x.key === 'tasks') for (const l of x.lines) { const m = clean(l).match(/^[-*]\s*([✔▶✘])?\s*T(\d+)\.(\d+)\s+(.+)$/); if (m && Number(m[2]) === Number(n)) { const [title, ...more] = m[4].split(/\s+·\s+/); put({ id: `T${m[2]}.${m[3]}`, title, state: MARK[m[1]] || 'open', ...Object.fromEntries(more.flatMap((o) => { const k = o.match(/^(files|proven by|needs):\s*(.+)$/i); return k ? [[{ files: 'where', 'proven by': 'done', needs: 'after' }[k[1].toLowerCase()], k[2]]] : []; })) }); } }
+    else if (x.key === 'tasks') for (const l of x.lines) { const m = clean(l).match(/^[-*]\s*([✔▶✘])?\s*T(\d+)\.(\d+)\s+(?:·\s+)?(.+)$/); if (m && Number(m[2]) === Number(n)) { const [title, ...more] = m[4].split(/\s+·\s+/); put({ id: `T${m[2]}.${m[3]}`, title, state: MARK[m[1]] || 'open', ...Object.fromEntries(more.flatMap((o) => { const k = o.match(/^(files|proven by|needs):\s*(.+)$/i); return k ? [[{ files: 'where', 'proven by': 'done', needs: 'after' }[k[1].toLowerCase()], k[2]]] : []; })) }); } }
     else if (/^pedido$/.test(fold(x.name))) { const t = x.lines.join('\n').trim(); if (t && !p.asked) p.asked = t; }
     else { const body = x.lines.join('\n').trim(); if (body && !/^plan\b/i.test(x.name)) p.notes.push([x.name, body]); }
   }
@@ -99,7 +101,7 @@ export function readPlan(text, n, own = false) {
 // "T5.1 total · ✔T5.2 carrito · + T5.3 correo"; in an old plan's *Avance* the steps may be bare numbers ("✔1 esquema · ▶2 copia").
 function oldSubtasks(line, n, bare = false) {
   return line.split(/\s+·\s+/).flatMap((s) => {
-    const m = s.trim().match(/^([✔▶✘+])?\s*T(\d+)\.(\d+)\b\s*(.*)$/u) || (bare && ((x) => x && [x[0], x[1], n, x[2], x[3]])(s.trim().match(/^([✔▶✘])?\s*(\d{1,2})\b[.)]?\s*(.*)$/u)));
+    const m = s.trim().match(/^([✔▶✘+])?\s*T(\d+)\.(\d+)\b\s*(?:·\s*)?(.*)$/u) || (bare && ((x) => x && [x[0], x[1], n, x[2], x[3]])(s.trim().match(/^([✔▶✘])?\s*(\d{1,2})\b[.)]?\s*(.*)$/u)));
     if (!m || Number(m[2]) !== Number(n)) return [];
     const [title, proof] = m[4].split(/\s+(?:—|--)\s+/);
     return [{ id: `T${n}.${m[3]}`, title: title.trim().slice(0, 120), state: MARK[m[1]] || 'open', ...(m[1] === '+' ? { added: true } : {}), ...(proof ? { proof } : {}) }];
@@ -129,7 +131,7 @@ export function canon(reply) {
       else if (x.key === 'decisions') out.push(...b.map((l) => `Decidí: ${clean(l).replace(/^Decid[ií]:\s*/, '')}`));
       else if (x.key === 'learned') out.push(`Aprendido: ${one(b)}`);
       else if (x.key === 'next' && b.length) { const i = out.findIndex((l) => /^Aprendido: /.test(l)); if (i >= 0) out[i] += `; siguiente: ${one(b)}`; else out.push(`Aprendido: siguiente: ${one(b)}`); }
-    } else if (/^[ \t]*(?:Commits sugeridos|Tests|Review|Build|Ojos|Secretos|Juicio|Documentaci[oó]n|Pedido|no comprobado)\b/i.test(clean(x.text).replace(/^[-*][ \t]+/, '')) || stop) { stop ||= /^[ \t]*(?:[-*][ \t]+)?Commits sugeridos\b/i.test(clean(x.text)); tail.push(x.text); } // the list of commits takes what follows it; the other lines, only themselves
+    } else if (/^[ \t]*(?:Commits sugeridos|Evidencia|Aprendido|Tests|Review|Build|Ojos|Secretos|Juicio|Documentaci[oó]n|Pedido|no comprobado)\b/i.test(clean(x.text).replace(/^[-*][ \t]+/, '')) || stop) { stop ||= /^[ \t]*(?:[-*][ \t]+)?Commits sugeridos\b/i.test(clean(x.text)); tail.push(x.text); } // the list of commits takes what follows it; the other lines, only themselves
     else if ((!x.in || !x.in.key) && x.text.trim()) { if (x.in && !x.in.told) { x.in.told = true; tail.push(`${x.in.name}:`); } tail.push(x.text); } // a part this reader does not know stays whole
   }
   return `${text.slice(0, at)}${out.join('\n')}\n${tail.join('\n')}`.trimEnd();

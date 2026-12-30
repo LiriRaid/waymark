@@ -352,3 +352,20 @@ test('9: the risk the plan names stays in the order, as a field at L2 and as a l
     assert.match(l1, /Riesgo:(?:\*\*)? toca los permisos/); assert.equal(readPlan(l1, 2).risk, 'toca los permisos');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('9: what the real sessions wrote: "- ✔ T1.1 · API" keeps its title clean, and the bullets under "Qué cambió" stay in the order (2.0.25)', () => {
+  const d = fs.mkdtempSync(path.join(base, 'real-')), id = '2026-12-30 · T1';
+  writeOrder(d, { id, level: 2, prompts: ['x'], texts: ['# T1 · a\n**Objetivo:** b\n\n**Tareas**\n- [ ] **T1.1 · API**\n  - Dónde: src/a.mjs\n'] });
+  const reply = '## Cierre · 2026-12-30 · T1 · a\n**Resultado:** ✔ hecho\n**Qué cambió:** hay dos funciones nuevas:\n- `sortByDate` ordena\n- `byCustomer` filtra\n\nNada más cambia.\n\n**Tareas**\n- ✔ T1.1 · API\n\n**Evidencia**\n- Observado: 7 de 7\n';
+  writeOrder(d, { id, level: 2, reply, result: 'hecho' });
+  const { text } = writeOrder(d, { id, level: 2 });
+  assert.match(text, /- \[x\] \*\*T1\.1 · API\*\*\n {2}- Dónde: src\/a\.mjs/);
+  assert.match(text, /\*\*Qué cambió:\*\* hay dos funciones nuevas:\n- `sortByDate` ordena\n- `byCustomer` filtra\n/);
+  assert.match(text, /- Observado: 7 de 7/);
+});
+
+test('9: a field written in one line after a list is still read by the hook and the record (2.0.25)', () => {
+  const t = canon('## Cierre · 2026-12-30 · T2\nResultado: hecho\n\n**Tareas**\n- [x] **T2.1 · a** — probado\n\nEvidencia: observada: `node --test` 10/10\n\nAprendido: x ← y');
+  assert.match(t, /^Evidencia: observada: `node --test` 10\/10$/m); assert.match(t, /^Aprendido: x ← y$/m); assert.match(t, /^Subtareas: ✔T2\.1 a/m);
+  assert.equal(t.match(/^Evidencia:/gm).length, 1);
+});

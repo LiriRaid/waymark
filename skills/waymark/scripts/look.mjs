@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { whereTo } from './eyes.mjs';
 import { chromiumPath } from './lib/chromium.mjs';
 
@@ -52,10 +52,28 @@ function connect(url) {
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Ends the browser this look opened. On Windows its whole tree at once, by its pid while it still runs (so the pid is its own): ended alone, or slow to
+// close, its renderers go on by themselves and hold the profile, some for over a minute. The profile is thrown away: nothing is lost by not asking it.
+export async function endBrowser(child, page = null) {
+  if (process.platform === 'win32' && child.pid && child.exitCode === null) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 15000 });
+  else try { await Promise.race([page?.send('Browser.close'), pause(2000)]); } catch {}
+  page?.close();
+  if (child.exitCode === null) await Promise.race([new Promise((r) => child.once('exit', r)), pause(3000)]);
+  if (child.exitCode === null) child.kill();
+}
+
+// Deletes the profile, trying again until `limit` ms: on Windows an ended process lets its files go a moment later, and rmSync's maxRetries does not wait
+// there (Node 24 answers EPERM at once).
+export async function removeProfile(dir, limit = 60000) {
+  for (const until = Date.now() + limit; ; await pause(200)) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch { if (Date.now() >= until) return; }
+  }
+}
+
 // → { url, elements, clicked, errors, shot }
 export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-look-'));
-  const child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  const child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore', windowsHide: true, env: { ...process.env, TEMP: profile, TMP: profile } }); // what it downloads to the temp folder of Windows goes with the profile
   const until = Date.now() + timeout;
   let page = null;
   try {
@@ -92,11 +110,8 @@ export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {})
     const errors = page.heard.filter((d) => d.method === 'Runtime.exceptionThrown' || (d.method === 'Log.entryAdded' && d.params.entry.level === 'error')).map((d) => String(d.params.exceptionDetails?.exception?.description || d.params.entry?.text || '').split('\n')[0].slice(0, 200));
     return { url, elements, ...(o.click ? { clicked } : {}), errors, ...(o.shot ? { shot: o.shot } : {}) };
   } finally {
-    try { await Promise.race([page?.send('Browser.close'), pause(2000)]); } catch {}
-    page?.close();
-    if (child.exitCode === null) await Promise.race([new Promise((r) => child.once('exit', r)), pause(3000)]);
-    if (child.exitCode === null) child.kill();
-    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+    await endBrowser(child, page);
+    await removeProfile(profile);
   }
 }
 // What the command prints: the address first (the end-of-turn hook reads there a page that landed on its login), then one line per element.

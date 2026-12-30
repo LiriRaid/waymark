@@ -10,7 +10,7 @@ import { appendRecord, gitNote } from './chain.mjs';
 import { readTaskRecords } from './records.mjs';
 import { taskIds, openFile, readOpen } from './tasks.mjs';
 import { followUps } from './derive.mjs';
-import { dropPlans, ownedCell, planRows, unjudgedRows } from './rows.mjs';
+import { confirmOrder, ownedCell, planRows, unjudgedRows } from './rows.mjs';
 
 // Turns that started and never reached the end-of-turn hook (quota ran out, the agent crashed): .waymark/open.json, one
 // entry per session (read by tasks.mjs), written by the per-prompt hook and removed when the turn ends.
@@ -174,7 +174,7 @@ export function confirmTasks(home, ids, { note = '', now = new Date(), agent = n
     return null;
   }).filter((l) => l !== null);
   const confirmed = always ? [...new Set([...done, ...(ids || [])])] : done;
-  if (!confirmed.length) return []; else dropPlans(home.dir, confirmed);
+  if (!confirmed.length) return []; else for (const id of confirmed) confirmOrder(home.dir, id);
   if (done.length) {
     fs.writeFileSync(home.memory, ('\n' + text).replace(WIP, (_, head) => head + body.join('\n')).slice(1));
     rewriteWip(home, { now, label: `confirmed ${done.join(', ')}` });

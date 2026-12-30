@@ -53,6 +53,6 @@ test('first prompt: Waymark\'s own ignore lines are written before the snapshot,
   const session = `s-first-${Math.random()}`;
   spawnSync(process.execPath, [path.join(SCRIPTS, 'rule0-hook.mjs')], { input: JSON.stringify({ cwd: repo, session_id: session, prompt: 'hola' }), env: process.env, encoding: 'utf8' });
   assert.ok(/\.waymark/.test(fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8')), 'the ignore lines are there');
-  assert.equal(fs.existsSync(path.join(repo, '.gitignore')), false, 'and no .gitignore was written into the repo');
+  assert.match(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), /^\.waymark\/$/m, '2.0.25: with its line in the .gitignore');
   assert.deepEqual(P.turnChanged(session, repo), [], 'and are not the turn\'s change');
 });

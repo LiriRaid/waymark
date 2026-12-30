@@ -46,7 +46,7 @@ In `procedures.md` (same folder), one section per task; a reported bug → **Qui
 - Prefer: test public behavior, not private implementation details.
 - Never weaken, skip or delete tests or lint rules to get green.
 - Never mock the unit under test or mock so much the test proves nothing.
-- Prefer: while working, run only the tests of what changed; the whole suite runs once, at the end of an L3 or a large L2.
+- Prefer: while working, run only the tests of what changed; at the end, the affected tests (`W affected`); the whole suite once, at the end of an L3 or when something shared changed.
 
 ## Tools
 | Capability | Skill / MCP / Agent | When | Level |

@@ -131,7 +131,7 @@ export function digest(cwd, agentName = 'claude') {
   // listed, not asked: `W check` asks which already work, so the first reply of a session is the user's task
   if (open.length) out.push(`Open tasks (▶): ${openList(open)} (W check asks the user which already work).`);
   const [plan] = home.legacy ? [] : openPlans(home.dir);
-  if (plan) out.push(`Open plan: ${planLine(plan)} (read it before exploring; go on from ▶).`);
+  if (plan) out.push(`Open work order: ${planLine(plan)} (read it before exploring; go on from ▶).`);
   // the card's line is bounded: the head clipped, the Aprendido's tail kept (its next step and the plan's ✔1 · ▶2 are there), the whole in the file
   if (relay) {
     const [head, ...rest] = relay.split(/\n+/), tail = [...rest.join(' · ')]; // by code point: a cut never splits an emoji
@@ -146,7 +146,7 @@ export function digest(cwd, agentName = 'claude') {
   const line = stackLine(home.root, { direct });
   if (line) out.push(`Repo (read now): ${line}`);
   const gates = section('\n' + best.text, 'Quality gates').filter((l) => l.startsWith('|') && !/^\|\s*(Gate|---)/.test(l))
-    .map((l) => l.split('|').slice(1, 3).map((s) => s.replace(/`/g, '').trim())).filter(([g, c]) => g && c && !rowProblem(c, home.root)).map(([g, c]) => `${g}: ${translate(gateCell(c), stack, { root: home.root, direct })}`);
+    .map((l) => l.split('|').slice(1, 3).map((s) => s.replace(/`/g, '').trim())).filter(([g, c]) => g && c && g !== 'prepared' && !rowProblem(c, home.root)).map(([g, c]) => `${g}: ${translate(gateCell(c), stack, { root: home.root, direct })}`);
   if (gates.length) out.push('Gates: ' + gates.join(' · '));
   try { const inc = incidentsLine(incidents(all), 'W'); if (inc) out.push(inc); } catch {}
   // the learned layer (docs/adr/0015): what any agent learned here, newest first; the end-of-turn hook writes it

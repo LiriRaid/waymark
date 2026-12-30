@@ -75,12 +75,10 @@ test('gate: cargo missing here is "could not run", with the way out; "no comprob
   assert.equal(excused.steps.find((s) => s.id === 'gate').exception ? true : excused.steps.find((s) => s.id === 'gate').pass, true, 'the step passes, with the exception recorded');
 });
 
-test('gate: after the block, "Resultado: parcial (<why>)" already says the gate did not run: it is the exception', () => {
-  const partial = turnOf('Exit code 127\n/usr/bin/bash: line 1: cargo: command not found', '', true, 'parcial (cargo no está instalado aquí; falta clippy)');
+test('gate: "Resultado: bloqueado (<why>)" already says the gate did not run: it is the exception', () => {
+  const partial = turnOf('Exit code 127\n/usr/bin/bash: line 1: cargo: command not found', '', false, 'bloqueado (cargo no está instalado aquí; falta clippy)');
   assert.doesNotMatch(said(partial), /could not run here/);
-  assert.match(partial.steps.find((x) => x.id === 'gate').exception || '', /Resultado: parcial \(cargo no está instalado/);
-  const first = turnOf('Exit code 127\n/usr/bin/bash: line 1: cargo: command not found', '', false, 'parcial (cargo no está instalado aquí)');
-  assert.match(said(first), /could not run here/, 'before the block a partial result written in advance cancels nothing');
+  assert.match(partial.steps.find((x) => x.id === 'gate').exception || '', /Resultado: bloqueado \(cargo no está instalado/);
 });
 
 test('gate: a run the permission system refused is not a gate run', () => {

@@ -56,6 +56,7 @@ export {
   LOCAL_DIRS,
   PROBE_OK,
   ensureLocal,
+  trackedMemory,
   hookErrorsFile,
   legacyMemory,
   logFile,

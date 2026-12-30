@@ -42,6 +42,27 @@ test('code-health: dead code, code only its test uses, dead classes, duplicated 
   assert.ok(has(r.debt, /TODO/));
 });
 
+// 2.0.25 · point 26 (docs/adr/0097): the tests that no longer say what the function does. The fifth class, the ones that stay green with the function broken, is proven by breaking it.
+test('code-health: tests of what nobody uses, half made, left behind by their piece, and repeated in another file', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-scan-t-')), git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { cwd: d });
+  const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), t); };
+  try {
+    put('src/tax.ts', 'export const tax = (n) => n * 0.1;\n'); put('src/old.ts', 'export const old = () => 1;\n'); put('src/app.ts', "import { tax } from './tax';\nimport { cart } from './cart';\nboot(tax, cart);\n"); put('src/cart.ts', 'export const cart = 1;\n');
+    const same = "  it('suma los tres productos del carrito', () => {\n    const items = [1, 2, 3];\n    expect(items.reduce((a, b) => a + b)).toBe(6);\n    expect(items.length).toBe(3);\n  });\n";
+    put('src/old.spec.ts', "import { old } from './old';\nit('devuelve uno', () => { expect(old()).toBe(1); });\n");
+    put('src/tax.spec.ts', `import { tax } from './tax';\nit('aplica el diez por ciento', () => { expect(tax(10)).toBe(1); });\n${same}`);
+    put('src/cart.spec.ts', `import { cart } from './cart';\nit('should create', () => { expect(cart).toBeTruthy(); });\nit('calcula el envío');\n`);
+    put('src/more.spec.ts', `import { cart } from './cart';\n${same}it('usa el carrito', () => { expect(cart).toBe(1); });\n`);
+    git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'x');
+    for (let i = 0; i < 5; i++) { fs.appendFileSync(path.join(d, 'src/tax.ts'), `// ${i}\n`); git('commit', '-qam', `c${i}`); }
+    const r = health(d).tests;
+    assert.ok(has(r, /old\.spec\.ts:1 .*nadie más usa/)); assert.ok(has(r, /cart\.spec\.ts:2 .*solo comprueba que existe/)); assert.ok(has(r, /cart\.spec\.ts:3 .*sin escribir/));
+    assert.ok(has(r, /tax\.spec\.ts:1 .*tax\.ts cambió 5 veces/)); assert.ok(has(r, /repite la prueba de/));
+    assert.ok(!has(r, /tax\.spec\.ts:2 /), 'counter-example: a good test of a used function');
+    assert.ok(!has(r, /more\.spec\.ts:\d+ .*(?:nadie|existe)/));
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
 test('code-health: tests that prove nothing, are skipped, repeat another or test what is gone', () => {
   const same = "() => { const r = sum(1, 2); expect(r).toBe(3); expect(r).not.toBe(4); }", skip = ['it', 'skip'].join('.');
   const r = health(repo({ 'src/sum.ts': 'export const sum = (a, b) => a + b;\nsum(1, 2);\n', 'src/sum.spec.ts': `import { sum } from './sum';\nit('suma', ${same});\nit('suma otra vez', ${same});\nit('nada', () => { sum(1, 2); });\n${skip}('luego', () => { expect(1).toBe(1); });\n`, 'src/gone.spec.ts': "import { gone } from './gone';\nit('x', () => { expect(gone).toBe(1); });\n" }));

@@ -19,10 +19,11 @@ import { findSecrets, maskSecrets } from './provenance/secrets.mjs';
 import { loadKnownValues, clearKnownValues } from './lib/known.mjs';
 import { spawnSync } from 'node:child_process';
 import { changesProject, shellSkeleton, shellRuns, scriptWriteTargets } from './runs.mjs';
-import { pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
+import { ensureLocal, pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { recordSpend } from './statusline.mjs';
-import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome } from './lib/paths.mjs';
+import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
+import { prepareState } from './lib/card.mjs';
 import { projectNames, othersOf, namesIn } from './lib/names.mjs';
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
@@ -726,29 +727,36 @@ export async function packContext(hook, agent, file = PACKED()) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(all)); } catch { return null; }
   const memory = fresh.length ? `Waymark memory for the file${fresh.length > 1 ? 's' : ''} you are changing (the project memory, handed over by the hook; earlier tasks there, newest first):\n${text}` : '';
   const procs = procText ? `Waymark procedures of ${dept} (${dept}/procedures.md, handed over by the hook: it counts as read, no need to open the file):\n${procText}` : '';
+  if (fresh.length && !prev && Number(route.level) >= 1) try { const { openOrder } = await import('./stop-hook.mjs'); openOrder(hook, agent); } catch (e) { logHookError('tool-hook order', e); } // the task's work order opens with its plan (docs/adr/0100)
   // the first change of a task whose owner nobody loaded: said now, while the procedures can still guide it
   const noDept = !dept && !prev && Number(route.level) >= 1 ? 'Waymark: no department was loaded for this task: load the owner dept-* skill now (its procedures are handed over with it); the change goes on.' : '';
   const owed = fresh.length && !done.size && Number(route.level) >= 1 ? owedAtClose(fresh, Number(route.level)) : ''; // with the first change of a task, never again: L1 gets its short flow, L2+ the whole list
-  return [memory, procs, noDept, owed].filter(Boolean).join('\n\n') || null;
+  // the project's card (docs/adr/0096): the first code change of a project nobody prepared, or whose manifest is another since. Files only, no process.
+  let card = '';
+  if (fresh.some((f) => !/\.(?:md|mdx|txt|json|ya?ml)$/i.test(f)) && !done.size && Number(route.level) >= 1) try {
+    const state = prepareState(home.root, fs.readFileSync(home.memory, 'utf8'));
+    if (state !== 'ok') card = `Waymark: ${state === 'missing' ? 'this project has no verified commands yet' : 'the manifest or the lockfile changed since this project was prepared'}: run ${WAYMARK_CMD} prepare once, in the background if its suite or its build is long. It finds the typecheck, lint, tests and build of the version it uses, runs each once, and writes in memory.md what works, how long it takes and what already fails; no later task finds it out again. A proof this project cannot give has its equivalent (waymark/stacks/generic.md → Legacy repos).`;
+  } catch {}
+  return [memory, procs, noDept, card, owed].filter(Boolean).join('\n\n') || null;
 }
 
 // What the close of an L2+ task asks, handed once with the first change (the level is the agent's to declare, so not earlier): the Cierre is then written last and
 // no turn is spent on a list the hook already knew. A styles or template file adds the look at the screen.
 const UI_FILE = /\.(?:html?|css|scss|sass|less|vue|svelte|jsx|tsx)$|\.component\./i;
 // The way of working of each level (docs/adr/0071), handed with the first change: L1 is one task with its related tests; L2 and L3 are a parent task whose subtasks
-// (T<n>.1, T<n>.2) run one at a time, each with its specs seen red in one run before its code; the whole suite only at the end of an L3 and of a large L2; the commits are
+// (T<n>.1, T<n>.2) run one at a time, each with its specs seen red in one run before its code; the whole suite only at the end of an L3 or when something shared changed; the commits are
 // suggested by function and made on the user's yes, never a push or a pull request.
 const COMMITS = 'End with "Commits sugeridos:" in the Cierre: one "- <type(scope): message> — <files>" line per finished function (Conventional Commits, one commit per function, what was added in the middle in its own, every changed file in one), and ask the user in the choice window which to make; you make only the accepted ones, each with the trailer "Waymark-Task: <task ID>" next to Co-Authored-By, never stage secrets or files you did not change, and never push nor open a pull request (the user does).';
 const FEW = 'Each response reads the whole context again, so few and full ones: read together what you need, make the edits of a task in one response, and write no status text between calls.';
 const flowText = (level) => (Number(level) === 1
   ? `At L1 the close asks for: one task, no subtasks; write the tests of the change first and run only the related tests (the files you changed), never the whole suite; then the gate of the touched files. ${FEW} ${COMMITS}`
-  : `Way of working at L${level}: this is a parent task. Declare its subtasks before the first change in one line, "Subtareas: T<n>.1 <what> · T<n>.2 <what>" (T<n> is this task's number; a follow-up keeps its letter, T<n>b), and build them one at a time, answered "✔T<n>.1 …" in the Cierre. ${FEW} Do not explore again what the plan's *Encontrado* holds. Each task: RED, its specs written together and run once (only the related tests, in the foreground); GREEN, its code and the same run; REFACTOR only if there is something to clean. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only at the end of a large L2 (more than 5 files or critical code), once'}, in one command per repository with the typecheck and the build. The points the judgement left are answered in the Cierre: "Juicio: J1 ✔ <evidence> · J2 ✘ <file:line>". ${COMMITS}`);
+  : `Way of working at L${level}: this is a parent task. Write the plan before the first change, read at a glance (waymark/templates/plan.template.md): the parent task, then a box a line for each subtask, "- [ ] **T<n>.1 · <title>**" (T<n> is this task's number), and build them one at a time; each one done is said "- [x] **T<n>.1 · <title>** — <proof>", and the Cierre repeats that same list. ${FEW} Do not explore again what the plan's *Encontrado* holds. Each task: RED, its specs written together and run once (only the related tests, in the foreground); GREEN, its code and the same run; REFACTOR only if there is something to clean. The whole suite runs ${Number(level) === 3 ? 'at the end, once, because a change may have hurt a feature it did not touch (L3)' : 'only when something shared changed (configuration, dependencies, the schema, permissions, a piece used in many places); else the affected tests, which `W affected` names'}, in one command per repository with the typecheck and the build. The points the judgement left are answered in the Cierre, one a line: "- ✔ **J1** · <point> — <evidence>". ${COMMITS}`);
 export function owedAtClose(files, level = 2) {
   if (Number(level) <= 1) return flowText(1);
   const flow = flowText(level);
   const items = ['the project gate after your last change (typecheck, lint of the touched files; the full gate and the build once, at the very end)', 'a spec next to the code you change, run before the code it tests',
-    'code-review once, when the whole task is complete, in the foreground (a background run defers the turn), with the points J1 … to answer; a low-risk L2 whose points its tests prove needs none', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser (ego first; without it your own browser panel, then the project\'s Playwright, then `W look`), one line per element of a screenshot, in one pass at the end: one script that measures every element and tries the operation; a look before that only for a doubt that stops you. With ego, ONE space for the whole task, closed by you when it is complete; the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Pedido answered item by item in the Cierre'];
-  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on, with what it adds as one more subtask ("Subtareas: + T<n>.<next> <what>"): it is not the end.\n${flow}`;
+    'code-review once, when the whole task is complete, in the foreground (a background run defers the turn), with the points J1 … to answer; a low-risk L2 whose points its tests prove needs none', 'every decision said: "Decidí: <what> ← <why>"', ...(files.some((f) => UI_FILE.test(f)) ? ['eyes: look at what you built in the browser (ego first; without it your own browser panel, then the project\'s Playwright, then `W look`), one line per element of a screenshot, in one pass at the end: one script that measures every element and tries the operation; a look before that only for a doubt that stops you. With ego, ONE space for the whole task, closed by you when it is complete; the session is the user\'s: never type credentials, and if a page asks for a login stop and tell them'] : []), 'the Cierre with the same list of tasks, each box with its proof'];
+  return `At L2 and above the close also asks for: ${items.join(' · ')}. Order: the code and its spec (run in the foreground), then code-review (apply the findings with a clear fix, list every one to the user as "Decidí: <applied | left> <file:line> ← <why>", and ask only the ones that are theirs, before the Cierre), then the final gate, the build of every repo you changed${files.some((f) => UI_FILE.test(f)) ? ' and the eyes on the final code' : ''}, and write the one Cierre last, only when all of it is done (a Cierre is never "parcial"; what the user finds later is a follow-up T<n>b). A step only the user can do (restart the API after a change it must load, sign in to the ego tab) is asked and waited for in the same turn, with no Cierre; a migration is asked in the choice window and on a yes you run it. A user message that arrives mid-task is answered in one line and the work goes on, with what it adds in its place (a line more in a subtask that is left, or a box of its own marked "(añadido)"): it is not the end.\n${flow}`;
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
@@ -765,6 +773,11 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       if (hook.waymark_probe) { process.stdout.write(PROBE_OK); return; } // waymark.mjs check: this hook runs from where it is registered
       // a session with no status line (the desktop app): what it spent so far, so a rise read mid-turn is split with it
       if (agent.name === 'claude') try { recordSpend(hook.session_id, hook.transcript_path); } catch (e) { logHookError('tool-hook spend', e); }
+      // the first file of .waymark/ is about to be written: the folder goes out of git before it exists (docs/adr/0098). An agent whose hook runs after gets it right after the write
+      try {
+        const c0 = agent.call(hook), wd = hook.cwd || process.cwd();
+        if ((c0?.files || []).some((f) => /[\\/]\.waymark[\\/]/.test(path.resolve(wd, f))) || /\.waymark[\\/]/.test(c0?.command || '')) { const h = projectHome(wd); if (h.dir && !h.legacy && !fs.existsSync(path.join(h.dir, 'README.md')) && !norm(h.dir).startsWith(norm(waymarkHome()))) ensureLocal(h); }
+      } catch (e) { logHookError('tool-hook local', e); }
       if (!after) {
         const asked = permission(hook, agent);
         // a shell change in another repo: its snapshot before the command runs, so the close sees what it changed there; also when a yes is what will run it

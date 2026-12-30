@@ -50,7 +50,7 @@ test('the hook hands it with the question, the open plan first, within its size;
   const d = project(); P.appendRecord(d, FULL);
   fs.writeFileSync(path.join(d, '.waymark', 'plans', `${day}-T3.md`), `# Plan\n\n## Tareas\n- T3.1 esquema\n${'relleno '.repeat(2000)}\n`);
   const text = ask(d, '¿en que quedamos?');
-  assert.match(text, /Plan abierto \(\.waymark\/plans\/2026-12-29-T3\.md\)[^]*T3\.1 esquema/); assert.match(text, /agrega el filtro por marca/); assert.match(text, /Answer from this/);
+  assert.match(text, /Orden de trabajo abierta \(\.waymark\/orders\/2026-12-29-T3\.md[^]*T3\.1 esquema/); assert.match(text, /agrega el filtro por marca/); assert.match(text, /Answer from this/);
   assert.ok(text.length < 6500, `${text.length}`);
   assert.doesNotMatch(ask(d, 'agrega un botón'), /Lo último cerrado/);
   const w = spawnSync(process.execPath, [path.join(SCRIPTS, 'waymark.mjs'), 'resume'], { cwd: d, encoding: 'utf8', env: process.env }).stdout;

@@ -25,7 +25,7 @@ Calling this skill is the permission to launch its agents, read-only. In an agen
    - **L3, a critical path or a decision: two**, launched in the same message. *Builder*: what solves the whole ask with the fewest pieces. *Breaker*: what fails in use, and the steps that avoid it. At most 30 lines each, with the evidence of each claim.
 3. **A second round,** only when two contradict on something the code cannot settle: give each one the other's plan; it accepts, or refutes with evidence. One round only.
 4. **The verdict, yours.** For each point of conflict check the evidence in the code yourself, then decide: evidence first, then what can be undone, then fewer pieces. A tie, or something only the user knows, goes to the user.
-5. **The plan, corrected, and its points:** `J1 … J7` at most, each a statement the review can check ("the query uses the index", "the response keeps its shape"). They go in the plan's *Juicio*.
+5. **The plan, corrected, and its points:** `J1 … J7` at most, each a statement the review can check ("the query uses the index", "the response keeps its shape"). They go in the plan, under *Lo que revisó el juez*, each with the subtask it touches.
 
 ## Mode code
 1. **The target, frozen.** The change finished, its related tests green. Write once: the ask in the user's words, the points J1 … of its plan, the changed files of every repository (new ones included), what must keep working. Change nothing until both judges are back.
@@ -40,13 +40,20 @@ Calling this skill is the permission to launch its agents, read-only. In an agen
 5. **The verdict:** `aprobado`, or `para ti` with what is still open and the recommended option.
 
 ## Output contract
+One thing a line, never points in a row. A part with nothing in it is left out.
 ```
-Juicio: <the question or the change> · <mode> · <n> en disputa | <n> confirmados · <n> descartados
-Plan: <subtasks> · J1 <statement> · J2 <statement>  (mode plan)
-Veredicto: aprobado | para ti                      (mode code)
-Decidí: <point, or applied | left file:line> ← <the evidence that settled it>
-Descartado: <what> ← <why>
-Para ti: <the question left, with the recommended option> | nada
+## Juicio · <the question or the change>
+**Veredicto:** aprobado | para ti: <the question left, with the recommended option>
+
+**Lo que revisó el juez**
+- **J1** · <statement> → <the subtask it touches | plan corregido>      (mode plan)
+- ✔ **confirmado** · <file:line> — <what goes wrong, for whom>          (mode code)
+
+**Decisiones**
+- Decidí: <point, or applied | left file:line> ← <the evidence that settled it>
+
+**Descartado**
+- <what> ← <why>
 ```
 
 ## Learned notes

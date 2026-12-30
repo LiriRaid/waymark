@@ -83,9 +83,9 @@ test('testigo Juicio: ⚠, never a failure, when it did not run, ran late, launc
   assert.match(why([say(PLAN), skill('judgement'), judge(), edit()], cierre('Juicio: J1 ✔ visto en a:1 · J2 ✔\n')), /J2/, 'a mark with no evidence answers nothing');
 });
 
-test('testigo Juicio: a stated skip is an exception; an agent without sub-agents passes with the skill; no plan, an L1 or a task left open owes none', () => {
+test('testigo Juicio: a stated skip is a decision and leaves no mark (2.0.25); an agent without sub-agents passes with the skill; no plan, an L1 or a task left open owes none', () => {
   const skipped = step(close([route('L2'), say('Subtareas: T1.1 a · T1.2 b\nJuicio: omitido (un solo camino)'), edit()]), 'judgement');
-  assert.equal(skipped.pass, true); assert.match(skipped.exception, /un solo camino/);
+  assert.equal(skipped.applies, false);
   assert.equal(step(close([route('L2'), say(PLAN), skill('judgement'), edit()], cierre('Juicio: J1 ✔ visto en a:1 · J2 ✔ visto en b:1\n'), { agent: 'codex' }), 'judgement').pass, true);
   assert.match(step(close([route('L2'), say(`${PLAN}\nJuicio: no hace falta otro índice`), edit()]), 'judgement').why.join(' '), /no judgement/, 'a sentence that starts with no is no skip');
   assert.equal(step(close([route('L2'), edit()]), 'judgement').applies, false);
@@ -128,54 +128,41 @@ function project() {
   return { d, plan, home: P.projectHome(d) };
 }
 
-test('an open plan is named by tasks.md, W tasks and the session card with its next step; an old one is not', async () => {
+test('an open plan is named by tasks.md, W tasks and the session card with its next step, whatever its age (2.0.25)', async () => {
   const { d, plan, home: h } = project(), W = await load('waymark.mjs');
-  assert.doesNotMatch(P.tasksMarkdown(h) + W.tasks(d), /plans\//, 'counter-example: no plan, nothing said');
+  assert.doesNotMatch(P.tasksMarkdown(h) + W.tasks(d), /orders\//, 'counter-example: no plan, nothing said');
   const f = plan('2026-12-29-T1');
-  assert.deepEqual(Plan.openPlans(h.dir).map((p) => [p.id, p.next]), [['2026-12-29 · T1', 'T1.2 la consulta']]);
-  for (const text of [P.tasksMarkdown(h), W.tasks(d)]) assert.match(text, /\.waymark\/plans\/2026-12-29-T1\.md.*T1\.2 la consulta/);
+  assert.deepEqual(Plan.openPlans(h.dir).map((p) => [p.id, p.next]), [['2026-12-29 · T1', 'T1.2 · la consulta']]);
+  for (const text of [P.tasksMarkdown(h), W.tasks(d)]) assert.match(text, /\.waymark\/orders\/2026-12-29-T1\.md.*T1\.2 · la consulta/);
   const card = spawnSync(process.execPath, [path.join(SCRIPTS, 'session-hook.mjs')], { input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: d, session_id: 's' }), encoding: 'utf8', env: { ...process.env } }).stdout;
-  assert.match(card, /plans\/2026-12-29-T1\.md/);
-  fs.utimesSync(f, new Date(Date.now() - 40 * 86400000), new Date(Date.now() - 40 * 86400000));
-  assert.deepEqual(Plan.openPlans(h.dir), []);
+  assert.match(card, /orders\/2026-12-29-T1\.md/);
+  assert.ok(!fs.existsSync(f), 'taken in by the orders'); const o = path.join(h.dir, 'orders', '2026-12-29-T1.md');
+  fs.utimesSync(o, new Date(Date.now() - 40 * 86400000), new Date(Date.now() - 40 * 86400000));
+  assert.equal(Plan.openPlans(h.dir).length, 1, 'forty days later it is still there, with its date');
 });
 
-test('a plan leaves only with the task that built it: done, with files changed, and written or answered by it; any other plan stays', () => {
-  const { home: h, plan } = project(), at = (f) => [{ name: 'Read', input: { file_path: f } }], wrote = (f, name = 'Edit') => [{ name, input: { file_path: f } }];
-  const own = plan('2026-12-29-T1'), other = plan('2026-12-29-T2'), rec = (id, x = {}) => ({ id, files: ['src/a.ts'], outcome: { result: 'hecho' }, ...x }), gone = (r, tools) => Plan.closePlans(h.dir, r, tools).length;
-  const answered = { observed: { judgement: { plan: 'file', points: [{ id: 'J1', state: 'done' }] } } };
-  assert.equal(gone(rec(ID, { outcome: { result: 'parcial' } }), wrote(own)), 0);
-  assert.equal(gone(rec(ID, { files: [] }), wrote(own, 'Write')), 0, 'the plan was all the task did: a new session starts from it');
-  assert.equal(gone(rec(ID), at(own)), 0, 'another session under the same number only read it');
-  assert.equal(gone(rec(ID), wrote(other)), 0, 'another task\'s plan');
-  assert.equal(gone(rec(`${ID}b`), [...wrote(own), ...at(other)]), 1);
-  assert.ok(!fs.existsSync(own) && fs.existsSync(other));
-  assert.equal(gone(rec('2026-12-29 · T2', answered), at(other)), 1, 'taken up and answered');
-  assert.equal(gone(rec('2026-12-29 · T9', answered), wrote(plan('2026-12-29-T3'), 'Write')), 1, 'recorded under another number: written whole and answered');
-});
-
-test('a task the user confirms as done takes its plan with it; the plan of another task stays', () => {
-  const { home: h, plan } = project(), own = plan('2026-12-29-T1'), other = plan('2026-12-29-T2');
+test('a task the user confirms as done closes its order, which stays; the order of another task stays open (2.0.25)', () => {
+  const { home: h, plan } = project(); plan('2026-12-29-T1'); plan('2026-12-29-T2'); Plan.openPlans(h.dir);
   P.confirmTasks(h, ['2026-12-29 · T1b'], { always: true });
-  assert.ok(!fs.existsSync(own) && fs.existsSync(other));
+  assert.deepEqual(Plan.openPlans(h.dir).map((p) => p.id), ['2026-12-29 · T2']); assert.match(fs.readFileSync(path.join(h.dir, 'orders', '2026-12-29-T1.md'), 'utf8'), /confirmado por ti/);
 });
 
-test('the close of the real hook records the judgement and removes the plan', () => {
+test('the close of the real hook records the judgement and keeps the order, closed', () => {
   const { d, plan } = project(), day = new Date().toLocaleDateString('sv'), f = plan(`${day}-T1`), t = path.join(home, 'close.jsonl');
   const real = [{ type: 'user', uuid: 'p', message: { role: 'user', content: 'mejora los pedidos' } }, route('L2'), say(PLAN), ...call('Edit', { file_path: f, old_string: 'a', new_string: 'b' }), ...skill('dept-backend'), ...skill('judgement'), ...judge(), ...call('Edit', { file_path: path.join(d, 'src', 'a.ts'), old_string: 'a', new_string: 'b' })];
   fs.writeFileSync(t, real.map((l) => JSON.stringify(l)).join('\n') + '\n');
   spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: t, cwd: d, session_id: 'pj', last_assistant_message: cierre('Subtareas: ✔T1.1 índice · ✔T1.2 consulta\nJuicio: J1 ✔ visto en a:1 · J2 ✔ visto en b:1\n').replace(ID, `${day} · T1`) }), encoding: 'utf8', env: { ...process.env } });
   const rec = P.readLog(d).find((r) => r.id);
   assert.equal(rec.evaluation.steps.Juicio, true); assert.equal(rec.observed.judgement.points.length, 2);
-  assert.ok(!fs.existsSync(f));
+  assert.ok(!fs.existsSync(f)); assert.match(fs.readFileSync(path.join(d, '.waymark', 'orders', `${day}-T1.md`), 'utf8'), /✔ hecho[^]*✔ \*\*J1\*\*/);
 });
 
 test('a large session is told before an L2 or L3 plan starts, with the plan saved first; a small ask at the same size is not', () => {
   const { d } = project(), claude = { out: {} }, told = (prompt, context, s) => R0.brake({ cwd: d, session_id: s, prompt }, claude, { context }, path.join(home, `b-${s}.json`));
-  assert.match(told('refactoriza el módulo de pagos', 220000, 'a').line, /\.waymark\/plans\//);
+  assert.match(told('refactoriza el módulo de pagos', 220000, 'a').line, /\.waymark\/orders\//);
   assert.equal(told('refactoriza el módulo de pagos', 220000, 'a'), null, 'once');
   assert.equal(told('corrige el typo en README.md', 220000, 'b'), null);
-  assert.doesNotMatch(told('corrige el typo en README.md', 320000, 'c').line, /plans/);
+  assert.doesNotMatch(told('corrige el typo en README.md', 320000, 'c').line, /orders/);
   assert.equal(told('refactoriza el módulo de pagos', 150000, 'd'), null);
 });
 
@@ -196,10 +183,10 @@ test('several specs of a task written together are proven red by one run', () =>
 test('the texts say it once each: levels, plan template, judges by level, the review that answers, tests in three steps, one pass', () => {
   const block = read('waymark', 'templates', 'instructions.md'), l2 = read('waymark', 'references', 'protocol', 'l2.md'), l3 = read('waymark', 'references', 'protocol', 'l3.md'), tpl = read('waymark', 'templates', 'plan.template.md');
   for (const text of [block, read('waymark', 'SKILL.md')]) assert.doesNotMatch(text, />\s?2 files|1–2 (?:known )?files/);
-  assert.match(block, /Plan: <what> · <where> · <how it is proven>/);
-  const parts = ['Pedido', 'Encontrado', 'Tareas', 'No cambia', 'Decisiones', 'Juicio', 'Avance'].map((x) => tpl.indexOf(`## ${x}`));
+  assert.match(block, /## Plan · T<n> · <title>\n\*\*Objetivo:\*\*[^]*- Listo cuando:/);
+  const parts = ['Lo que se pide:', 'Objetivo:', 'No cambia:', 'Se cumple cuando:', 'T<n>.1 ·', 'Encontrado', 'Documentación', 'Decisiones', 'Lo que revisó el juez'].map((x) => tpl.indexOf(`**${x}`));
   assert.ok(parts.every((x, i) => x > (parts[i - 1] ?? 0)), 'its parts, in order');
-  assert.match(l2, /plan\.template\.md/); assert.match(l3, /\.waymark\/plans\//);
+  assert.match(l2, /plan\.template\.md/); assert.match(l3, /\.waymark\/orders\//);
   assert.match(read('judgement', 'SKILL.md'), /one judge/i); assert.match(read('dept-review', 'procedures.md'), /J1 ✔/);
   assert.match(read('dept-qa', 'procedures.md'), /RED[^]*GREEN[^]*REFACTOR/);
   assert.match(read('browser-verify', 'modes', 'eyes.md'), /one script/);

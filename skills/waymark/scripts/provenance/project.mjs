@@ -111,21 +111,32 @@ function excludeFile(root) {
     return file;
   } catch { return null; }
 }
-// Keeps the LOCAL_DIRS out of git through .git/info/exclude, never through the project's versioned .gitignore (docs/adr/0043), and
-// writes .waymark's README once. A line the project's own .gitignore already has is kept. Outside git there is nothing to ignore yet:
-// the next call, once git exists, writes the lines. → true when the ignore lines are in place.
+const listed = (text, dir) => new RegExp(`^/?${dir.replace(/[.]/g, '\\.').replace(/\/$/, '')}/?\\s*$`, 'm').test(text);
+// .waymark/ in the project's own .gitignore (docs/adr/0098), once, when the folder is made: whoever clones the project, or commits everything in that same turn, never takes the
+// memory with them. The rest of the file stays byte for byte; a line there already is enough, and one the user takes out later is not put back. A .waymark/ that git already
+// holds is left as it is (waymark.mjs check says it).
+function ignoreOnce(root) {
+  const file = path.join(root, '.gitignore'), [dir, what] = LOCAL_DIRS[0];
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch {}
+  if (listed(text, dir) || trackedMemory(root)) return;
+  const eol = /\r\n/.test(text) ? '\r\n' : '\n';
+  fs.appendFileSync(file, `${text && !text.endsWith('\n') ? eol : ''}# ${what}, local only${eol}${dir}${eol}`);
+}
+export const trackedMemory = (root) => { const r = spawnSync('git', ['ls-files', '--', '.waymark'], { cwd: root, encoding: 'utf8', timeout: 5000 }); return r.status === 0 && !!r.stdout.trim(); };
+// Keeps the LOCAL_DIRS out of git through .git/info/exclude (docs/adr/0043) and .waymark/ through the project's .gitignore too, the first time; writes .waymark's README once.
+// A line the project's own .gitignore already has is kept. Outside git there is no exclude yet: the next call, once git exists, writes it. → true when the exclude is in place.
 export function ensureLocal(home) {
   if (!home?.dir) return false;
   fs.mkdirSync(home.dir, { recursive: true });
   const readme = path.join(home.dir, 'README.md');
-  if (!fs.existsSync(readme)) fs.writeFileSync(readme, README);
+  if (!fs.existsSync(readme)) { try { ignoreOnce(home.root); } catch (e) { logHookError('project gitignore', e); } fs.writeFileSync(readme, README); }
   const file = excludeFile(home.root);
   if (!file) return false;
-  const has = (text, dir) => new RegExp(`^/?${dir.replace(/[.]/g, '\\.').replace(/\/$/, '')}/?\\s*$`, 'm').test(text);
   let own = '', text = '';
   try { own = fs.readFileSync(path.join(home.root, '.gitignore'), 'utf8'); } catch {}
   try { text = fs.readFileSync(file, 'utf8'); } catch {}
-  const missing = LOCAL_DIRS.filter(([dir]) => !has(own, dir) && !has(text, dir));
+  const missing = LOCAL_DIRS.filter(([dir]) => (dir === '.waymark/' || !listed(own, dir)) && !listed(text, dir));
   if (!missing.length) return true;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${missing.map(([dir, what]) => `# ${what}, local only\n${dir}\n`).join('')}`);
@@ -142,5 +153,5 @@ Any agent (Claude Code, Codex, Cursor, a new session) resumes the work from this
 - \`open.json\`: turns that started and have not ended (one per session); shown in tasks.md under *Started, not closed*.
 - \`history.md\` (when present): *Work in progress* lines moved out of memory.md whole (older closed lines, or over 200 characters), never deleted. Read it only for the past.
 
-Kept out of git through \`.git/info/exclude\` (this clone only); the project's own \`.gitignore\` is never touched.
+Kept out of git by its line in the project's \`.gitignore\` (added once, when this folder was made) and in \`.git/info/exclude\` (this clone).
 `;

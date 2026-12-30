@@ -40,7 +40,7 @@ function taskParts(rs) {
 export function resumeText(home, records, { opened = [], mine = '', max = 4000 } = {}) {
   const work = (records || []).filter((r) => r.id || (r.kind === 'unevaluated' && (r.files?.length || r.plan))), out = [], plans = home?.dir ? openPlans(home.dir) : [];
   const closed = work.filter((r) => r.id), newest = closed.at(-1), after = work.slice(newest ? work.indexOf(newest) + 1 : 0).filter((r) => !r.id && r.session !== mine);
-  for (const p of plans.slice(0, 1)) { let text = ''; try { text = fs.readFileSync(p.file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim(); } catch {} if (text) out.push(`Plan abierto (.waymark/plans/${path.basename(p.file)}):`, text.length > max * 0.5 ? `${text.slice(0, Math.round(max * 0.5))}\n… (entero en el archivo)` : text, ''); }
+  for (const p of plans.slice(0, 1)) { let text = ''; try { text = fs.readFileSync(p.file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim(); } catch {} if (text) out.push(`Orden de trabajo abierta (.waymark/orders/${path.basename(p.file)}, ${new Date(p.at).toLocaleDateString('sv')}):`, text.length > max * 0.5 ? `${text.slice(0, Math.round(max * 0.5))}\n… (entero en el archivo)` : text, ''); }
   if (after.length) out.push('Quedó a medias, sin cerrar:', ...taskParts([Object.assign({}, ...after, { prompts: [...new Set(after.map((r) => r.prompt).filter(Boolean))], files: [...new Set(after.flatMap((r) => r.files || []))] })]), '');
   if (newest) out.push('Lo último cerrado:', ...taskParts(closed.filter((r) => base(r.id) === base(newest.id))), '');
   const before = [...new Map(closed.filter((r) => base(r.id) !== base(newest?.id)).map((r) => [base(r.id), r])).values()].slice(-3).reverse();

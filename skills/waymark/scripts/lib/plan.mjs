@@ -1,10 +1,8 @@
-// Waymark · the plan of a task and its judgement (docs/adr/0086): the open plans in .waymark/plans/, the checkable points J1 … J7 the judgement left, and how the Cierre answers them.
-import fs from 'node:fs';
+// Waymark · the plan of a task and its judgement (docs/adr/0086): the open work in .waymark/orders/, the checkable points J1 … J7 the judgement left, and how the Cierre answers them.
 import path from 'node:path';
+import { adoptPlans, openOrders } from './order.mjs';
 
-export const PLAN_FILE = /[\\/]\.waymark[\\/]plans[\\/]([^\\/\s"'`]+)\.md/;
-const FRESH_DAYS = 14; // a plan nobody touched in this time is not pointed at any more
-const NAME = /^(\d{4}-\d{2}-\d{2})-(T\d+)[a-z]?$/;
+export const PLAN_FILE = /[\\/]\.waymark[\\/](?:orders|plans)[\\/]([^\\/\s"'`]+)\.md/; // the work orders, and the plans of 2.0.24
 const MARK = { '✔': 'done', '✘': 'failed' };
 
 // The points a text names: "J1 <statement>", "J1 ✔ <evidence>" or "✔ J1 …", one per line, or separated by " · " or by a comma or semicolon before another point. A part with no point of its own belongs to the
@@ -16,53 +14,19 @@ export function pointsOf(text) {
     for (const part of line.split(/\s+·\s+|[,;]\s+(?=(?:[✔✘]\s*)?J[1-9]\d?(?![\p{L}\d]))/u)) {
       const m = part.match(/^[\s\-*|>]*(?:Juicio:\s*)?([✔✘])?\s*(J[1-9]\d?)(?![\p{L}\d])[ \t]*[:.)]?\s*([✔✘])?[ \t]*(.*?)\s*\|?\s*$/u);
       if (m) out.push(last = { id: m[2], state: MARK[m[1] || m[3]] || 'open', text: m[4].trim() });
-      else if (last && part.trim()) last.text += ` · ${part.trim()}`;
+      else if (last && part.trim()) last.text += `${last.text ? ' · ' : ''}${part.trim()}`;
     }
   }
   return out;
 }
 export const saidSkip = (text) => String(text || '').replace(/\*\*|__/g, '').match(/^[\s\-*>]*Juicio:\s*(?:omitido\b|no\s*\().{3,}/im)?.[0].trim().slice(0, 160) || null;
 
-// The open plans of a project, newest first. → [{ id, file, next }]: `next` is the first step marked ▶.
-export function openPlans(dir, now = Date.now()) {
-  let names = [];
-  try { names = fs.readdirSync(path.join(dir, 'plans')); } catch { return []; }
-  return names.flatMap((name) => {
-    const m = name.replace(/\.md$/, '').match(NAME), file = path.join(dir, 'plans', name);
-    if (!m || !name.endsWith('.md')) return [];
-    try {
-      const at = fs.statSync(file).mtimeMs;
-      if (now - at > FRESH_DAYS * 86400000) return [];
-      const next = fs.readFileSync(file, 'utf8').match(/^.*?▶\s*(.+)$/m)?.[1].split(/\s+·\s+/)[0].trim().slice(0, 90) || '';
-      return [{ id: `${m[1]} · ${m[2]}`, file, next, at }];
-    } catch { return []; }
-  }).sort((a, b) => b.at - a.at);
-}
-export const planLine = (p) => `.waymark/plans/${path.basename(p.file)}${p.next ? ` · ▶ ${p.next}` : ''}`;
-
-// The plans of the tasks the user confirms as done.
-export function dropPlans(dir, ids) {
-  for (const id of ids) { const m = String(id).match(/^(\d{4}-\d{2}-\d{2}) · (T\d+)/); if (m) try { fs.rmSync(path.join(dir, 'plans', `${m[1]}-${m[2]}.md`), { force: true }); } catch {} }
-}
+// The work left open in a project, newest first: every order with something to do, whatever its age (lib/order.mjs). A plan 2.0.24 left is taken in first, as it is.
+export const openPlans = (dir) => { try { adoptPlans(dir); } catch {} return openOrders(dir); };
+export const planLine = (p) => `.waymark/orders/${path.basename(p.file)}${p.total ? ` · ${p.done}/${p.total}` : ''}${p.next ? ` · ▶ ${p.next}${p.waiting ? ' (espera tu prueba)' : ''}` : ''} · ${new Date(p.at).toLocaleDateString('sv')}`;
 const named = (t) => String(t.input?.file_path || t.input?.command || t.input?.patch || t.input?.input || '');
 const WRITES = /(?<![\d&])>|\b(?:tee|set-content|add-content|out-file|sed\s+-i)\b/i;
 const wrote = (t) => !/^(?:Read|Grep|Glob)$/.test(t.name) && (t.input?.command === undefined || WRITES.test(String(t.input.command).replace(/\d?>\s*(?:\/dev\/null|\$null|&\d)/g, '')));
-// A task closed as done takes the plan it built with it (its points and their answers stay in the record). Two sessions may hold the same number, and a plan may be
-// written for a later one, so it leaves only when the task changed files and either wrote in the plan of its own number or answered its points; under another
-// number, when it wrote it whole and answered it. → the files removed
-export function closePlans(dir, rec, tools) {
-  if (rec?.outcome?.result !== 'hecho' || !rec.files?.length) return [];
-  const j = rec.observed?.judgement, answered = j?.plan === 'file' && j.points?.length > 0 && j.points.every((p) => p.state !== 'open');
-  const own = String(rec.id || '').replace(/[a-z]$/, '').replace(/\s*·\s*/, '-'), gone = new Set();
-  for (const t of tools || []) {
-    const name = t.error ? null : named(t).match(PLAN_FILE)?.[1];
-    if (!name || !NAME.test(name) || !(name.replace(/[a-z]$/, '') === own ? answered || wrote(t) : answered && t.name === 'Write')) continue;
-    const file = path.join(dir, 'plans', `${name}.md`);
-    if (fs.existsSync(file)) { fs.rmSync(file, { force: true }); gone.add(file); }
-  }
-  return [...gone];
-}
-
 // What the task's judgement shows. `tools` are its calls in order, `texts` what the agent said before the Cierre, `isCode` a call that changed code. The judges are the
 // agents launched between the skill and the first code change; `sees` says the agent's transcript shows them; `planText` reads a plan file from disk. A plan this session
 // only took up, with its points in it, was judged by the one that wrote it (`earlier`).

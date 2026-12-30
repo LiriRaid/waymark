@@ -21,7 +21,8 @@ const temps = [home, agentsHome];
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 const { taskIds, validId, decisionsIn, projectSlug, readLog, appendRecord, taskLines, taskStart, taskFiles, verifyChain, turnInputs, commitsFor, gitSnapshot, snapshotDiff, mutatesFiles, changesProject } = await import(`file://${SCRIPTS}/provenance.mjs`);
 const { checkDecision } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
-const { checkCierre, cierreGaps, provenanceRecord, branchesOf, evaluate, summaryLine } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const { checkCierre, cierreGaps, provenanceRecord, branchesOf, evaluate, closeNotice } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const notice = (id, ev, context = 0, o = {}) => closeNotice({ id, outcome: {} }, ev, { context, ...o });
 const { taskLine } = await import(`file://${SCRIPTS}/rule0-hook.mjs`);
 const { currentTurn, routedLevel, routedDept, readSomething, turnUsage, sessionTools, isPrompt: isPromptT } = await import(`file://${SCRIPTS}/transcript.mjs`);
 
@@ -595,7 +596,7 @@ test('evaluation: one ✔/✘ per routine step, a score, tokens and the estimate
   assert.deepEqual(ev.steps, { Decision: true, Verificar: true, Cierre: true, Evidencia: true, Secretos: true, Review: true, Build: true, Enrutar: true, Cadena: true }); // 2.0.25: a memory the hook did not hand is the hook's, not a mark of the task
   assert.equal(ev.score, '9/9');
   assert.deepEqual([ev.quotaPct, ev.quotaBy], [null, 'none'], 'a model without calibration pairs: no %');
-  assert.match(summaryLine(id, ev), /9\/9 · 2\.70M tokens · ¿qué % marcó tu cuota/);
+  assert.match(notice(id, ev), /completa\n[^\n]*✔ Tipos y lint[^]*Consumo {4}2,70 M tokens/);
   assert.equal(checkCierre(noSearch, cierre(id), undefined, undefined, ctx), null);
   assert.equal(checkCierre(l2(), cierre(id), undefined, undefined, ctx), null, 'waymark.mjs pack is the search');
   const viaEngram = currentTurn([prompt('x'), say('Waymark → L2 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('mcp__engram__mem_search', { query: 'retries' }), call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'),
@@ -676,7 +677,7 @@ const l2Lines = [prompt('agrega reintentos al servicio de pedidos'), say('Waymar
 test('stop hook: a backed Cierre is recorded and not blocked', () => {
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const { out, records } = runStop(l2Lines, cierre(id));
-  assert.match(JSON.parse(out).systemMessage, /^Waymark .* · 10\/10 · /);
+  assert.match(JSON.parse(out).systemMessage, /^Waymark · T\d+ · completa\n/);
   assert.equal(records.length, 1);
   assert.equal(records[0].id, id);
   assert.deepEqual(records[0].unresolved, []);
@@ -691,7 +692,7 @@ test('stop hook: a backed Cierre is recorded and not blocked', () => {
 test('stop hook: an unbacked Cierre is recorded at once with what stayed unbacked, never blocked (ADR 0067)', () => {
   const first = runStop(l2Lines, '## Cierre\nGates: ✔');
   assert.notEqual(JSON.parse(first.out).decision, 'block');
-  assert.match(JSON.parse(first.out).systemMessage, /Cierre ⚠/);
+  assert.match(JSON.parse(first.out).systemMessage, /⚠ Falta: el cierre está incompleto/);
   assert.equal(first.records.length, 1);
   assert.equal(first.records[0].idBy, 'hook');
   assert.ok(first.records[0].unresolved.some((m) => /Resultado/.test(m)));
@@ -749,31 +750,30 @@ test('project home: nearest .waymark/memory.md walking up, else the old memory (
   fs.rmSync(old);
 });
 
-test('ensureLocal: .waymark/, .engram/, .agents/ and .claude/skills/ added once to .git/info/exclude, the project\'s .gitignore never created or touched, README written', () => {
+test('ensureLocal: .waymark/, .engram/, .agents/ and .claude/skills/ added once to .git/info/exclude; the project\'s .gitignore gets only .waymark/ (2.0.25), README written', () => {
   const repo = tmpRepo('exclude');
   const h = projectHome(repo);
   ensureLocal(h); ensureLocal(h);
   const ignore = excludeOf(repo);
   for (const d of ['\\.waymark/', '\\.engram/', '\\.agents/', '\\.claude/skills/']) assert.equal(ignore.match(new RegExp(`^${d}$`, 'gm')).length, 1, d);
-  assert.equal(fs.existsSync(path.join(repo, '.gitignore')), false, 'Waymark writes nothing versioned into the user\'s repo');
+  assert.equal(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), '# Waymark: project memory, local only\n.waymark/\n');
   assert.match(fs.readFileSync(path.join(repo, '.waymark', 'README.md'), 'utf8'), /tasks\.md/);
   fs.writeFileSync(path.join(repo, '.waymark', 'memory.md'), 'x');
   for (const d of ['.engram', '.agents/skills/s', '.claude/skills/s']) { fs.mkdirSync(path.join(repo, d), { recursive: true }); fs.writeFileSync(path.join(repo, d, 'f'), 'x'); }
   fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), '{}');
-  assert.deepEqual(spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: repo, encoding: 'utf8' }).stdout.trim().split('\n').sort(), ['?? .claude/settings.json'], 'git never sees the agents\' local folders; the rest of .claude/ stays the project\'s');
+  assert.deepEqual(spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: repo, encoding: 'utf8' }).stdout.trim().split('\n').sort(), ['?? .claude/settings.json', '?? .gitignore'], 'git never sees the agents\' local folders; the rest of .claude/ stays the project\'s');
   const other = tmpRepo('exclude-own');
   const own = 'node_modules/\n/.engram'; // the project\'s own, committed, with no final newline
   fs.writeFileSync(path.join(other, '.gitignore'), own);
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.gitignore'], { cwd: other });
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'ignore'], { cwd: other });
   ensureLocal(projectHome(other));
-  assert.equal(fs.readFileSync(path.join(other, '.gitignore'), 'utf8'), own, 'the versioned .gitignore stays byte for byte as it was');
-  assert.equal(spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: other, encoding: 'utf8' }).stdout.trim(), '', 'nothing of Waymark\'s is a change of the repo');
+  assert.equal(fs.readFileSync(path.join(other, '.gitignore'), 'utf8'), `${own}\n# Waymark: project memory, local only\n.waymark/\n`, 'the project\'s own lines stay byte for byte');
   assert.deepEqual(['# Waymark: project memory, local only', '.waymark/'].map((l) => excludeOf(other).includes(l)), [true, true]);
   assert.doesNotMatch(excludeOf(other), /^\.engram\/$/m, 'a line the project\'s own .gitignore already has is not repeated');
 });
 
-test('ensureLocal: a CSS/HTML task in a repo with a versioned .gitignore changes only the task\'s files; outside git nothing is written', () => {
+test('ensureLocal: a CSS/HTML task in a repo with a versioned .gitignore changes the task\'s files and its own line; outside git the line waits for git', () => {
   const repo = tmpRepo('exclude-css');
   fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n');
   fs.mkdirSync(path.join(repo, 'src')); fs.writeFileSync(path.join(repo, 'src', 'a.css'), 'a { width: 28px }'); fs.writeFileSync(path.join(repo, 'src', 'a.html'), '<a></a>');
@@ -781,11 +781,11 @@ test('ensureLocal: a CSS/HTML task in a repo with a versioned .gitignore changes
   g('add', '-A'); g('commit', '-q', '-m', 'base');
   ensureLocal(projectHome(repo));
   fs.writeFileSync(path.join(repo, 'src', 'a.css'), 'a { width: 40px }');
-  assert.equal(g('status', '--porcelain', '-uall').stdout.trim(), 'M src/a.css', 'git sees the task\'s CSS and nothing of Waymark\'s');
+  assert.equal(g('status', '--porcelain', '-uall').stdout.trim(), 'M .gitignore\n M src/a.css', 'git sees the task\'s CSS and the one line');
   const nogit = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-nogit-'));
   try {
     assert.equal(ensureLocal({ dir: path.join(nogit, '.waymark'), root: nogit }), false, 'no git, no ignore to write yet');
-    assert.deepEqual(fs.readdirSync(nogit).sort(), ['.waymark'], 'and no .gitignore created in the user\'s folder');
+    assert.deepEqual(fs.readdirSync(nogit).sort(), ['.gitignore', '.waymark']);
   } finally { fs.rmSync(nogit, { recursive: true, force: true }); }
 });
 
@@ -798,8 +798,8 @@ test('quota: a model with no pairs of its own gets an uncalibrated estimate from
   fs.appendFileSync(pairsFile(), JSON.stringify({ model: 'claude-tiny-1', pct: 1, total: 100000 }) + '\n');
   assert.deepEqual(estimate({ total: 3000000 }, 'claude-tiny-2'), { pct: 30, by: 'family:claude-tiny-1' }, 'the version before of its own line, not the mean of every model of the brand');
   assert.deepEqual(estimate({ total: 3000000 }, 'gpt-other'), { pct: null, by: 'none' }, 'another family borrows nothing');
-  const line = summaryLine('x', { steps: { Decision: true }, score: '1/1', tokens: 3e6, quotaPct: 3, quotaBy: 'family:claude-big-9', model: 'claude-small-9' });
-  assert.match(line, /≈ 3% de la cuota \(estimado con tus medidas de claude-big-9; de claude-small-9 aún no hay\) · ¿qué % marcó tu cuota/);
+  const line = notice('x', { steps: { Decision: true }, score: '1/1', tokens: 3e6, quotaPct: 3, quotaBy: 'family:claude-big-9', model: 'claude-small-9' });
+  assert.match(line, /cerca del 3 % de tu ventana de 5 h \(estimado\)\n[^\n]*la cuota marcó 3 %/); assert.doesNotMatch(line, /claude-/, 'no model name (2.0.25)');
 });
 
 test('workspace: the card of a project shows the other projects of its workspace (open ▶ and the last closed); a generic parent is no workspace', () => {
@@ -916,7 +916,7 @@ test('stop hook: with memory in the project, the record and tasks.md go to <proj
   fs.writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: transcript, cwd: repo, session_id: 's-step2', last_assistant_message: cierre(id) }), env: { ...process.env, WAYMARK_HOME: home }, encoding: 'utf8' });
-  assert.match(JSON.parse(r.stdout).systemMessage, /· 10\/10 · /);
+  assert.match(JSON.parse(r.stdout).systemMessage, /· completa\n/);
   const recs = readRecords(path.join(repo, '.waymark', 'provenance.jsonl'));
   assert.equal(recs.length, 1);
   assert.deepEqual(recs[0].files, [FILE], 'the memory edit is not a project change');
@@ -927,7 +927,7 @@ test('stop hook: with memory in the project, the record and tasks.md go to <proj
   const r2 = spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: transcript, cwd: bare, session_id: 's-step2b', last_assistant_message: cierre(id) }), env: { ...process.env, WAYMARK_HOME: home }, encoding: 'utf8' });
   assert.ok(r2.stdout);
   assert.equal(readRecords(path.join(bare, '.waymark', 'provenance.jsonl')).length, 1);
-  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: bare, encoding: 'utf8' }).stdout.trim(), '', 'git does not see .waymark/: .git/info/exclude keeps it out and nothing versioned is written');
+  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: bare, encoding: 'utf8' }).stdout.trim(), '?? .gitignore', 'git does not see .waymark/, only its line');
   const logOnly = tmpRepo('mig-log');
   fs.mkdirSync(path.join(logOnly, '.waymark'));
   fs.writeFileSync(path.join(logOnly, '.waymark', 'provenance.jsonl'), '{}\n');
@@ -1289,18 +1289,17 @@ test('3c (T2l): no browser step — a UI change passes with no browser attempt a
   assert.ok(cierreGaps(turn(), close('\nReview: omitido (usuario: "code-review")'), undefined, undefined, { ids, decisions: reviewOffered, cwd: dir }).findings.some((f) => /Review: skip quoted/.test(f)), 'a fragment of the accepted option is not a skip');
 });
 
-test('3c: the end-of-turn line asks the real quota % while the model has fewer than 3 pairs', () => {
+test('3c: the notice asks once per model, in words, how much the quota marked, while the model has fewer than 3 pairs', () => {
   const base = { steps: { Decision: true }, score: '1/1', tokens: 1e6, quotaPct: 0.7 };
-  assert.match(summaryLine('2026-10-03 · T9', { ...base, quotaBy: 'default' }), /¿qué % marcó tu cuota en esta tarea\? node ".*calibrate\.mjs" "2026-10-03 · T9" <pct>/);
-  assert.match(summaryLine('x', { ...base, quotaBy: 'pairs:2' }), /marcó tu cuota/);
-  assert.ok(!/marcó tu cuota/.test(summaryLine('x', { ...base, quotaBy: 'pairs:3' })));
-  assert.ok(!/marcó tu cuota/.test(summaryLine('x', { ...base, quotaBy: 'fit:4' })));
-  assert.ok(!/marcó tu cuota/.test(summaryLine('x', { ...base, quotaPct: null, quotaBy: null })));
-  const none = summaryLine('x', { ...base, quotaPct: null, quotaBy: 'none' });
-  assert.match(none, /1.00M tokens · ¿qué % marcó tu cuota/, 'a model without pairs: tokens only, and the % is asked');
+  const asks = /dime una vez cuánto marcó: «la cuota marcó 3 %»/;
+  assert.match(notice('2026-10-03 · T9', { ...base, model: 'q-a', quotaBy: 'default' }), asks); assert.doesNotMatch(notice('x', { ...base, model: 'q-a', quotaBy: 'default' }), asks, 'once per model');
+  assert.match(notice('x', { ...base, model: 'q-b', quotaBy: 'pairs:2' }), asks);
+  for (const quotaBy of ['pairs:3', 'fit:4', null]) assert.doesNotMatch(notice('x', { ...base, model: 'q-c', quotaBy }), asks);
+  const none = notice('x', { ...base, model: 'q-d', quotaPct: null, quotaBy: 'none' });
+  assert.match(none, /1,00 M tokens\n[^\n]*la cuota marcó/, 'a model without pairs: tokens only, and the % is asked');
   assert.ok(!/≈|5 h/.test(none));
-  assert.doesNotMatch(summaryLine('x', { ...base, quotaPct: null, quotaBy: 'none' }, 0, { ask: false }), /marcó tu cuota/, 'a Claude session the status line watches is measured, never asked');
-  assert.match(summaryLine('x', { ...base, quotaPct: 0, quotaBy: 'measured' }), /1.00M tokens <1% de la cuota \(medido\)$/);
+  assert.doesNotMatch(notice('x', { ...base, model: 'q-e', quotaPct: null, quotaBy: 'none' }, 0, { ask: false }), asks, 'a Claude session the status line watches is measured, never asked');
+  assert.match(notice('x', { ...base, quotaPct: 0, quotaBy: 'measured' }), /1,00 M tokens · menos del 1 % de tu ventana de 5 h \(medido\)$/);
 });
 
 test('3c: open.json records the agent, and tasks.md shows where the turn started', () => {
@@ -2437,8 +2436,8 @@ test('incidents by window: a suggested rule counts only the failures within the 
 
 test('new session notice: past 200k tokens of context the end-of-turn line says the next task goes in a new session', () => {
   const ev = { steps: { Decision: true }, score: '1/1', tokens: 1000000, quotaPct: null };
-  assert.match(summaryLine('2026-10-05 · T2', ev, 420000), /· contexto ~420k: la próxima tarea, en una sesión nueva \(la tarjeta la retoma\)/);
-  assert.doesNotMatch(summaryLine('2026-10-05 · T2', ev, 90000), /sesión nueva/);
+  assert.match(notice('2026-10-05 · T2', ev, 420000), /Contexto {3}420k · la próxima tarea, mejor en una sesión nueva/);
+  assert.doesNotMatch(notice('2026-10-05 · T2', ev, 90000), /sesión nueva/);
 });
 
 // ---- across agents: notes that travel, the trailer's ID, pack at every level, review everywhere ----
@@ -3027,13 +3026,13 @@ test('quota: a measured % is shown as measured, is not asked, and a clean one be
   const gaps = { steps: [{ label: 'Decision', applies: true, pass: true }] };
   const ev = evaluate(gaps, { total: 2930000 }, 'claude-measured-1', { pct: 3.5, shared: false });
   assert.deepEqual([ev.quotaPct, ev.quotaBy], [3.5, 'measured']);
-  const line = summaryLine('2026-10-12 · T1', ev);
-  assert.match(line, /2\.93M tokens ≈ 3\.5% de la cuota \(medido\)/);
-  assert.doesNotMatch(line, /marcó tu cuota/, 'measured: nothing to ask');
-  const shared = summaryLine('x', evaluate(gaps, { total: 2930000 }, 'claude-measured-1', { pct: 7, shared: true }));
-  assert.match(shared, /≈ 7% de la cuota \(medido, con otra sesión activa\)/);
-  assert.doesNotMatch(shared, /marcó tu cuota/);
-  assert.match(summaryLine('x', evaluate(gaps, { total: 50000 }, 'claude-measured-1', { pct: 0, shared: false })), /<1% de la cuota \(medido\)/);
+  const line = notice('2026-10-12 · T1', ev);
+  assert.match(line, /2,93 M tokens · el 3,5 % de tu ventana de 5 h \(medido\)/);
+  assert.doesNotMatch(line, /la cuota marcó/, 'measured: nothing to ask');
+  const shared = notice('x', evaluate(gaps, { total: 2930000 }, 'claude-measured-1', { pct: 7, shared: true }));
+  assert.match(shared, /el 7 % de tu ventana de 5 h \(medido, con otra sesión activa\)/);
+  assert.doesNotMatch(shared, /la cuota marcó/);
+  assert.match(notice('x', evaluate(gaps, { total: 50000 }, 'claude-measured-1', { pct: 0, shared: false })), /menos del 1 % de tu ventana de 5 h \(medido\)/);
   appendPair({ task: '2026-10-12 · T1', project: 'p', model: 'claude-measured-1', agent: 'claude', pct: 3.5, total: 2930000, by: 'measured' });
   assert.deepEqual(readPairs('claude-measured-1').map((p) => [p.pct, p.by]), [[3.5, 'measured']]);
 });

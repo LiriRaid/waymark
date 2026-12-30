@@ -16,6 +16,9 @@ import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { appendPair, readPairs } from './calibrate.mjs';
+import { orderFile, readPlan, shareSaid, setShare } from './lib/order.mjs';
+import { quotaSaid } from './lib/notice.mjs';
 import { spawnSync } from 'node:child_process';
 import { sessionState, closingQuestions, inheritedRoute } from './transcript.mjs';
 import { browseAsked } from './lib/browse.mjs';
@@ -266,7 +269,13 @@ export function changeLine(prompt) {
 }
 // A message that arrives with the task still open adds to it (docs/adr/0089): the work does not stop and the ask is not lost. A stop, a thanks or a question of where it stands is not one.
 const STOPS = /^\s*(?:para(?:lo)?|det[eé]n(?:te|lo)?|cancela(?:lo)?|alto|espera|stop|cancel|wait|hold on)(?![\p{L}\p{N}])/iu;
-export const addedLine = (prompt, n) => (!String(prompt || '').trim() || STOPS.test(prompt) || asksWhere(prompt) || CONTINUES.test(prompt) || (!asksChange(prompt) && !ADDS.test(prompt)) ? '' : ` A task is in progress: this adds to it and does not stop it. Say in one line where it goes, "Subtareas: + T${n}.<next> <what>": beside the subtask it touches, or last if it is on its own; a correction of a subtask goes in that one. Go on, build it in this same task, and give it its own commit in "Commits sugeridos:". Only what contradicts the work done is asked.`);
+export function addedLine(prompt, n, order = null) {
+  const text = String(prompt || '').trim();
+  if (!text || STOPS.test(text) || asksWhere(text) || CONTINUES.test(text) || (!asksChange(text) && !ADDS.test(text) && !DISLIKES.test(text))) return '';
+  const subs = order?.subtasks || [], ids = (f) => subs.filter(f).map((s) => s.id).join(', '), next = `T${n}.${Math.max(0, ...subs.map((s) => Number(s.id.split('.')[1]))) + 1}`, done = ids((s) => s.state === 'done'), left = ids((s) => s.state !== 'done');
+  return ` A task is in progress: this adds to it and stops nothing. First finish the subtask you have in hand.${subs.length ? ` Done: ${done || 'none'}. Left: ${left || 'none'}.` : ''} Then give each thing its place and say it in one line: it belongs to one that is left → a line more inside it ("Lo hago dentro de ${left.split(', ')[0] || `T${n}.k`}"); to one already done, or to none → a new one, the next to do or last: "- [ ] **${next} · <what>** (añadido, después de T${n}.k)"; "no me gusta" → reopen that one: "- [ ] **T${n}.k · <title>** (reabierta: <what to change>)". Only what contradicts work done or asked is asked first, with what it would undo. Numbers never change. If it touches the files or the behavior of a subtask already done, run its tests again and say "comprobado: T${n}.k sigue bien". Everything planned before is finished too; each addition has its own commit in "Commits sugeridos:".`;
+}
+const DISLIKES = /(?<![\p{L}\p{N}])(?:no\s+me\s+(?:gusta|convence)|as[ií]\s+no|no\s+(?:era|es)\s+as[ií]|no\s+qued[oó]\s+bien|i\s+don'?t\s+like|not\s+like\s+that)(?![\p{L}\p{N}])/iu;
 const ADDS = /(?<![\p{L}\p{N}])(?:otra\s+cosa|tambi[eé]n|adem[aá]s|se\s+me\s+(?:olvid|pas)\p{L}*|falt[oó]|y\s+de\s+paso|aparte|also|one\s+more\s+thing|i\s+forgot|another\s+thing)(?![\p{L}\p{N}])/iu;
 // The user asked to go and look with ego: their words are the permission (docs/adr/0087), and the agent is told once per ask to walk it whole.
 export const browseLine = (prompt) => (browseAsked([prompt]) ? " The user asks to go and look: that is the permission, so ask for no URL you can find. Read ego's skill, take one space of your own and walk it whole by browser-verify → modes/explore.md: the map first, every row visited or with its reason, then the complete audit in this same turn." : '');
@@ -325,7 +334,7 @@ export function brake(hook, agent, st, stateFile = path.join(HOME, '.brake.json'
     ? `this session holds ~${k} tokens of context and was idle ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${Math.round(idleMin)} min`}: its cache expired, so the next response re-writes all of it, which costs far more than a new session.`
     : `this session holds ~${k} tokens of context and every response re-reads all of it.`;
   saveState(hook);
-  return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first in .waymark/plans/<task ID>.md (waymark/templates/plan.template.md), and offer to build it in the new session, which starts from it.' : ''}` };
+  return { line: ` Context: ${why} Before working, tell the user in one line that a new session is cheaper (this is about cost: never suggest another model or context window, theirs is their choice): the job's state is saved in .waymark/ (tasks.md) and the card, tasks.md and engram carry the work over.${planned ? ' This ask needs a plan: write it first in the chat, whole (the hook keeps it in its work order, .waymark/orders/), and offer to build it in the new session, which starts from it.' : ''}` };
 }
 
 // What the session's last task closed without: the end-of-turn hook blocks nothing and tells only the user, so the agent hears it here, at the next task's first prompt.
@@ -343,6 +352,20 @@ export function leftLine(records, session, now = Date.now()) {
 export const NOTIFICATION = /^\s*<task-notification>/;
 export const NOTIFICATION_NOTE = 'Waymark: this message is a background task\'s result, not a new request: it continues the task in progress. Do not write a routing line (no "Waymark → Q") and no new Cierre for it; use the result in that task, and apply what it finds as part of it.';
 
+// The order of the task this session has open, as its last hook left it, or null.
+function orderNow(cwd, session) {
+  const home = projectHome(cwd), id = openTurn(cwd, session)?.next, file = id && home.dir && orderFile(home.dir, id);
+  return file && fs.existsSync(file) ? readPlan(fs.readFileSync(file, 'utf8'), Number(id.match(/T(\d+)/)[1])) : null;
+}
+// "la cuota marcó 3 %": the user's own reading of the last task, kept to calibrate the estimate. → what the agent is told, or ''.
+function quotaLine(prompt, cwd, session) {
+  const pct = quotaSaid(prompt);
+  if (!(pct > 0)) return '';
+  const home = projectHome(cwd), r = readTaskRecords(home).filter((x) => x.id && x.session === session && x.evaluation?.tokens).pop(), u = r?.evaluation.usage;
+  if (!r || readPairs().some((p) => p.task === r.id && p.project === home.slug)) return '';
+  appendPair({ task: r.id, project: home.slug, model: r.evaluation.model, agent: r.agent || null, pct, total: r.evaluation.tokens, ...(u ? { fresh: (u.input || 0) + (u.cacheWrite || 0) + (u.output || 0), cacheRead: u.cacheRead } : {}), by: 'user' });
+  return ` The hook kept the user's quota reading (${pct} % for ${r.id}): if the message says nothing else, thank them in one line.`;
+}
 export function reminder(hook, agent) {
   if (silent) return null;
   if (NOTIFICATION.test(String(hook.prompt || ''))) return agent.out.context('UserPromptSubmit', NOTIFICATION_NOTE + agent.note(SKILLS_DIR)); // no snapshot, no open turn, no new task start
@@ -402,8 +425,11 @@ export function reminder(hook, agent) {
   try { owned = ownedOffer(hook.prompt, fs.readFileSync(projectHome(cwd).memory, 'utf8')); } catch {}
   let change = '', browse = '';
   try { browse = browseLine(hook.prompt); } catch (e) { logHookError('rule0-hook browse', e); }
-  try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number(String(offered || ids).match(/T(\d+)/)?.[1]) || '<n>') : ''; } catch {} // a task in progress is routed already: only its first prompt is told
-  const text = (st.openedWithWaymark ? short : full) + ids + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
+  try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number(String(ids).match(/ID: new [^;.]*?T(\d+)/)?.[1]) || '<n>', orderNow(cwd, session)) : ''; } catch (e) { logHookError('rule0-hook added', e); } // a task in progress is routed already: only its first prompt is told
+  let quota = '';
+  try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
+  try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }
+  const text = (st.openedWithWaymark ? short : full) + ids + quota + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
   // an agent whose prompt hook cannot add context (Cursor) keeps it for the turn's first tool result
   // a version published while the session was open: refreshed here too, and said to the user once (docs/adr/0082)
   let tell = '';

@@ -55,7 +55,7 @@ function rawGateCommand(root, memoryFile) {
   const stack = stackOf(root);
   for (const [gate, cmd] of gateRows(memoryFile)) {
     // the cell as it runs: a closing note such as "(not verified)" dropped (gateCell)
-    if (gate && cmd && /^(typecheck|type-check|types?|tsc|syntax)\b/i.test(gate) && !/[<>]/.test(cmd) && !rowProblem(cmd, root)) return { cmd: translate(gateCell(cmd), stack), from: 'memory.md' };
+    if (gate && cmd && !/^none\b/i.test(cmd) && /^(typecheck|type-check|types?|tsc|syntax)\b/i.test(gate) && !/[<>]/.test(cmd) && !rowProblem(cmd, root)) return { cmd: translate(gateCell(cmd), stack), from: 'memory.md' };
   }
   let pkg = null;
   try { pkg = JSON.parse(read(path.join(root, 'package.json'))); } catch {}

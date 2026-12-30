@@ -85,7 +85,7 @@ test('31: a Cierre written while a review still runs in the background is deferr
 test('32: the instructions block says it, stays within its size, and says the hook never blocks; the L2 protocol carries the review rule', () => {
   const block = fs.readFileSync(path.join(SCRIPTS, '..', 'templates', 'instructions.md'), 'utf8');
   assert.match(block, /Review findings with a clear fix: apply them and list each `file:line`/);
-  assert.match(block, /never blocks: it records each testigo/);
+  assert.match(block, /The hooks never block[^]*record each testigo/);
   assert.ok(block.length <= 6500, `the block stays within its size (${block.length})`);
   const l2 = fs.readFileSync(path.join(SCRIPTS, '..', 'references', 'protocol', 'l2.md'), 'utf8');
   assert.match(l2, /Apply the findings with a clear fix and list every one, none dropped/);
@@ -140,14 +140,14 @@ test('32: 10 findings all put to the user in calls of 4 (4, 4, 2) leave the Deci
 });
 test('32: 13 findings, 8 asked in two calls: the testigo names the 5 that never reached the user and the record says how to list them', async () => {
   const r = await reply(13, 8);
-  assert.match(r.out, /the review reported 13 finding\(s\) and 5 never reached the user/);
+  assert.match(r.out, /la revisión dio 13 hallazgos y 5 no te llegaron/);
   assert.doesNotMatch(r.out, /"decision":"block"/);
   const rec = recordsOf(r.dir).find((x) => x.id);
   assert.ok(rec.unresolved.some((m) => /mod9\.mjs:19/.test(m) && /list every one with its file:line/.test(m)), JSON.stringify(rec.unresolved));
 });
 test('32: 10 findings of which the agent asked only 4 (the real run: 6 left on its own) are caught', async () => {
   const r = await reply(10, 4);
-  assert.match(r.out, /the review reported 10 finding\(s\) and 6 never reached the user/);
+  assert.match(r.out, /la revisión dio 10 hallazgos y 6 no te llegaron/);
 });
 test('32: a re-report with outcomes (after the fixes) is not a second list to ask', async () => {
   const dir = tmpRepo({ [FILE]: 'x\n' }), stop = stopper(dir, 'p32-rereport'), all = [1, 2].map(finding);

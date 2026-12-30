@@ -22,6 +22,9 @@
 //   node waymark.mjs review <file…>         the task's diff against HEAD and the review checklist (the review where the agent has no code-review)
 //   node waymark.mjs memory [<section>]     one section of the project memory (Conventions, Identity, Quality gates…); none → the section names
 //   node waymark.mjs stack-new <path>       draft a stack profile for a repository with none, from its manifests, scripts and CI (docs/adr/0039)
+//   node waymark.mjs orders [share "<task ID>" [--write] | share yes|no]   the open work orders; the clean copy of one for the project (docs/adr/0100)
+//   node waymark.mjs prepare [--no-run] [--again]   the project's card: its commands found, run once and timed, what already fails, a test as model (prepare.mjs)
+//   node waymark.mjs affected [<file>…]    the tests of what changed and of what uses it (none: the files git sees changed), and why the whole suite is due, if it is
 //   node waymark.mjs gates [--apply]        empty the Quality gates rows that cannot be right (a cut command); the plan without --apply
 //   node waymark.mjs copy [<ref>] | --remove <path> | --clean [--apply]  a clean copy of the repo in a short folder Waymark owns (~/.waymark/tmp), its removal, and the folders nobody removed (docs/adr/0046)
 //   node waymark.mjs localize [--apply]     move Waymark's lines out of the project's versioned .gitignore into .git/info/exclude (docs/adr/0043); the plan without --apply
@@ -41,7 +44,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readTail, sessionState } from './transcript.mjs';
 import { openPlans, planLine } from './lib/plan.mjs';
-import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, LOCAL_DIRS, ID } from './provenance.mjs';
+import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, trackedMemory, LOCAL_DIRS, ID } from './provenance.mjs';
 import { resolveOpen, evaluateCommitOnly } from './provenance/resolve.mjs';
 import { incidentsAt, incidents } from './incidents.mjs';
 import { proposals, ownerOf } from './learn.mjs';
@@ -290,13 +293,14 @@ export function ignoreLines(cwd) {
   const home = projectHome(cwd);
   if (!home.dir || home.legacy) return null;
   const file = path.join(home.root, '.gitignore'), text = read(file);
-  const found = LOCAL_DIRS.filter((d) => ignoreBlock(d).test(text));
+  const found = LOCAL_DIRS.filter((d) => d[0] !== '.waymark/' && ignoreBlock(d).test(text)); // .waymark/ belongs there since 2.0.25 (docs/adr/0098)
   return found.length ? { home, file, text, found } : null;
 }
 // What Waymark wrote in the user's repo that the user did not ask for. → the line, or ''.
 export function footprint(cwd) {
+  const own = projectHome(cwd), versioned = own.dir && !own.legacy && trackedMemory(own.root) ? 'repo: .waymark/ is versioned in this project: its memory and its records travel with every clone. It was left as it is; if that was not meant, after the user\'s yes: git rm -r --cached .waymark, and its line in .gitignore.' : '';
   const at = ignoreLines(cwd);
-  if (!at) return '';
+  if (!at) return versioned;
   const remote = defaultRemote(at.home.root);
   const spec = hasFetchSpec(at.home.root, remote) ? ` Also in .git/config: the notes fetch refspec (local to this clone, never versioned; it brings the remote's task notes back). It may stay; to take it out, after the user's yes: ${unsetFetchSpecCmd(remote)}` : '';
   return `repo: Waymark wrote ${at.found.length} ignore block${at.found.length > 1 ? 's' : ''} (${at.found.map(([d]) => d).join(' ')}) into this project's versioned .gitignore, so they show as a change of the project's own files. Offer, with the choice window: ${W} localize shows the plan and --apply moves them to .git/info/exclude (this clone only); the .gitignore change that leaves is the user's to commit or discard.${spec}`;
@@ -514,7 +518,7 @@ export function memorySection(cwd, name) {
 
 // One line per task record, newest first: "<id> · <agent> · <result> · <score> · <request>"; with an ID, its whole record.
 export function tasks(cwd = process.cwd(), id = null) {
-  const home = projectHome(cwd), records = readTaskRecords(home).filter((r) => r.id), plans = home.dir ? openPlans(home.dir).map((p) => `▶ ${p.id} · open plan: ${planLine(p)}`) : [];
+  const home = projectHome(cwd), records = readTaskRecords(home).filter((r) => r.id), plans = home.dir ? openPlans(home.dir).map((p) => `▶ ${p.id} · open work order: ${planLine(p)}`) : [];
   if (id) { const r = records.filter((x) => x.id === id).pop(); return r ? JSON.stringify(r, null, 2) : `no record for ${id}`; }
   const cell = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   return [...plans, ...records.reverse().map((r) => [r.id, r.agent || '?', cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1]) || '?', r.evaluation?.score || '—', cell(r.prompt).slice(0, 80)]
@@ -616,6 +620,27 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     if (r.error) console.log([`close: ${r.error}`, `Usage: ${W} close "<task ID>" --evidencia "<…>" --aprendido "<…>" --reason "<why>" [--result hecho] [--apply]`].join('\n'));
     else { if (apply) refreshTasks(projectHome(process.cwd()), true); console.log([`close ${apply ? 'written' : '(plan, nothing written)'}: ${r.id}`, r.cierre, ...(apply ? [] : ['Ask the user, then re-run with --apply'])].join('\n')); }
     process.exitCode = r.error ? 1 : 0;
+  } else if (sub === 'orders') {
+    const { openOrders, cleanCopy, orderFile, sharePref, setShare } = await import('./lib/order.mjs'), { openPlans, planLine } = await import('./lib/plan.mjs'), { projectNames, othersOf } = await import('./lib/names.mjs');
+    const home = projectHome(process.cwd()), id = rest.join(' ').match(ID)?.[0] || null;
+    if (rest[0] === 'share' && id) {
+      const text = fs.existsSync(orderFile(home.dir, id)) ? cleanCopy(home.dir, id, { names: othersOf(home.root, read(home.memory), projectNames()) }) : '';
+      const docs = ['docs', 'doc', 'documentation'].find((d) => fs.existsSync(path.join(home.root, d))) || 'docs', file = path.join(home.root, docs, 'work-orders', path.basename(orderFile(home.dir, id)));
+      if (!text) { console.log(`orders: there is no order for ${id}`); process.exitCode = 1; }
+      else if (!rest.includes('--write')) console.log(`${text}\n---\norders (nothing written): show this copy to the user before the first one; with --write it goes to ${path.relative(home.root, file).replace(/\\/g, '/')}, to be committed with its task.`);
+      else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); console.log(`orders: written ${path.relative(home.root, file).replace(/\\/g, '/')}; it goes in the commit of its task`); }
+    } else if (rest[0] === 'share' && /^(yes|no)$/.test(rest[1] || '')) console.log(setShare(home.memory, rest[1]) ? `orders shared: ${rest[1]} (memory.md → Conventions)` : 'orders: no memory.md here');
+    else { const open = openPlans(home.dir); console.log([open.length ? `${open.length} open:` : 'no open work order', ...open.map((o) => `- ${o.id} · ${o.title} · ${planLine(o)}`), `shared with the project: ${sharePref(home.memory) || 'never asked'}`].join('\n')); }
+  } else if (sub === 'prepare') {
+    const { prepare } = await import('./prepare.mjs');
+    const r = prepare(process.cwd(), { run: !rest.includes('--no-run'), again: rest.includes('--again'), log: (l) => console.log(`- ${l}`) });
+    console.log(r.lines.length && !/^prepare: /.test(r.lines.at(-1)) ? 'prepare: written in .waymark/memory.md → Quality gates; every later task reads it there.' : r.lines.at(-1));
+  } else if (sub === 'affected') {
+    const { importGraph, affectedTests, sharedWhy } = await import('./lib/affected.mjs');
+    const root = projectHome(process.cwd()).root, given = rest.filter((x) => !x.startsWith('--')).map((f) => path.resolve(f));
+    const files = given.length ? given : spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: root, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map((l) => path.join(root, l.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')));
+    const g = importGraph(root), tests = affectedTests(g, files).map((f) => path.relative(root, f).replace(/\\/g, '/')), why = sharedWhy(g, files);
+    console.log(`${tests.length} affected test file(s) of ${g.files.filter((f) => /[._](?:spec|test)\.|_spec\.|_test\.|test_/.test(f)).length}${why ? ` · the whole suite is due: ${why}` : ''}${tests.length ? `\n${tests.join('\n')}` : ''}\nNot seen here: what is joined with no import (templates, routes, injection by name, queries). Add the tests of that area by hand.`);
   } else if (sub === 'gates') {
     const r = repairGates(process.cwd(), { apply: rest.includes('--apply') });
     console.log(!r.rows.length ? 'gates: every Quality gates row can be right here' : r.applied ? `gates: emptied ${r.rows.map((x) => x.gate).join(', ')}; the next gate that passes fills them` : `gates (plan, nothing written): empties ${r.rows.map((x) => `${x.gate} (\`${x.cmd}\`: ${x.why})`).join('; ')}. Ask the user, then re-run with --apply.`);
@@ -666,7 +691,7 @@ A clean copy of ${rest[0] || 'HEAD'} (a short folder Waymark owns).${r.install ?
     }
     process.exitCode = r.status ?? 1;
   } else {
-    console.log(`Usage: ${W} [check | doctor [--full] | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | look <http://localhost:…> --select "<css>" | memory [<section>] | incidents | localize [--apply] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);
+    console.log(`Usage: ${W} [check | doctor [--full] | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | look <http://localhost:…> --select "<css>" | memory [<section>] | incidents | localize [--apply] | orders [share "<task ID>" [--write] | share yes|no] | prepare [--no-run] [--again] | affected [<file>…] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);
     process.exitCode = 1;
   }
 }

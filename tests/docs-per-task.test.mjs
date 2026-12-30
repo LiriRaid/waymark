@@ -183,9 +183,9 @@ test('factsOf: a name put back, moved between files or only re-indented was not 
 test('the catalog holds it apart from "Docs", and the texts say the step once each', () => {
   const all = JSON.parse(read('waymark', 'routine.json')).testigos, t = all.find((x) => x.id === 'documented');
   assert.equal(t.enforce, 'record'); assert.equal(all.filter((x) => x.label === t.label).length, 1); assert.notEqual(t.label, 'Docs');
-  const tpl = read('waymark', 'templates', 'plan.template.md'), part = tpl.match(/## Documentación\n([^]*?)\n\n/)[1];
+  const tpl = read('waymark', 'templates', 'plan.template.md'), part = tpl.match(/\*\*Documentación\*\*\n([^]*?)\n\n/)[1];
   for (const w of [/create/, /update/, /delete/, /nada ← /]) assert.match(part, w);
-  assert.ok(tpl.indexOf('## Tareas') < tpl.indexOf('## Documentación') && tpl.indexOf('## Documentación') < tpl.indexOf('## Juicio'));
+  assert.ok(tpl.indexOf('T<n>.1') < tpl.indexOf('**Documentación**') && tpl.indexOf('**Documentación**') < tpl.indexOf('**Lo que revisó el juez**'));
   assert.match(read('waymark', 'references', 'protocol', 'l2.md'), /Documentación/);
   const proc = read('dept-devex', 'procedures.md').match(/### Documentation of a task[^\n]*\n([^]*?)\n###? /)[1];
   for (const w of [/README/, /CHANGELOG/, /comments/i, /no longer/, /ADR/, /supersede/, /nada ← /]) assert.match(proc, w);

@@ -492,6 +492,11 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0093 · No project names another project](docs/adr/0093-no-project-names-another-project.md)
 - [0094 · A release does not repeat what main proved, and npm needs no token](docs/adr/0094-a-release-does-not-repeat-what-main-proved.md)
 - [0095 · A task closes in ✔ because it was asked in time, and nothing stops the work](docs/adr/0095-a-task-closes-in-green-because-it-was-asked-in-time.md)
+- [0096 · A project is prepared once, and every step has its equivalent](docs/adr/0096-a-project-is-prepared-once-and-every-step-has-its-equivalent.md)
+- [0097 · The affected tests close a task, and the whole suite only what is shared](docs/adr/0097-the-affected-tests-close-a-task-and-the-suite-only-what-is-shared.md)
+- [0098 · `.waymark/` is out of git from the moment it is born](docs/adr/0098-waymark-is-out-of-git-from-the-moment-it-is-born.md)
+- [0099 · The plan and the close are read at a glance](docs/adr/0099-the-plan-and-the-close-are-read-at-a-glance.md)
+- [0100 · Each task has a work order that grows with it](docs/adr/0100-each-task-has-a-work-order-that-grows-with-it.md)
 <!-- adr-index:end -->
 
 ## Contributing back

@@ -47,8 +47,7 @@ test('stop: an L1 reply with no Cierre is not blocked: the task is recorded and 
   assert.notEqual(out.decision, 'block', JSON.stringify(out));
   assert.equal(records.length, 1, 'the record is written');
   assert.ok(records[0].unresolved.some((m) => /Cierre/.test(m)), 'it keeps what was missing');
-  assert.match(out.systemMessage || '', /Cierre/);
-  assert.match(out.systemMessage || '', /waymark\.mjs" (done|evaluate)|W (done|evaluate)/, 'and the way to close it');
+  assert.match(out.systemMessage || '', /cierre está incompleto: no se escribió/);
 });
 
 test('stop: an unbacked Cierre is recorded with what stayed unbacked and is never blocked, not even the first time', () => {
@@ -56,7 +55,7 @@ test('stop: an unbacked Cierre is recorded with what stayed unbacked and is neve
   assert.notEqual(out.decision, 'block', JSON.stringify(out));
   assert.equal(records.length, 1);
   assert.ok(records[0].unresolved.length > 0);
-  assert.match(out.systemMessage || '', /Cierre ✘|Resultado/, 'the notice names what is missing');
+  assert.match(out.systemMessage || '', /falta Resultado|el cierre está incompleto/, 'the notice names what is missing');
 });
 
 test('stop: a close that lacks a proof (no build, no review) is a suggestion in the notice, not a block', () => {

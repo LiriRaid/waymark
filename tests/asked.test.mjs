@@ -125,7 +125,7 @@ test('stop hook: an L2 whose ask has three items and whose Cierre answers two is
   const reply = cierre(id, 'Resultado: hecho\nPedido: ✔1 reintentos en orders.service.mjs · ✔2 log por intento');
   const first = runStop(cwd, turn(PEDIDO), reply);
   assert.notEqual(first.decision, 'block');
-  assert.match(first.systemMessage, /answer each numbered item of the ask/);
+  assert.match(first.systemMessage, /a medias\n⚠ Falta: el cierre está incompleto: hay puntos del pedido sin responder/);
   assert.equal(P.readLog(cwd).length, 1, 'recorded at once');
   const rec = P.readLog(cwd).pop();
   assert.deepEqual(rec.asked, ['agregar reintentos', 'registrar cada intento', 'documentar el límite']);
@@ -140,7 +140,7 @@ test('stop hook: every item answered, the last one ✘ under parcial, is recorde
   const reply = cierre(id, 'Resultado: parcial (falta documentar el límite)\nPedido: ✔1 reintentos · ✔2 log por intento · ✘3 sin documentar: no hay sección de límites');
   const out = runStop(cwd, turn(PEDIDO), reply); // parcial is suggested against, never blocked: the record says what the agent said
   assert.ok(out.systemMessage && !out.decision, JSON.stringify(out));
-  assert.match(out.systemMessage, /Resultado: parcial/);
+  assert.match(out.systemMessage, /queda trabajo por terminar/);
   const rec = P.readLog(cwd).pop();
   assert.deepEqual(rec.answered.map((a) => [a.n, a.ok]), [[1, true], [2, true], [3, false]]);
   assert.equal(rec.outcome.result, 'parcial');

@@ -103,7 +103,7 @@ test('8: a task is judged with the level it said: a delicate file in an L1 asks 
   const d = repo({ 'src/auth/session.mjs': 'export const s = 1;\n', 'src/auth/session.test.mjs': 'x\n' });
   const { steps, rec } = stop(d, [...open(1), edit(d, 'src/auth/session.mjs'), edit(d, 'src/auth/session.test.mjs'), sh('node --check src/auth/session.mjs && node --test src/auth/session.test.mjs')]);
   assert.equal(rec.level, 1);
-  for (const k of ['Review', 'Build', 'Suite', 'Juicio']) assert.ok(!(k in steps), `${k} was never announced`);
+  for (const k of ['Review', 'Build', 'Juicio']) assert.ok(!(k in steps), `${k} was never announced`);
   assert.ok(rec.findings.some((f) => /critical path|delicate/.test(f)));
 });
 

@@ -1,8 +1,11 @@
 // Waymark · the way of working by level (docs/adr/0071): the subtasks of a parent task and the commits suggested by function, read from what the agent wrote.
+import { readPlan } from './order.mjs';
 
 // The subtasks a `Subtareas:` line names: "T<n>.<k> <what>" separated by " · ", each with the state its mark says (✔ done, ✘ failed, ▶ or none: open).
 // `n` is the parent task's number: a label of another task, or a follow-up's letter (T<n>b), is no subtask. → [{ id, state, text }]
+// Reads both forms: that line, and the boxes of the plan that is read at a glance ("- [x] **T5.1 · <title>** — <proof>", lib/order.mjs), where the last state said counts.
 export function subtasksOf(text, n) {
+  if (/^[ \t]*[-*][ \t]+\[[ xX✔✘]\][ \t]+(?:\*\*)?T\d+\.\d+[ \t]*·/m.test(String(text || ''))) return readPlan(text, n).subtasks.map((s) => ({ id: s.id, state: s.state === 'done' || s.state === 'failed' ? s.state : 'open', text: [s.title, s.proof].filter(Boolean).join(' — ').slice(0, 120), ...(s.added ? { added: true } : {}), ...(s.state === 'waiting' ? { waiting: true } : {}) }));
   const lines = [...String(text || '').replace(/\*\*|__/g, '').matchAll(/^[ \t]*Subtareas:[ \t]*(.+)$/gim)].map((m) => m[1]); // a later line adds what the user asked for in the middle ("+ T<n>.4 …")
   const out = [], seen = new Set();
   for (const part of lines.flatMap((l) => l.split(/\s+·\s+/))) {

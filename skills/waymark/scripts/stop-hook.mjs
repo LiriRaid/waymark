@@ -59,6 +59,7 @@ import { healthNote } from './lib/health.mjs';
 import { norm, real, exemptPath, repoOf as nearestRepo, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { loadRisk, reviewRisk, raisedBy, editedLines } from './lib/risk.mjs';
 import { PLAN_FILE, judgementOf, judgementGaps, closePlans } from './lib/plan.mjs';
+import { docDrift, saidNoDocs, excusedBy } from './lib/drift.mjs';
 import { commentOnlyEdit } from './lib/comments.mjs';
 
 let projectRoot = ''; // the folder the turn's agent works in (cierreGaps sets it), so a checkout under a scratch place still counts
@@ -1006,6 +1007,7 @@ function whenOf(S) {
     fullSuite: closes && code.length > 0 && (Number(level) === 3 || (Number(level) === 2 && (changed.length > 5 || /critical/i.test(String(risk.reason || ''))))),
     subtasksDeclared: declaredSubtasks(S).length > 0,
     planned: closes && S.codeTask.length > 0 && !!S.judgement,
+    docsNamed: closes && !!S.drift && S.drift.stale.length + S.drift.touched.length > 0,
     eyesDue: closes && eyesDue({ provider: observed.eyes?.provider, ui, level: Number(level), changed, asked: eyesAsked }), // a seen change at L2+, or an L1 of styles and templates with no spec, a browser to look with, and the user asked for the screen
   };
   return { when, risk, reviewDeferred: deferred };
@@ -1077,6 +1079,7 @@ const WITNESS = {
   suite: (S) => suiteWitness(S),
   subtasks: (S) => subtasksWitness(S),
   judgement: (S) => { if (S.judgement?.skipped) S.excepted.judgement = S.judgement.skipped; return judgementGaps(S.judgement); },
+  documented: (S) => driftWitness(S),
   cierre: (S) => S.cierre,
   evidence: (S) => {
     const { observed } = S;
@@ -1267,7 +1270,27 @@ function judgedPlan(S) {
   const plan = maskSecrets((file || texts.filter((t) => /^[ \t#*]*(?:Subtareas|Plan|Tareas|Encontrado|Juicio)\b/im.test(t)).join('\n')).replace(/<!--[\s\S]*?-->|^Waymark →.*$/gm, '').trim()).slice(0, 3000);
   const judgement = raised && !found?.ran ? null : found;
   if (judgement) observed.judgement = judgement;
-  return { judgement, ...(plan ? { plan } : {}) };
+  return { judgement, ...(plan ? { plan } : {}), ...(file ? { planFile: file } : {}) };
+}
+
+// The documentation that still names what the task took away (lib/drift.mjs, docs/adr/0092), from the diffs the secrets testigo read.
+function driftOf(S) {
+  const { changed, ctx, full, observed, turn } = S;
+  if (!ctx.diffs?.length) return { drift: null };
+  let drift = null;
+  try { drift = docDrift({ diffs: ctx.diffs, changed }); } catch { return { drift: null }; }
+  const said = drift.stale.length ? saidNoDocs([...new Set([...(ctx.taskTexts || []), ...turn.texts, S.planFile || '', full])]) : [];
+  drift.excused = [...new Set(drift.stale.map((s) => excusedBy(s.doc, said)?.line).filter(Boolean))];
+  drift.stale = drift.stale.map((s) => ({ ...s, ...(excusedBy(s.doc, said) ? { excused: true } : {}) }));
+  if (drift.stale.length) observed.documentation = { stale: drift.stale.slice(0, 20), touched: drift.touched.slice(0, 20) };
+  return { drift };
+}
+// Testigo documented: each document left naming what is gone, once per name, with its line.
+function driftWitness(S) {
+  const left = (S.drift?.stale || []).filter((s) => !s.excused);
+  if (!left.length) { if (S.drift?.excused?.length) S.excepted.documented = S.drift.excused.join(' · ').slice(0, 200); return []; }
+  const list = left.slice(0, 5).map((s) => `${s.doc}:${s.line} ${s.kind === 'args' ? `shows ${s.name}(…) with the arguments it had` : `names ${s.name}`}`).join(' · ');
+  return [`the documentation still names what this task changed or removed: ${list}${left.length > 5 ? ` (+${left.length - 5})` : ''}. Update it or delete what no longer exists, or say it in one line, "Documentación: nada ← <why>"`];
 }
 
 export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.prompt], ctx = {}) {
@@ -1317,6 +1340,7 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
   Object.assign(S, gateWitness(S));
   Object.assign(S, cierreWitness(S));
   Object.assign(S, judgedPlan(S));
+  Object.assign(S, driftOf(S));
   Object.assign(S, whenOf(S));
   Object.assign(S, procedureWitness(S));
   Object.assign(S, failsOf(S));
@@ -1613,7 +1637,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       // every commit of the turn, with or without a trailer and in any repo it committed in, besides the task's own
       let turnAll = [];
       try { if (turn.startedAt) turnAll = turnCommitsAll(turn.tools, cwd, turn.startedAt); } catch (e) { logHookError('stop-hook commits', e); }
-      ctx.scanSecrets = (files) => secretSources(files, [...ctx.commits.filter((c) => !turnAll.some((x) => x.h === c)), ...turnAll], cwd, home.memory, turn.startedAt);
+      ctx.diffs = []; // filled by scanSecrets: one read of the task's diff for both testigos
+      ctx.scanSecrets = (files) => secretSources(files, [...ctx.commits.filter((c) => !turnAll.some((x) => x.h === c)), ...turnAll], cwd, home.memory, turn.startedAt, ctx.diffs);
       ctx.chain = verifyChain(records, records.some(gitNote) ? readNotes(cwd) : null, anchorsFor(cwd));
       let gaps = cierreGaps(turn, h.last_assistant_message, all, prompts, ctx);
       if (gaps?.renamed) { // a new task after all: judged over its own stretch, not the claimed task's

@@ -42,7 +42,7 @@ In `procedures.md` (same folder), one section per task:
 - Add an agent
 - CLAUDE.md hygiene
 - Settings, MCP and memory
-- Documentation (Diátaxis)
+- Documentation of a task
 
 ## Rules
 - Keep `skill-map.json` the single source of tool names and regenerate the registry with sync.

@@ -17,6 +17,7 @@
     { "id": "suite", "label": "Suite", "levels": [2, 3], "when": "fullSuite", "enforce": "record", "owed": true, "claim": "the whole suite after the last code change, only at the end of an L3 and of a large L2 (over 5 files or critical code)" },
     { "id": "judgement", "label": "Juicio", "levels": [2, 3], "when": "planned", "enforce": "record", "owed": true, "claim": "L2+ with a plan: judged before the first code change, each point J answered in the Cierre with its evidence" },
     { "id": "subtasks", "label": "Subtareas", "levels": [2, 3], "when": "subtasksDeclared", "enforce": "record", "owed": true, "claim": "each subtask the task declared (T<n>.1, T<n>.2) answered as done in the Cierre" },
+    { "id": "documented", "label": "Documentación", "levels": [1, 2, 3], "when": "docsNamed", "enforce": "record", "owed": true, "claim": "the documentation that names what the task changed, renamed or removed is updated, or a line says why not" },
     { "id": "build", "label": "Build", "levels": [2, 3], "when": "build", "enforce": "record", "owed": true, "claim": "L2+ with code: the build once at the end" },
     { "id": "eyes", "label": "Ojos", "levels": [1, 2, 3], "when": "eyesDue", "enforce": "record", "owed": true, "claim": "a seen change measured or clicked in a browser after the last change" },
     { "id": "docs", "label": "Docs", "levels": [1, 2, 3], "when": "repeatedFailure", "enforce": "record", "owed": true, "claim": "a command that failed twice runs again only after consulting the docs" },

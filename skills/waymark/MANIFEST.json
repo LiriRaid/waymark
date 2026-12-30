@@ -180,7 +180,7 @@
   "waymark/scripts/lib/risk.mjs": "8c12940a1d35c0749874fee0c868a24f7c2a562836c946ef1ea7d0cfa5e551a5",
   "waymark/scripts/lib/stdin.mjs": "e7d987cad3c684e08a05490c862051150a010805c070db4bd20f231ddabab41a",
   "waymark/scripts/lib/version.mjs": "7eef17cf5b118ad427b2aae4546bd78c4a91ae051730ef5b63ba7aac52d9b427",
-  "waymark/scripts/look.mjs": "8860544f7b934511e76fdd88673977f07f4f5146f386e2a2886c800a3aee422a",
+  "waymark/scripts/look.mjs": "de80327227d0ad9ec9a1de673998017b45b6769106cd517c2663de1e3c622201",
   "waymark/scripts/manifest.mjs": "278fef2b95d24c04bf054289d5047c23d63fc5ac414dd61a6ddb54b7e09207a2",
   "waymark/scripts/matrix.mjs": "f688072344b565bda6830fe48395b1fed6f54100db6bea4bd9051ed73d899660",
   "waymark/scripts/mcp-fit.mjs": "c57032ae1e6f59888e23e973f444537c7630003f496d7835309d548c56b08dd6",

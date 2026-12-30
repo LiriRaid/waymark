@@ -4,6 +4,7 @@ import { REAL_HOME } from './helpers/isolate.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,6 +59,33 @@ test('look: its arguments, and what it refuses', () => {
   assert.match(no(['http://localhost:3000', '--select', 'h1'], { chrome: '/c', socket: false }), /Node 22/);
 });
 
+// Windows refuses to delete a folder a process still works in, as the browser's own processes do for some seconds after it closes; elsewhere it goes at once
+test('look: its profile is deleted when the last process that holds it ends, and a folder never let go does not hang it', async () => {
+  const held = async (ms) => { const dir = fs.mkdtempSync(path.join(tmp, 'held-')); fs.writeFileSync(path.join(dir, 'f'), ''); const c = spawn(process.execPath, ['-e', `console.log(1);setTimeout(()=>{},${ms})`], { cwd: dir }); const ended = new Promise((r) => c.once('close', r)); await new Promise((r) => c.stdout.once('data', r)); return { dir, c, ended }; };
+  const a = await held(1500);
+  await L.removeProfile(a.dir);
+  assert.equal(fs.existsSync(a.dir), false);
+  const b = await held(60000);
+  await L.removeProfile(b.dir, 500);
+  assert.equal(b.c.exitCode, null, 'it gave up while the folder was held, and left the process alone');
+  b.c.kill(); await Promise.all([a.ended, b.ended]);
+});
+
+// on Windows a detached child of a process that is ended goes on by itself and keeps the folder, as the browser's own do
+test('look: the browser is closed with every process it started, and no other', async () => {
+  const wait = 'setTimeout(()=>{},60000)', first = (c) => new Promise((r) => c.stdout.once('data', (d) => r(Number(d))));
+  const browser = spawn(process.execPath, ['-e', `const c=require('node:child_process').spawn(process.execPath,['-e','${wait}'],{stdio:'ignore',detached:true,windowsHide:true});console.log(c.pid);${wait}`]);
+  const other = spawn(process.execPath, ['-e', `console.log(1);${wait}`]);
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const [own] = await Promise.all([first(browser), first(other)]);
+  try {
+    await L.endBrowser(browser);
+    await new Promise((r) => (browser.exitCode === null && browser.signalCode === null ? browser.once('exit', r) : r()));
+    if (process.platform === 'win32') assert.equal(alive(own), false, 'what the browser started ended with it');
+    assert.equal(alive(other.pid), true, 'a process it did not start goes on');
+  } finally { try { process.kill(own); } catch {} other.kill(); }
+});
+
 // the browser of Windows does not start under a moved home folder: only its process gets the real one, and its profile is a temporary folder
 const real = C.chromiumPath() && typeof WebSocket !== 'undefined';
 test(`look: a real page is opened, clicked and measured${real ? '' : ' (no browser here: only the message is checked)'}`, async () => {
@@ -77,4 +105,38 @@ test(`look: a real page is opened, clicked and measured${real ? '' : ' (no brows
     const missing = await run(url, '--select', '.no-existe');
     assert.equal(missing.code, 1); assert.match(missing.out, /"count":0/);
   } finally { server.close(); }
+});
+
+// a promise that never settles would leave the runner waiting: past `ms` it counts as no answer
+const within = (promise, ms) => { let t; return Promise.race([promise.then(() => 'answered', (e) => e.message), new Promise((r) => { t = setTimeout(r, ms, 'no answer'); })]).finally(() => clearTimeout(t)); };
+test('look: once the connection with the browser is lost, what was waiting and what is asked later are refused at once', async () => {
+  if (typeof WebSocket === 'undefined') return;
+  const server = http.createServer(); let socket;
+  server.on('upgrade', (q, s) => { socket = s; s.on('error', () => {}); s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(`${q.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')}\r\n\r\n`); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const page = await L.connect(`ws://127.0.0.1:${server.address().port}/`), waiting = within(page.send('Browser.getVersion'), 5000);
+    socket.destroy();
+    assert.equal(await waiting, 'the browser closed');
+    assert.equal(await within(page.send('Browser.getVersion'), 1000), 'the browser closed');
+  } finally { socket?.destroy(); server.close(); }
+});
+
+test(`look: a browser that closes while the page is awaited ends the look with its error and no profile left${real ? '' : ' (no browser here: nothing to check)'}`, async () => {
+  if (!real) return;
+  const temp = fs.mkdtempSync(path.join(tmp, 'temp-')), profiles = () => fs.readdirSync(temp).filter((f) => f.startsWith('wm-look-'));
+  // it answers a page without what is asked for, so the look keeps waiting, and then closes that browser through its own port
+  let closed = false;
+  const closeIt = () => { const [port, at] = fs.readFileSync(path.join(temp, profiles()[0], 'DevToolsActivePort'), 'utf8').split('\n'), ws = new WebSocket(`ws://127.0.0.1:${port.trim()}${at.trim()}`); ws.addEventListener('open', () => { closed = true; ws.send('{"id":1,"method":"Browser.close"}'); }); };
+  const server = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<p>antes</p>'); if (q.url === '/') setTimeout(closeIt, 1000); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const c = spawn(process.execPath, [path.join(SCRIPTS, 'waymark.mjs'), 'look', `http://127.0.0.1:${server.address().port}/`, '--select', '#no-llega'], { env: { ...process.env, HOME: REAL_HOME, USERPROFILE: REAL_HOME, TEMP: temp, TMP: temp, TMPDIR: temp } });
+  let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+  const limit = setTimeout(() => c.kill(), 25000);
+  try {
+    const code = await new Promise((r) => c.on('close', r));
+    assert.equal(closed, true, 'the browser was closed by the test');
+    assert.equal(out.trim(), 'look: the browser closed'); assert.equal(code, 1);
+    assert.deepEqual(profiles(), []);
+  } finally { clearTimeout(limit); server.close(); }
 });

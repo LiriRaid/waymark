@@ -14,7 +14,7 @@ import { projectHome, readRecords, readTaskRecords, readNotes, gitNote, verifyCh
 import { stackOf, translate, gateCell, rowProblem } from './stack.mjs';
 import { runtimeCells, runtimeDir, runtimeEnv } from './runtime.mjs';
 import { read } from './lib/fs.mjs';
-import { real, waymarkHome } from './lib/paths.mjs';
+import { real, repoOf, waymarkHome } from './lib/paths.mjs';
 import { git as gitIn, topOf } from './lib/git.mjs';
 
 const GATE_MS = 40000; // under the agents' default hook timeout
@@ -152,26 +152,37 @@ function cachedGate(gate, root) {
 
 // What the testigo "sin secretos" reads besides what Waymark writes: the project memory
 // when the turn wrote it, the lines the task added to its files (untracked files whole) and the turn's commits (a hash in
-// cwd's repo, or { h, dir } for a commit in another repo). → [{ where, text }]
-export function secretSources(files, commits, cwd, memoryFile, since = 0) {
-  const out = [];
+// cwd's repo, or { h, dir } for a commit in another repo). `diffs`, when given, receives those same diffs whole, with the files that
+// are gone, as { root, text }: what the testigo "Documentación" reads (lib/drift.mjs), with no git call of its own. → [{ where, text }]
+export function secretSources(files, commits, cwd, memoryFile, since = 0, diffs = null) {
+  const out = [], gone = new Map(), plain = ['-c', 'core.quotePath=false'], shape = ['--unified=0', '--no-color', '--src-prefix=a/', '--dst-prefix=b/']; // names as they are, whatever the user's git config
+  if (diffs) diffs.length = 0;
   try { if (memoryFile && fs.statSync(memoryFile).mtimeMs >= since - 1000) out.push({ where: 'memory.md', text: read(memoryFile) }); } catch {}
   const byRoot = new Map();
   for (const f of files) {
-    if (!fs.existsSync(f)) continue;
+    if (!fs.existsSync(f)) { // a file that is gone has no added line; its removal is a fact of the diff
+      const root = diffs && repoOf(f), key = root && real(root);
+      if (key) gone.set(key, [...(gone.get(key) || []), path.relative(key, real(f)).replace(/\\/g, '/')]);
+      continue;
+    }
     const root = top(path.dirname(f));
     if (!root) { if (fs.statSync(f).size < 1024 * 1024) out.push({ where: path.basename(f), text: read(f) }); continue; }
     if (!byRoot.has(root)) byRoot.set(root, []);
     byRoot.get(root).push(path.relative(real(root), real(f)).replace(/\\/g, '/')); // git's root is the long name; f may be an 8.3 short one
   }
+  for (const key of gone.keys()) if (![...byRoot.keys()].some((r) => same(real(r), key))) byRoot.set(key, []);
   for (const [root, rel] of byRoot) {
-    const untracked = new Set(git(root, 'ls-files', '--others', '--exclude-standard', '--', ...rel).stdout?.split('\n').filter(Boolean));
+    const untracked = new Set(rel.length ? git(root, ...plain, 'ls-files', '--others', '--exclude-standard', '--', ...rel).stdout?.split('\n').filter(Boolean) : []);
     for (const f of untracked) if (fs.statSync(path.join(root, f)).size < 1024 * 1024) out.push({ where: f, text: read(path.join(root, f)) });
-    out.push(...addedLines(git(root, 'diff', 'HEAD', '--unified=0', '--no-color', '--', ...rel.filter((f) => !untracked.has(f))).stdout || ''));
+    const text = git(root, ...plain, 'diff', 'HEAD', ...shape, '--', ...rel.filter((f) => !untracked.has(f)), ...([...gone].find(([k]) => same(real(root), k))?.[1] || [])).stdout || '';
+    out.push(...addedLines(text));
+    diffs?.push({ root, text });
   }
   for (const c of commits || []) {
     const h = typeof c === 'string' ? c : c.h, dir = typeof c === 'string' ? cwd : c.dir || cwd;
-    out.push(...addedLines(git(dir, 'show', '--format=', '--unified=0', '--no-color', h).stdout || '', `commit ${h.slice(0, 8)} `));
+    const text = git(dir, ...plain, 'show', '--format=', ...shape, h).stdout || '';
+    out.push(...addedLines(text, `commit ${h.slice(0, 8)} `));
+    if (diffs && top(dir)) diffs.push({ root: top(dir), text });
   }
   return out;
 }

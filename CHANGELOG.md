@@ -19,6 +19,7 @@ The tasks of 2.0.22's real use were judged again from their transcripts: most of
 - **`code-health` finds what to refactor (ADR 0090).** Debt, crossed boundaries, repeated logic and styles, dead code, classes and tests, and over-engineering, each with its file and line. It reports first and cleans only the groups you pick. After 20 tasks with code Waymark suggests it to you, once a week at most.
 - **`query-tuning`, the six points in one skill (ADR 0090).** Indexes, narrow filters, sargable, warm, no loops and `EXPLAIN ANALYZE`, for every query of a screen and on to the last screen, measured before and after. You no longer have to list them.
 - **A secret file asks how long your yes lasts (ADR 0091).** In Claude Code the question is again a window: only this task, this session, always this file name, or no. A push or another repository keeps the yes or no prompt.
+- **Each task leaves its documentation true (ADR 0092).** The plan says what is documented, updated or deleted, and the new testigo "Documentación" names the page and the line that still speak of a file, a command, an option or a function the task removed, renamed or changed. It records and never blocks; one line saying why not is enough. Old CHANGELOG entries and accepted ADRs are left alone.
 - **`waymark doctor` speaks to you (ADR 0085).** One plain sentence and one command per item, in your language, in about 3 s instead of 15.
 - **What a task left undone reaches the agent (ADR 0084).** The hook blocks nothing, so the next task's first prompt names it.
 - **A whole suite run twice for nothing is said (ADR 0084).**
@@ -29,6 +30,7 @@ The tasks of 2.0.22's real use were judged again from their transcripts: most of
 - A scratch file written after the gates made them count as old.
 - Codex inside VS Code: its commands were not read, so its tasks had no department, no tests and no gate.
 - Codex: the choice window closed because our note told it to end the turn at once. It waits up to 60 s and leaves the options numbered in the chat; answering with a number works.
+- `waymark look` waited forever when it lost the connection with the browser, and left it open: now it ends at once with "the browser closed" and cleans up.
 - A task you cut was marked for the suite and the build it did not reach.
 - A repository's own dotfiles (`.gitignore`) are not code.
 - `waymark update` refreshes the rules and hooks of your Kiro projects.
@@ -36,6 +38,7 @@ The tasks of 2.0.22's real use were judged again from their transcripts: most of
 - A script that only edits documents, a `sed` in a loop over files of another folder and a change of line endings counted as a change of code, and made the gates before them old.
 - The quota of a new model version (Sonnet 5.6) was estimated with the mean of every Claude model: now with your measures of the same line (Sonnet 5.5), and the notice says so.
 - A repository where only a spec changed was asked for a build, and a spec a script wrote after the code was asked to fail first.
+- `waymark look` could leave its browser profile (`wm-look-*`) in the temp folder of Windows: some of the browser's processes outlived it and held the folder. Now it is closed with every process it started, and the delete tries again until the folder is free.
 
 **Changes**
 - **The level comes from the risk, not from counting files (ADR 0086).** A clear, low-risk change is an L1 however many files it touches: no build, no review. An L1 on a critical path, or over 4 code files or 100 lines, is judged as an L2 and the record says why.

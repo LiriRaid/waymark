@@ -24,7 +24,8 @@ export const SCHEMA = 'waymark.replay/v1';
 const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 
 // → { ref, fixedChars, perPromptChars } for a tag (extracted to a temporary worktree and deleted) or 'working' (the tree as it is).
-export function sizesAt(ref, root = ROOT) {
+// project: whose card is measured; this repository's own, which grows and shrinks with its tasks, unless another is given.
+export function sizesAt(ref, root = ROOT, project = root) {
   let dir = root, tmp = null;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-replay-home-'));
   try {
@@ -34,7 +35,7 @@ export function sizesAt(ref, root = ROOT) {
       if (w.status !== 0) return null;
       dir = tmp;
     }
-    const r = spawnSync(process.execPath, [path.join(dir, 'skills', 'waymark', 'scripts', 'size.mjs'), '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, WAYMARK_HOME: home, WAYMARK_ENGRAM: '', WAYMARK_AGENTS_HOME: home }, timeout: 60000 });
+    const r = spawnSync(process.execPath, [path.join(dir, 'skills', 'waymark', 'scripts', 'size.mjs'), '--json'], { cwd: project, encoding: 'utf8', env: { ...process.env, WAYMARK_HOME: home, WAYMARK_ENGRAM: '', WAYMARK_AGENTS_HOME: home }, timeout: 60000 });
     if (r.status !== 0) return null;
     const rows = JSON.parse(r.stdout);
     const n = (name) => rows.find((x) => x.name === name)?.chars || 0;

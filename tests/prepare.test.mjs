@@ -123,3 +123,43 @@ test('25: a tool that is not installed is said as that, in whatever language the
   prepare(d); const got = rows(d);
   for (const g of ['test (full)', 'build']) assert.match(got[g][1], /^not run here/, `${g}: ${got[g][1]}`); assert.equal(got.baseline, undefined);
 });
+
+test('25: a project whose dependencies are not installed says so: nothing is run, and nothing is taken for a failure', () => {
+  const d = repo({ ...APP, 'package.json': JSON.stringify({ scripts: { test: 'node --test', build: 'node -e 0' }, devDependencies: { typescript: '4' } }) });
+  prepare(d);
+  assert.match(rows(d).build[1], /^not run here \(the dependencies are not installed/); assert.match(rows(d)['test (full)'][1], /^not run here/); assert.equal(rows(d).baseline, undefined);
+  const e = repo({ 'package.json': JSON.stringify({ scripts: { build: 'node -e 0' }, devDependencies: { typescript: '4' } }), 'node_modules/typescript/package.json': '{}', 'a.mjs': 'export const a = 1;\n' });
+  prepare(e); assert.match(rows(e).build[1], /· \d+ s$/, 'counter-example: installed');
+});
+
+test('25: with no dependencies installed the check that could not run is said with its reason, not as something left to do', () => {
+  const d = repo({ ...APP, 'package.json': JSON.stringify({ scripts: { test: 'node --test' }, devDependencies: { typescript: '4' } }) });
+  fs.appendFileSync(path.join(d, 'a.mjs'), '// c\n');
+  const r = stop(d, [...open(), call('Edit', { file_path: path.join(d, 'a.mjs'), old_string: 'a', new_string: 'b' })], `${CIERRE}\nTests: no (no hay dependencias)`);
+  assert.equal(r.evaluation.steps.Verificar, 'exception'); assert.match(r.evaluation.reasons?.Verificar || '', /dependencias/);
+});
+
+test('25: the memory is born with the commands the project declares, to confirm; the first larger task runs them once', async () => {
+  const { bornMemory } = await import(`file://${SCRIPTS}/lib/bootstrap.mjs`), { projectHome, ensureLocal } = await import(`file://${SCRIPTS}/provenance.mjs`);
+  const born = async (files) => { const d = repo(files); fs.rmSync(path.join(d, '.waymark'), { recursive: true }); assert.equal(await bornMemory(projectHome(d), ensureLocal), true); return d; };
+  const d = await born(APP), got = rows(d);
+  assert.deepEqual(got['test (full)'], ['npm run test', 'to confirm']); assert.deepEqual(got.build, ['npm run build', 'to confirm']);
+  assert.equal(prepareState(d), 'missing', 'declared is not verified');
+  prepare(d); assert.match(rows(d).build[1], /· \d+ s$/); assert.equal(prepareState(d), 'ok');
+  const e = await born({ 'index.js': 'module.exports = 1;\n' });
+  assert.equal(rows(e)['test (full)'][0], '', 'a project with no test yet: the row waits for the first one'); assert.match(rows(e).build[0], /^none \(no build/);
+  fs.writeFileSync(path.join(e, 'index.test.js'), "require('node:assert').equal(require('./index.js'), 1);\n"); prepare(e);
+  assert.equal(rows(e)['test (full)'][0], 'node --test');
+});
+
+test('25: the first test of a project leaves its command in the card at the close, so the next task does not look for it', () => {
+  const d = repo({ 'index.js': 'module.exports = 1;\n' });
+  fs.writeFileSync(path.join(d, 'index.js'), 'module.exports = 2;\n'); fs.writeFileSync(path.join(d, 'index.test.js'), "require('node:assert').equal(require('./index.js'), 2);\n");
+  stop(d, [...open(), call('Write', { file_path: path.join(d, 'index.test.js'), content: "test('dos', () => {})" }), call('Bash', { command: 'node index.test.js' }, 'AssertionError', true), call('Edit', { file_path: path.join(d, 'index.js'), old_string: '1', new_string: '2' }), call('Bash', { command: 'node index.test.js' })]);
+  assert.deepEqual(rows(d)['test (full)'], ['node --test', 'to confirm']); assert.equal(rows(d)['test model'][0], 'index.test.js');
+});
+
+test('25: a test removed and not committed yet does not stop the card', () => {
+  const d = repo({ ...APP, 'old.test.mjs': GREEN }); fs.rmSync(path.join(d, 'old.test.mjs'));
+  prepare(d, { run: false }); assert.equal(rows(d)['test model'][0], 'a.test.mjs');
+});

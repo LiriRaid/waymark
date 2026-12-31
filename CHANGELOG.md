@@ -35,6 +35,7 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **A like task starts from the one that came out right (ADR 0107).** A finished task leaves its recipe: how it was left, what you corrected and how it was fixed, its proofs. The next task of the same kind begins from it, and its plan says what is equal, different and new. From another of your projects only the way of doing it travels, never its code, files or names.
 - **What repeats becomes a skill (ADR 0107).** Waymark now counts kinds of task, not runs of commands, and proposes the skill already written: for the project, or for all of yours when it repeats in several. It is written with your yes, and `waymark recipes` says later what it gave.
 - **A small change has a short path (ADR 0104).** Read, change with its plan and its test, check, close. Waymark makes the project's memory by itself, its weekly check waits until the task is done, the commits are listed and your "sí" makes them, and the browser opens only if you ask.
+- **The same routine in any repository, seen in real sessions (ADR 0115).** A small task sees its test fail before the change, and the close says so when nobody saw it. Your project's memory is born with the commands its manifest declares, so the second task does not look for them. With no dependencies installed, what could not run is said with its reason instead of as something left to do. And "necesito tres cosas" is taken as the medium task it is.
 - **With and without Waymark, measured (ADR 0103).** In small tasks both ways get it right and Waymark costs about twice as much; before the short path it was almost five times. The README says it with its limits.
 
 - **An idea from another repository, without its name (ADR 0108).** When you ask your agent to look at a repository, it writes the idea your project's way and tells you in the chat what it read; the source is not named in code, documents, commits or pull requests unless you say so. Waymark reads the commit and names the line. To copy code as it is, the agent stops, says the license, and you decide.
@@ -55,6 +56,8 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - `waymark report` stopped with an error on real records: it read the testigos in the form of the older ones.
 - A task whose changes were made by the shell and committed in the same turn was recorded with no files, so its tests, its checks and its review were not judged.
 - The test, its failure, the change and its pass in one shell command were read as one failed run.
+- A test whose first run came after a change made by the shell was recorded as seen failing.
+- `waymark prepare` stopped with an error when a test had been removed and not committed yet.
 - A correction after the close (T1b) replaced the title of its task's order, what had changed, the proof and what was learned. It adds to them now, and an order opened with the letter joins the one of its task instead of staying open.
 - A correction was asked for the points its task had already answered, a decision written under "Qué cambió" was not kept as one, and "Riesgo: ninguno grave" was read as a risk.
 - A correction in the same session opened an order of its own (T2), closed as the follow-up of its task (T1b), and left the first one open for ever. They are one order now.

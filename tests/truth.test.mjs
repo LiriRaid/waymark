@@ -503,6 +503,15 @@ test('one command holds the test, its red, the change and its green: the red is 
   assert.equal(oneCommand(ONE, `${NODE_RED}\n✖ failing tests:\n✖ otra (1ms)`).tests.failed.length, 1, 'its summary was cut, its failure was not');
   assert.equal(oneCommand(ONE, `${NODE_RED}\nsrc/a.ts(1,2): error TS2322: x\n${NODE_GREEN}`).tests.failed.length, 1, 'a type error between the two runs is of nobody known: it stays');
 });
+test('a test written first and seen only in green, because the shell changed the code before its first run, was not seen failing', () => {
+  const SPEC_NEW = "import { test } from 'node:test';\ntest('multiplica', () => {});\n", green = 'ℹ pass 1\nℹ fail 0';
+  const go = (...calls) => judge([...opening(1), ...run('Write', { file_path: TESTED, content: SPEC_NEW }), ...calls.flatMap(([c, out, error]) => sh(c, { out, error }))], { ...inRepo, gitChanged: [FILE, TESTED] }).observed.tests;
+  const fix = "sed -i 's/i.price/i.price * i.qty/' src/orders.service.mjs";
+  assert.equal(go([`${fix} && node --test src/orders.service.test.mjs`, green]).red, false, 'the change and the only run in one command');
+  assert.equal(go([fix, ''], ['node --test src/orders.service.test.mjs', green]).red, false, 'or in two');
+  assert.equal(go(['node --test src/orders.service.test.mjs', 'ℹ pass 0\nℹ fail 1', true], [fix, ''], ['node --test src/orders.service.test.mjs', green]).red, true, 'counter-example: it ran before the change');
+  assert.equal(go(["sed -i 's/a/b/' README.md", ''], ['node --test src/orders.service.test.mjs', green]).red, true, 'a document is not the code it tests');
+});
 test('a spec changed by sed -i counts as written there, and a document written after the last run is no code after it', () => {
   const change = "sed -i 's/Pan 2/Pan 2.00/' src/orders.service.test.mjs\nnode --test 2>&1 | grep -E '^(✖|ℹ (pass|fail))'\nsed -i 's/round/format/' src/orders.service.mjs\n";
   const red = '✖ lista (1ms)\nℹ pass 1\nℹ fail 1\n✖ failing tests:\n✖ lista (1ms)', green = 'ℹ pass 2\nℹ fail 0';

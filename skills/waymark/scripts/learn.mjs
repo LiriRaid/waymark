@@ -13,6 +13,8 @@ import { shellRuns } from './runs.mjs';
 import { saveRecipes, families, made, measure } from './recipes.mjs';
 import { incidents } from './incidents.mjs';
 import { read } from './lib/fs.mjs';
+import { fillDeclared } from './lib/declared.mjs';
+import { gateTable } from './lib/card.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const words = (s) => [...String(s).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
@@ -243,6 +245,7 @@ export function learn(home, rec, records, now = new Date()) {
   if (!home?.dir || home.legacy || !rec?.id || rec.kind === 'Q' || !fs.existsSync(home.memory)) return false;
   const text = fs.readFileSync(home.memory, 'utf8');
   let next = learnEyes(learnGates(text, rec, now.toLocaleDateString('sv')), rec, now.toLocaleDateString('sv'));
+  try { if (rec.observed?.tests?.specsChanged?.length && gateTable(next).get('test (full)')?.cmd === '') next = fillDeclared(next, home.root); } catch {} // the first test of a project
   next = learnPlacement(learnAreas(next, rec, home.root), now.toLocaleDateString('sv'));
   try { saveRecipes(home, records); next = learnProcedures(next, families(home)); } catch {} // the store is a help: a task closes without it
   if (next === text) return false;

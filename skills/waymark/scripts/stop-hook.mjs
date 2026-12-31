@@ -49,6 +49,7 @@ import { saveLearned, saveQuestion, engramInput } from './engram.mjs';
 import { softCapLine } from './rule0-hook.mjs';
 import { noteGrowth } from './lib/growth.mjs';
 import { pointsOf } from './lib/ask.mjs';
+import { noDeps } from './lib/declared.mjs';
 import { packedFiles, packedAny, procDelivered, procLate, procHistory } from './lib/packed.mjs';
 import { tagLatency } from './lib/latency.mjs';
 import { commitSignatures } from './verify.mjs';
@@ -75,6 +76,7 @@ import { commentOnlyEdit } from './lib/comments.mjs';
 
 let projectRoot = ''; // the folder the turn's agent works in (cierreGaps sets it), so a checkout under a scratch place still counts
 const exempt = (file) => exemptPath(file, projectRoot);
+const NO_DEPS = 'no (aquí no se puede: las dependencias no están instaladas)';
 const EDITS = /^(Edit|Write|MultiEdit|NotebookEdit)$/;
 const UI = /\.(html|css|scss|sass|less|tsx|jsx|vue|svelte|astro)$|\.component\.ts$/i;
 const NOT_CODE = /\.(md|mdx|txt|json|ya?ml|toml|ini|env|lock|csv|svg|png|jpe?g|gif|example|sample|dist)$|(?:^|[\\/])\.(?:git(?:ignore|attributes|keep)|editorconfig|nvmrc|npmrc|prettierignore|eslintignore|dockerignore)$/i; // a repository's own dotfiles run nothing; .env.example, .env.sample, config.dist: placeholders, not code
@@ -566,7 +568,8 @@ function observeTurn(S) {
   // after it was written; with code changed before it, that run must fail. A spec that only adjusts setup or mocks (a
   // refactor) only has to pass. A spec the shell wrote (cat > x.spec.ts <<EOF … && npm test) counts as written there.
   // Config, scaffolding made by commands (`ng new`, installs) and the spec itself are not the code it tests.
-  const specEditable = (t) => !denied(t) && codeEdit(t) && !SPEC.test(path.basename(fileOf(t))) && !isBarrel(t); // a barrel is no behavior: no spec fails before it
+  const shellCode = (t) => shell(t) && changesProject(cmdOf(t)) && ((FILE_WRITES.test(cmdOf(t)) && namedInScript(cmdOf(t))) || shellTargets(cmdOf(t)) || []).some((f) => !SPEC.test(path.basename(f)) && !NOT_CODE.test(f) && !exempt(f) && /\.\w+$/.test(f)); // `sed -i … src/total.js` is a change of code as an edit is
+  const specEditable = (t) => !denied(t) && ((codeEdit(t) && !SPEC.test(path.basename(fileOf(t))) && !isBarrel(t)) || shellCode(t)); // a barrel is no behavior: no spec fails before it
   const cases = (s) => (String(s || '').match(CASES) || []).length;
   const shellSpecs = (t) => (shell(t) ? [...cmdOf(t).matchAll(/(?:>>?|\btee(?:\s+-a)?)\s*["']?([^\s"'<>|;&]+)/g)].map((m) => m[1]).concat(FILE_WRITES.test(cmdOf(t)) ? namedInScript(cmdOf(t)) || [] : [], shellRuns(cmdOf(t)).filter((p) => /^\s*(?:sed|perl)\s/.test(p.text) && changesProject(p.text)).flatMap((p) => shellTargets(p.text) || [])).filter((f) => SPEC.test(path.basename(f))) : []); // a script that edits specs names them in its strings
   const specWrites = new Map(); // spec basename → { at: first write, adds: cases added }
@@ -971,6 +974,8 @@ function gateWitness(S) {
     else if (redTests.length) gate.push(`a test after the last code change failed (${redTests.join(' | ').slice(0, 700)}): fix it and run it again, or write "no comprobado (<why>)" if the failure is not this task's`);
   }
   if (lastSpec >= 0 && !observed.tests.ranAfterLastSpec) gate.push('a spec changed after the last test run: run that spec again');
+  // nothing of the project can run on this machine: said with its reason, never as something the task left undone. A check that did run and failed stays.
+  if (ctx.noDeps && gate.length && !redTests.length && observed.gate?.by !== 'agent') { excepted.gate ||= NO_DEPS; gate.length = 0; }
   return { gate, redTests };
 }
 
@@ -1167,6 +1172,7 @@ const WITNESS = {
     const targets = ran.flatMap((t) => testTargets(cmdOf(t))), left = affected.filter((f) => !targets.some((x) => covers(x, f)));
     if (!left.length) return [];
     const root = S.ctx.root || '', only = left.map((f) => path.relative(root, f).replace(/\\/g, '/')), cmd = S.ctx.related?.(S.logic.filter((f) => !SPEC.test(path.basename(f))).map((f) => path.relative(root, f).replace(/\\/g, '/')));
+    if (S.ctx.noDeps && !ran.length) return (excepted.affected = testsNo || NO_DEPS, []);
     return testsNo ? (excepted.affected = testsNo, []) : [`the affected tests did not run after the last code change: ${only.slice(0, 5).join(', ')}${only.length > 5 ? ` (+${only.length - 5}, all by \`W affected\`)` : ''}${cmd ? `; run ${cmd}` : ''}`];
   },
   red: (S) => {
@@ -1633,6 +1639,7 @@ function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quic
   // ADR 0068: the hook runs no typecheck of its own (an 8 to 40 s wait on every close): the task runs its gate, and a gate that never ran is ⚠ (not finished), never skipped for its time
   ctx.noBuild = buildNone(home.memory, home.root);
   ctx.testsBroken = testsBroken(home.memory);
+  ctx.noDeps = noDeps(home.root);
   try { const card = fs.readFileSync(home.memory, 'utf8'); ctx.noTests = noTests(card); ctx.baseline = baselineFiles(card); } catch {}
   ctx.quick = quick;
   try { ctx.legacy = legacyStack(home.root, fs.existsSync(home.memory) ? fs.readFileSync(home.memory, 'utf8') : ''); } catch {} // a framework under its legacy major, or a runtime row older than the machine's

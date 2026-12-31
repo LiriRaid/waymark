@@ -30,6 +30,8 @@ test('1: changeLine names the level by the size of the ask: L1 for a clear chang
   assert.match(R0.changeLine('corrige el typo en README.md'), /route it as L1/);
   assert.match(R0.changeLine('agrega el campo en src/a.ts, src/b.ts y src/c.ts'), /route it as L1/);
   assert.match(R0.changeLine('agrega:\n- el campo\n- el filtro\n- el total'), /route it as L2/);
+  assert.match(R0.changeLine('En el carrito necesito tres cosas. Que sume la cantidad. Agrega un botón de quitar. Y que diga cuando está vacío.'), /route it as L2/, 'counted in prose');
+  assert.match(R0.changeLine('cambia el título: hay dos cosas en esa pantalla'), /route it as L1/);
   assert.match(R0.changeLine('refactoriza el módulo de pagos'), /route it as L3/);
   assert.equal(R0.changeLine('¿cómo funciona el guard?'), '');
 });

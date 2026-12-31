@@ -520,6 +520,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0112 · The whole chain, from an ask to the published version, and signed with no step for the user](docs/adr/0112-the-whole-chain-from-an-ask-to-the-published-version.md)
 - [0113 · A task is taken back without throwing the others away](docs/adr/0113-a-task-is-taken-back-without-throwing-the-others-away.md)
 - [0114 · A package is looked at before it is trusted, and nobody waits for it](docs/adr/0114-a-package-is-looked-at-before-it-is-trusted.md)
+- [0115 · A small task shows its test failing, and leaves its commands](docs/adr/0115-a-small-task-shows-its-test-failing-and-leaves-its-commands.md)
 <!-- adr-index:end -->
 
 ## Contributing back

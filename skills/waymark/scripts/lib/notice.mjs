@@ -40,12 +40,13 @@ export function closeNotice(rec, ev, { context = 0, ask = true, extras = [] } = 
   const steps = Object.entries(ev.steps || {}).sort(([a], [b]) => (FIRST.indexOf(a) + 1 || 99) - (FIRST.indexOf(b) + 1 || 99)), reasons = ev.reasons || {}, result = rec.outcome?.result || '';
   const left = steps.filter(([k, v]) => v === false || (v === 'exception' && !reasons[k])), marks = (f) => steps.filter(([k, v]) => f(v, k)).map(([k]) => labelOf(k));
   const good = steps.filter(([k, v]) => (v === true || v === 'warn') && !INNER.has(k)), cut = steps.some(([, v]) => v === 'na');
+  const seen = rec.observed?.tests, unseen = !!(seen?.notRed?.length || seen?.afterCode?.length); // a test that never failed without the change shows less, and it is said
   const state = cut ? 'cortada: no se evaluó' : /^bloqueado/.test(result) ? 'bloqueada' : /^parcial/.test(result) ? 'a medias' : left.length ? `terminada, con ${left.length} cosa${left.length > 1 ? 's' : ''} por completar` : 'completa';
   const by = String(ev.quotaBy || ''), pct = ev.quotaPct === null || ev.quotaPct === undefined ? '' : by.startsWith('measured') ? `${ev.quotaPct === 0 ? 'menos del 1' : `el ${String(ev.quotaPct).replace('.', ',')}`} % de tu ventana de 5 h (medido${by === 'measured:shared' ? `, con otra sesión activa${ev.quotaOwn !== undefined ? `; esta, cerca del ${ev.quotaOwn > 0 && ev.quotaOwn < 1 ? '1' : String(ev.quotaOwn).replace('.', ',')} %` : ''}` : ''})` : `cerca del ${String(ev.quotaPct).replace('.', ',')} % de tu ventana de 5 h (estimado)`;
   return [
     `Waymark · ${String(rec.id || '').replace(/^\d{4}-\d{2}-\d{2} · /, '')} · ${state}`,
     ...left.slice(0, 5).map(([k, v]) => `${v === false ? '✘' : '⚠'} Falta: ${detail(k, k === 'Decision' ? (rec.unresolved || []).join('\n') : rec.causes?.[k]) || HOW[k] || labelOf(k)}`), ...(left.length > 5 ? [`   y ${left.length - 5} más`] : []),
-    ...(good.length ? [good.map(([k]) => `✔ ${labelOf(k)}`).join('   ')] : []),
+    ...(good.length ? [good.map(([k]) => `✔ ${labelOf(k)}${k === 'Tests' && unseen ? ' (sin verla fallar antes)' : ''}`).join('   ')] : []),
     ...steps.filter(([k, v]) => v === 'exception' && reasons[k]).map(([k]) => `⚠ ${labelOf(k)}: ${String(reasons[k]).replace(/^[^(]*\((.*)\)$/, '$1').slice(0, 140)}`),
     ...(marks((v) => v === 'omitted').length ? [`Omitido por ti: ${marks((v) => v === 'omitted').join(', ')}`] : []),
     ...(ev.tokens ? [`${pad('Consumo')}${M(ev.tokens)} tokens${pct ? ` · ${pct}` : ''}`] : []),

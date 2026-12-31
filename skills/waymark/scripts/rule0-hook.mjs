@@ -279,7 +279,7 @@ export function siblingsLine(cwd, session, { now = Date.now(), stateFile = path.
 }
 // A request that asks for a change is no question (docs/adr/0062): the agent that routes it Q must re-route in the middle of the turn (21 of 247 real
 // tasks). Read from the prompt alone, by the verb that asks for the change; a plain question (how, why, what, where…) is left to the agent, and
-// "can you change…" is a request. The level: L3 for a refactor or a migration, L2 for three or more listed steps, else L1 (the files named say nothing, docs/adr/0086). The Q rule stays read-only.
+// "can you change…" is a request. The level: L3 for a refactor or a migration, L2 for three or more steps, listed or counted by the user, else L1 (the files named say nothing, docs/adr/0086). The Q rule stays read-only.
 const CHANGE_VERB = /(?<![\p{L}\p{N}])(?:crea[rn]?|agrega[rn]?|a[ñn]ade|a[ñn]adir|corrige|corregir|arregla[rn]?|cambia[rn]?|modifica[rn]?|implementa[rn]?|construye|construir|elimina[rn]?|borra[rn]?|quita[rn]?|renombra[rn]?|mueve|mover|refactoriza[rn]?|actualiza[rn]?|ajusta[rn]?|reemplaza[rn]?|migra[rn]?|instala[rn]?|documenta[rn]?|add|create|fix|change|update|implement|remove|delete|rename|refactor|build|replace|move|install|migrate|rewrite)(?![\p{L}\p{N}])/iu;
 const ASKS_ONLY = /^[\s¿?¡!"'«]*(?:qu[eé]|c[oó]mo|por\s*qu[eé]|d[oó]nde|cu[aá]l(?:es)?|cu[aá]ndo|cu[aá]nt[oa]s?|expl[ií]ca(?:me)?|dime|what|how|why|where|which|when|does|do|is|are|explain|tell\s+me)(?![\p{L}\p{N}])/iu;
 const POLITE = /(?<![\p{L}\p{N}])(?:puedes|podr[ií]as|podr[ií]a|can\s+you|could\s+you|would\s+you|please|por\s+favor)(?![\p{L}\p{N}])/iu;
@@ -293,7 +293,9 @@ export function asksChange(prompt) {
 }
 // "Agrega: 1. el total 2. el cupón 3. el recibo", numbered inside one line → how many numbers follow each other from 1.
 const inARow = (prompt) => { let n = 0; for (const m of String(prompt).matchAll(/(?:^|\s)(\d{1,2})[.)]\s+\S/g)) if (Number(m[1]) === n + 1) n++; return n; };
-const askedLevel = (prompt) => (!asksChange(prompt) ? 0 : BIG.test(prompt) ? 3 : Math.max((String(prompt).match(STEP) || []).length, inARow(prompt)) >= 3 ? 2 : 1);
+// "necesito tres cosas", "3 cambios:": the user counted them.
+const COUNTED = /(?<![\p{L}\p{N}])(?:necesito|quiero|quisiera|haz(?:me)?|son|van|i\s+(?:need|want))\s+(?:estas?\s+|estos\s+|these\s+)?(?:[3-9]|1\d|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|three|four|five|six|seven)\s+(?:cosas|cambios|puntos|arreglos|mejoras|things|changes|fixes)(?![\p{L}\p{N}])|^\s*(?:[3-9]|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|three|four|five|six)\s+(?:cosas|cambios|puntos|arreglos|mejoras|things|changes|fixes)(?![\p{L}\p{N}])/iu;
+const askedLevel = (prompt) => (!asksChange(prompt) ? 0 : BIG.test(prompt) ? 3 : Math.max((String(prompt).match(STEP) || []).length, inARow(prompt)) >= 3 || COUNTED.test(prompt) ? 2 : 1);
 export function changeLine(prompt) {
   const level = askedLevel(prompt);
   return !level ? '' : ` The request asks for a change: route it as L${level} (not Q; Q is read-only) and re-route if it grows.`;

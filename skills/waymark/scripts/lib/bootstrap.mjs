@@ -24,6 +24,7 @@ export async function bornMemory(home, ensureLocal, now = new Date()) {
     if (/^- Stack:\s*</m.test(now)) fs.writeFileSync(home.memory, now.replace(/^- Stack:\s*<[^\n]*$/m, () => `- Stack: ${named} (to confirm)`));
     syncIdentity(home.memory, s);
   } catch {}
+  try { const { fillDeclared } = await import('./declared.mjs'); fs.writeFileSync(home.memory, fillDeclared(read(home.memory), home.root)); } catch {}
   const index = path.join(waymarkHome(), 'projects.md'), rows = read(index);
   if (/^\|\s*Project\s*\|/m.test(rows) && !norm(rows).includes(norm(root)) && (!norm(root).startsWith(norm(os.tmpdir())) || norm(index).startsWith(norm(os.tmpdir())))) {
     const stack = read(home.memory).match(/^- Stack: ([^\n<]+)/m)?.[1].replace(/\s*\(to confirm\)\s*$/, '').replace(/\|/g, '/').trim() || 'to confirm';

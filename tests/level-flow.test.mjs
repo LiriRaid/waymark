@@ -99,7 +99,7 @@ test('a Cierre of a change with no commits suggested records the finding, and on
 
 test('the checklist handed at the first change says what each level owes', () => {
   const l1 = owedAtClose(['src/a.mjs'], 1), l2 = owedAtClose(['src/a.mjs'], 2), l3 = owedAtClose(['src/a.mjs'], 3);
-  assert.match(l1, /related tests/i);
+  assert.match(l1, /affected tests/i);
   assert.match(l1, /never the whole suite|not the whole suite/i);
   assert.doesNotMatch(l1, /T<n>\.1/);
   assert.match(l2, /\*\*T<n>\.1 · <title>\*\*/);

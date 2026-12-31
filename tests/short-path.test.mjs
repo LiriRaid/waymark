@@ -81,3 +81,12 @@ test('the commits of an L1 are listed and made on the user\'s "sí", with no win
 test('the departments look in the browser only when the user asks, as the rest of Waymark says', () => {
   for (const f of ['dept-frontend/SKILL.md', 'dept-ux-ui/SKILL.md', 'dept-qa/procedures.md']) { const s = read(ROOT, 'skills', f); assert.doesNotMatch(s, /automatic at the end of a seen change/, f); assert.match(s, /only when the user asks/, f); }
 });
+
+test('an L1 is asked to see its test fail before the change, in the same command, and the close says when nobody saw it', async () => {
+  assert.match(T.owedAtClose(['src/a.mjs'], 1), /write the test first[^.]*fail[^.]*change[^.]*pass/i); assert.match(T.owedAtClose(['src/a.mjs'], 1), /affected tests/);
+  assert.match(await turn(repo(), 'L1')('Skill', { skill: 'dept-backend', args: 'L1' }), /the test with its run: it fails/);
+  const { closeNotice } = await load('lib/notice.mjs'), rec = (tests) => ({ id: '2026-12-30 · T1', outcome: { result: 'hecho' }, observed: { tests } });
+  assert.match(closeNotice(rec({ red: false, notRed: ['a.test.mjs'] }), { steps: { Tests: true } }, { ask: false }), /✔ Pruebas \(sin verla fallar antes\)/);
+  assert.match(closeNotice(rec({ red: true, afterCode: ['a.test.mjs'] }), { steps: { Tests: true } }, { ask: false }), /✔ Pruebas \(sin verla fallar antes\)/);
+  assert.match(closeNotice(rec({ red: true }), { steps: { Tests: true } }, { ask: false }), /✔ Pruebas(?! \()/);
+});

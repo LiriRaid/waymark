@@ -22,7 +22,7 @@ export function gateTable(text) {
 export function prepareState(root, text = read(path.join(root, '.waymark', 'memory.md'))) {
   const t = gateTable(text), was = t.get('prepared')?.cmd;
   if (was) return was.includes(stamp(root)) ? 'ok' : 'stale';
-  return ['typecheck', 'test (full)', 'build'].some((g) => t.get(g)?.cmd) ? 'ok' : 'missing';
+  return ['typecheck', 'test (full)', 'build'].some((g) => t.get(g)?.cmd && t.get(g).verified !== 'to confirm') ? 'ok' : 'missing'; // declared by the manifest is not yet seen working
 }
 
 // The test files that failed before any task (the `baseline` row): their failures are not a task's.

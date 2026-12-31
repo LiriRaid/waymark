@@ -30,7 +30,12 @@ const frozen = (id) => card.criteria.flatMap((k) => k.checks).find((c) => c.id =
 const BEFORE = { ref: 'v2.0.17', fixedChars: 11815, perPromptChars: 245 };
 
 test('(a) the injection stays under the frozen caps (checks 8.2 and 8.3), and the replay shows the same tasks cheaper than under 2.0.17', () => {
-  const now = B.sizesAt('working');
+  // a project of its own, with a task closed and one open: the card of this repository changes with every task, and a cap on it would fail with no change of code
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-card-proj-')); temps.push(project);
+  spawnSync('git', ['init', '-q'], { cwd: project }); fs.mkdirSync(path.join(project, '.waymark'));
+  fs.writeFileSync(path.join(project, '.waymark', 'memory.md'), `# Project: tienda\n\n## Work in progress\n- ▶ [2026-12-30 · T4] falta el cupón en el recibo ← lo pidió el usuario; ▶2 recibo · 3 pantalla\n\n## Identity\n- Stack: NestJS 10 (confirmed 2026-12-01)\n- Architecture: modular (confirmed 2026-12-01)\n\n## Quality gates (verified commands)\n| Gate | Command | Verified |\n|---|---|---|\n| typecheck | \`pnpm run typecheck\` | 2026-12-30 · 9 s |\n| lint (changed files) | \`pnpm exec eslint <files>\` | 2026-12-30 |\n| test (related) | \`pnpm exec vitest related <files> --run\` | 2026-12-30 |\n| test (full) | \`pnpm run test\` | 2026-12-30 · 80 s |\n| build | \`pnpm run build\` | 2026-12-30 · 20 s |\n`);
+  fs.writeFileSync(path.join(project, '.waymark', 'provenance.jsonl'), `${JSON.stringify({ id: '2026-12-30 · T3', at: '2026-12-30T10:00:00Z', agent: 'claude', outcome: { result: 'hecho' }, cierre: '## Cierre · 2026-12-30 · T3\nResultado: hecho\nEvidencia: observada la suite\nAprendido: el total se redondea al final ← perdía un céntimo por línea' })}\n`);
+  const now = B.sizesAt('working', undefined, project);
   assert.ok(now.fixedChars <= frozen('8.2'), `fixed context ${now.fixedChars} > ${frozen('8.2')}`);
   assert.ok(now.perPromptChars <= frozen('8.3'), `per-prompt reminder ${now.perPromptChars} > ${frozen('8.3')}`);
   // the same recorded task replayed under each: 30 responses, the second of its session

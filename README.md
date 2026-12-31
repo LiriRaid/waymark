@@ -189,6 +189,7 @@ Run the same command over it: no need to uninstall first. It replaces the old sk
 | A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
 | Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |
 | Large tasks | subtasks, and each decision asked in a window | the plan first, by tasks and subtasks, with its decisions said; a plan that names a risk is judged before the code, and the close answers each point |
+| You have to leave | the task waited at its first question | from 2.0.25, "voy a salir, termina todo": it goes on alone, leaves ready what needs your yes, and hands you a whole delivery |
 
 From 2.0.24: one department, `dept-review`, decides how deep a plan, a decision or a finished change is judged; the look at the screen works with ego, your agent's own browser, Playwright, or the Chrome, Edge or Chromium you have; and `waymark doctor` tells you the state in plain words.
 
@@ -506,6 +507,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0107 · A finished task is the recipe of the next one, and one that repeats becomes a skill](docs/adr/0107-a-finished-task-is-the-recipe-of-the-next-one.md)
 - [0108 · An idea has no name, a new version is said until it is installed, and a reinstall puts everything back](docs/adr/0108-an-idea-has-no-name-a-new-version-is-said-until-it-is-installed-and-a-reinstall-puts-everything-back.md)
 - [0109 · A cut task goes on at the exact point](docs/adr/0109-a-cut-task-goes-on-at-the-exact-point.md)
+- [0110 · The work goes on while the user is away](docs/adr/0110-the-work-goes-on-while-the-user-is-away.md)
 <!-- adr-index:end -->
 
 ## Contributing back

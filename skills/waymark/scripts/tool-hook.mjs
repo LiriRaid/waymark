@@ -27,6 +27,8 @@ import { recordSpend, readQuota } from './statusline.mjs';
 import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { prepareState } from './lib/card.mjs';
 import { projectNames, othersOf, namesIn, sourcesIn, creditAllowed, sourceNames } from './lib/names.mjs';
+import { countWindow, irreversible, NO_WINDOW, onErrand, readErrand } from './lib/errand.mjs';
+export { onErrand }; // moved to lib/errand.mjs; kept for existing importers
 import { exactPoint, GOES_ON, lineOf, noteStep, readStep } from './lib/step.mjs';
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
@@ -508,6 +510,8 @@ export function permission(hook, agent) {
   const own = projectHome(project).root, related = () => [...confirmedRepos(memory()), ...allowedRepos(own)];
   const repoAsk = (root, lines) => { const text = checkRepo(root, own, lines, session, once, related()); return text && withNote({ soft: true, text, ask: ASK.repo(path.basename(root), path.basename(own)), grant: { kind: 'repo', project: own, repo: path.basename(root) } }); };
   if (c.command !== undefined) {
+    const errand = asks ? null : readErrand(session), what = errand && irreversible(c.command, errand.said); // nobody is there to undo it (docs/adr/0110)
+    if (what) return { text: `Waymark: the user is not there and this command ${what}: it cannot be undone, or it leaves the machine, and their words did not allow it. Leave it ready, with the exact command, under "Te espera".`, ask: '', grants: [] };
     const link = checkLink(c.command);
     if (link && (asks || !saidYes(turns(), /(?:enlaza|enlace|link)\b.*node_modules/i, /node_modules/i)) && enough({ soft: true, text: link, ask: ASK.link() })) return all();
     if (/\bgh(?:\.exe)?\s/.test(c.command)) { // the user's account and pull requests, and the project's rule of who opens them
@@ -608,8 +612,6 @@ export function walkAdvice(hook, agent) {
 // A call set aside where nobody can answer it now: the agent cannot ask (Codex, Cursor…) or the user left it an errand (docs/adr/0095). Only this call waits; the work goes on.
 const aside = (text) => `${text}\nOnly this call was set aside; nothing else stops. Write it down for the user as pending, with your recommendation, and go on with everything that does not depend on it.`;
 const goesOn = (text) => `${text}\nThis is told, not stopped: the call runs. If the user has not asked for it, say it in your reply and how to undo it.`;
-// The sessions whose user left and asked for the work to go on (~/.waymark/.errands.json, by session): no window is opened for them.
-export const onErrand = (session) => !!readJson(path.join(waymarkHome(), '.errands.json'), {})[session || 'unknown'];
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Recordar by the hook (docs/adr/0015): the first edit of each project file in a task gets that file's `pack` (what
@@ -750,7 +752,7 @@ function keepStep(hook, agent) {
     .map((f) => { const line = lineOf(f, i.old_string || i.edits?.[0]?.old_string || ''); return { file: path.relative(home.root, f).replace(/\\/g, '/'), ...(line ? { line } : {}) }; });
   if (!files.length && !check && c.files) return '';
   let warned, told = '';
-  if (agent.name === 'claude') try { const q = readQuota().latest, five = q?.five; if (five?.pct >= NEAR_LIMIT && five.resetsAt * 1000 > Date.now() && Date.now() - q.at < 1800000 && readStep(home.dir, id)?.warned !== five.resetsAt) { warned = five.resetsAt; told = `Waymark: the usage window is at ${Math.round(five.pct)} %. Finish the subtask in hand with its test and mark it in the order; do not open another before saying it to the user. If the session is cut, "continúa" goes on from this exact point, here or in another agent.`; } } catch {}
+  if (agent.name === 'claude') try { const q = readQuota().latest, five = q?.five; if (five?.pct >= NEAR_LIMIT && five.resetsAt * 1000 > Date.now() && Date.now() - q.at < 1800000 && readStep(home.dir, id)?.warned !== five.resetsAt) { warned = five.resetsAt; told = `Waymark: the usage window is at ${Math.round(five.pct)} %. Finish the subtask in hand with its test and mark it in the order; do not open another${onErrand(hook.session_id) ? ' until the delivery says what is done up to here' : ' before saying it to the user'}. If the session is cut, "continúa" goes on from this exact point, here or in another agent.`; } } catch {}
   noteStep(home.dir, id, { agent: agent.name, session: hook.session_id, files, ...(changes && !c.files && !check ? { command: c.command } : {}), ...(check ? { check: c.command } : {}), ...(warned ? { warned } : {}) });
   return told;
 }
@@ -892,6 +894,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         const c0 = agent.call(hook), wd = hook.cwd || process.cwd();
         if ((c0?.files || []).some((f) => /[\\/]\.waymark[\\/]/.test(path.resolve(wd, f))) || /\.waymark[\\/]/.test(c0?.command || '')) { const h = projectHome(wd); if (h.dir && !h.legacy && !fs.existsSync(path.join(h.dir, 'README.md')) && !norm(h.dir).startsWith(norm(waymarkHome()))) ensureLocal(h); }
       } catch (e) { logHookError('tool-hook local', e); }
+      if (!after && hook.tool_name === 'AskUserQuestion') { if (onErrand(hook.session_id)) { countWindow(hook.session_id); answer(agent, agent.out.deny(NO_WINDOW)); } return; }
       if (!after) {
         const asked = permission(hook, agent);
         // a shell change in another repo: its snapshot before the command runs, so the close sees what it changed there; also when a yes is what will run it

@@ -634,6 +634,14 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     if (r.error) console.log([`close: ${r.error}`, `Usage: ${W} close "<task ID>" --evidencia "<…>" --aprendido "<…>" --reason "<why>" [--result hecho] [--apply]`].join('\n'));
     else { if (apply) refreshTasks(projectHome(process.cwd()), true); console.log([`close ${apply ? 'written' : '(plan, nothing written)'}: ${r.id}`, r.cierre, ...(apply ? [] : ['Ask the user, then re-run with --apply'])].join('\n')); }
     process.exitCode = r.error ? 1 : 0;
+  } else if (sub === 'errand') { // the user left it in words the hook could not read by itself: the session with the newest open turn
+    const { startErrand, endErrand, readErrand, startText, deliveryFile } = await import('./lib/errand.mjs'), home = projectHome(process.cwd());
+    let open = {}; try { open = JSON.parse(fs.readFileSync(path.join(home.dir, 'open.json'), 'utf8')); } catch {}
+    const [session, o] = Object.entries(open).sort(([, a], [, b]) => Date.parse(b.at || 0) - Date.parse(a.at || 0))[0] || [];
+    if (!session) { console.log('errand: no open turn in this project'); process.exitCode = 1; }
+    else if (rest[0] === 'on') { startErrand(session, o.prompt); console.log(startText({ said: o.prompt, delivery: path.relative(home.root, deliveryFile(home.dir, o.goesOn && o.followUp ? o.followUp : o.next)).replace(/\\/g, '/') }).trim()); }
+    else if (rest[0] === 'off') { endErrand(session); console.log('errand: over'); }
+    else console.log(readErrand(session) ? `errand: on since ${new Date(readErrand(session).at).toLocaleString('sv')}` : 'errand: none');
   } else if (sub === 'orders') {
     const { openOrders, cleanCopy, orderFile, sharePref, setShare } = await import('./lib/order.mjs'), { openPlans, planLine } = await import('./lib/plan.mjs'), { projectNames, othersOf } = await import('./lib/names.mjs');
     const home = projectHome(process.cwd()), id = rest.join(' ').match(ID)?.[0] || null;

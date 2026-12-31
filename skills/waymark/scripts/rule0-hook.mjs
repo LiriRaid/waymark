@@ -22,6 +22,7 @@ import { quotaSaid } from './lib/notice.mjs';
 import { spawnSync } from 'node:child_process';
 import { sessionState, closingQuestions, inheritedRoute } from './transcript.mjs';
 import { browseAsked } from './lib/browse.mjs';
+import { backText, deliveryFile, endErrand, errandIn, HOLD_TEXT, MAYBE, readErrand, startErrand, startText } from './lib/errand.mjs';
 import { GOES_ON } from './lib/step.mjs';
 import { asksWhere, leftHalf, resumeText } from './lib/resume.mjs';
 import { openPlans } from './lib/plan.mjs';
@@ -32,8 +33,8 @@ import { changesProject } from './runs.mjs';
 import { commandFiles } from './tool-hook.mjs';
 import { stackLine, directBins } from './stack.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
-import { markStart } from './statusline.mjs';
-import { waymarkHome } from './lib/paths.mjs';
+import { markStart, readQuota } from './statusline.mjs';
+import { WAYMARK_CMD, waymarkHome } from './lib/paths.mjs';
 import { askLine, gatherLine, decidesLine, guessLine } from './lib/ask.mjs';
 import { contextLimit, growthOf, LIMIT } from './lib/growth.mjs';
 import { tagLatency } from './lib/latency.mjs';
@@ -389,6 +390,11 @@ export const NOTIFICATION_NOTE = 'Waymark: this message is a background task\'s 
 const GO = String.raw`(?:s[ií]|yes|yep|sure|ok(?:ay)?|vale|dale|claro|adelante|hazlo|h[aá]galo|perfecto|de\s+acuerdo|procede|go\s+ahead|do\s+it)`, SHORT_YES = new RegExp(String.raw`^\s*${GO}(?:[\s,.;]+${GO})*\s*[.!]*\s*$`, 'iu');
 export const yesLine = (prompt, reply) => (SHORT_YES.test(String(prompt || '')) && endsAsking(reply) ? ' This short yes answers how your last reply ended. If you proposed something, it accepts it with all its necessary steps: do them now, to the end, without asking for each one. Ask only for what the proposal did not say and is the user\'s (it cannot be undone, or it leaves the machine). If you only asked whether it works, it starts nothing new.' : '');
 
+// The usage window when most of it is spent, for an errand that may not fit in what is left. → { pct, at } or null
+function spentWindow(now = Date.now()) {
+  const q = readQuota().latest, five = q?.five;
+  return five?.pct >= 60 && five.resetsAt * 1000 > now && now - q.at < 1800000 ? { pct: Math.round(five.pct), at: new Date(five.resetsAt * 1000).toLocaleString('sv').slice(11, 16) } : null;
+}
 // The number of the task this session has open: the one of the order it goes on with, when it took one up.
 const idNow = (cwd, session) => { const o = openTurn(cwd, session); return o?.goesOn && o.followUp ? o.followUp : o?.next; };
 // The order of the task this session has open, as its last hook left it, or null.
@@ -472,14 +478,24 @@ export function reminder(hook, agent) {
   try { browse = browseLine(hook.prompt); } catch (e) { logHookError('rule0-hook browse', e); }
   try { change = !started ? changeLine(hook.prompt) : unclosed ? addedLine(hook.prompt, Number((String(goesOn && idNow(cwd, session)) || '').match(/T(\d+)/)?.[1] || String(ids).match(/ID: (?:new )?[^;.]*?T(\d+)/)?.[1]) || '<n>', orderNow(cwd, session)) : ''; } catch (e) { logHookError('rule0-hook added', e); } // a task in progress is routed already: only its first prompt is told
   // how to take what was said (docs/adr/0106): a list still being made comes before everything else, and no yes begins it
-  try { const gathering = gatherLine(hook.prompt, session); if (gathering) { change = gathering; go = ''; } else change += (started ? '' : askLine(hook.prompt)) + decidesLine(hook.prompt) + guessLine(hook.prompt); } catch (e) { logHookError('rule0-hook ask', e); }
+  try { const gathering = errandIn(hook.prompt) === 'hold' ? '' : gatherLine(hook.prompt, session); if (gathering) { change = gathering; go = ''; } else change += (started ? '' : askLine(hook.prompt)) + decidesLine(hook.prompt) + guessLine(hook.prompt); } catch (e) { logHookError('rule0-hook ask', e); }
+  // the user leaves and the work goes on, or is back (docs/adr/0110)
+  let errand = '';
+  try {
+    const sense = errandIn(hook.prompt), was = readErrand(session), h = projectHome(cwd), id = idNow(cwd, session) || keep.next, f = h.dir && id ? deliveryFile(h.dir, id) : '';
+    if (sense === 'on') { startErrand(session, hook.prompt); errand = startText({ said: hook.prompt, delivery: f ? path.relative(h.root, f).replace(/\\/g, '/') : 'its document', quota: agent.name === 'claude' ? spentWindow() : null }); }
+    else if (sense === 'hold') { endErrand(session); errand = HOLD_TEXT; }
+    else if (sense === 'maybe') errand = was ? '' : MAYBE(WAYMARK_CMD);
+    else if (was) { endErrand(session); const last = readRecords(h.log).filter((r) => r.id && r.session === session).at(-1), done = last && deliveryFile(h.dir, last.id), at = [done, f].find((x) => x && fs.existsSync(x)); errand = backText(at ? path.relative(h.root, at).replace(/\\/g, '/') : ''); }
+    if (readErrand(session)) cap = ''; // nobody is there to answer it
+  } catch (e) { logHookError('rule0-hook errand', e); }
   let quota = '';
   try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
   try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }
   // a version published while the session was open, or two hours after the last time it was said (docs/adr/0082, 0108): the hook tells the user, and the agent where that may not be seen
   let tell = '', saying = '';
-  try { if (!process.env.WAYMARK_NO_REFRESH && refreshDue()) startRefresh(); const notice = updateNotice(session); if (agent.tells) tell = notice; if (notice && !noticeSeen(agent)) saying = sayNotice(notice); } catch {}
-  const text = (st.openedWithWaymark ? short : full) + ids + saying + quota + go + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
+  try { if (!process.env.WAYMARK_NO_REFRESH && refreshDue()) startRefresh(); const notice = readErrand(session) ? '' : updateNotice(session); /* not in the middle of an errand: the next message brings it */ if (agent.tells) tell = notice; if (notice && !noticeSeen(agent)) saying = sayNotice(notice); } catch {}
+  const text = (st.openedWithWaymark ? short : full) + ids + saying + quota + go + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + errand + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
   // an agent whose prompt hook cannot add context (Cursor) keeps it for the turn's first tool result
   return agent.deferPrompt ? agent.deferPrompt(hook, text) : { ...agent.out.context('UserPromptSubmit', text), ...(tell ? agent.out.notice(tell) : {}) };
 }

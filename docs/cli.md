@@ -19,6 +19,7 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
 | `waymark resume` | Where the work of this project stands: the exact point of a task that was cut (file, line, what is half done), the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
 | `waymark orders` | The work orders with something left. `share "<task ID>"` shows the clean copy of one for your project, `--write` writes it |
+| `waymark errand` | Whether the open session is working while you are away. `on` and `off` start and end it; your agent runs them when your words need it |
 | `waymark prepare` | Once per project: finds its typecheck, lint, tests and build, runs each and writes in its memory what works, how long it takes and what already fails. `--no-run` only writes them |
 | `waymark affected [<file>…]` | The tests of what changed and of what uses it, and whether the whole suite is due |
 | `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits (30000) |

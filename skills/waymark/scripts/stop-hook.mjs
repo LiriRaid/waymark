@@ -61,6 +61,7 @@ import { healthNote } from './lib/health.mjs';
 import { norm, real, exemptPath, repoOf as nearestRepo, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { loadRisk, reviewRisk, raisedBy, editedLines } from './lib/risk.mjs';
 import { PLAN_FILE, judgementOf, judgementDue, judgementGaps } from './lib/plan.mjs';
+import { deliveryDue, deliveryFile, deliveryGaps, finishDelivery, readErrand } from './lib/errand.mjs';
 import { canon, writeOrder, joinOrder, adoptPlans, orderFile, sharePref, setShare, shareAnswer } from './lib/order.mjs';
 import { closeNotice, NEW_SESSION } from './lib/notice.mjs';
 export { closeNotice, NEW_SESSION };
@@ -1695,8 +1696,9 @@ export function owedNow(h, agent, running = '') {
   const now = shellRuns(running), runs = { suite: runsWholeSuite(running), build: now.some((p) => p.build) };
   const items = gaps.steps.filter((s) => s.applies && s.pass === false && OWED_NOW[s.id] && !runs[s.id]).map((s) => ({ id: s.id, text: OWED_NOW[s.id](gaps.S, s.why[0] || '') })).filter((x) => x.text);
   // once per project, at its first large task: whether its orders stay on this machine (docs/adr/0100). With no answer they are not shared, and the task closes the same
-  const share = Number(gaps.level) >= 2 && !shareAnswer(ctx.decisions) ? sharePref(home.memory) : 'no';
+  const away = readErrand(h.session_id), share = Number(gaps.level) >= 2 && !away && !shareAnswer(ctx.decisions) ? sharePref(home.memory) : 'no';
   if (items.length && share === null) items.push({ id: 'share', text: 'one question, only this once in the project, in your choice window: "¿Comparto las órdenes de trabajo con el proyecto?" · "No, solo en mi máquina (Recomendado)" · "Sí, en este proyecto" · "Solo esta tarea" (what it is: a clean copy in docs/ of what was asked, done, decided and proven; on a yes: `W orders share "<task ID>"` shows it, `--write` writes it, and it goes in the commit of the task)' });
+  if (deliveryDue(away, gaps.level)) try { const f = deliveryFile(home.dir, handedIds(cwd, h.session_id).next), lacks = deliveryGaps(f); if (lacks.length) items.push({ id: 'delivery', text: `the delivery for the user who is away, ${path.relative(home.root, f).replace(/\\/g, '/')}: ${lacks.length > 6 ? 'not written yet (form: waymark/templates/delivery.template.md)' : `it lacks ${lacks.map((x) => `"${x}"`).join(', ')}`}` }); } catch (e) { logHookError('stop-hook delivery', e); }
   if (share === 'yes') items.push({ id: 'copy', text: 'the copy of its work order for the project: `W orders share "<task ID>" --write`, in the commit of the task' });
   return { level: gaps.level, since: start, items };
 }
@@ -1836,6 +1838,16 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       try { // the task's work order, whole: its hash goes in the record, so a change made after shows (docs/adr/0100)
         if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const mine = openTurn(cwd, h.session_id)?.next; if (mine && mine.replace(/[a-z]$/, '') !== rec.id.replace(/[a-z]$/, '') && !records.some((r) => r.id === mine)) joinOrder(home.dir, mine, rec.id, [...(ctx.taskTexts || []), h.last_assistant_message || '']); /* a correction that opened an order of its own */ const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
       } catch (e) { logHookError('stop-hook order', e); }
+      let delivered = '';
+      try { // the errand of a user who was not there: how long it took, the windows nobody could answer, and its delivery (docs/adr/0110)
+        const e = readErrand(h.session_id);
+        if (e && home.dir && !home.legacy && rec.id) {
+          rec.errand = { at: new Date(e.at).toISOString(), minutes: Math.round((Date.now() - e.at) / 60000), windows: e.windows || 0 };
+          const f = deliveryFile(home.dir, rec.id), at = path.relative(home.root, f).replace(/\\/g, '/');
+          if (finishDelivery(home.dir, rec.id, e, { tokens: evaluation.tokens, by: orderBy(agent.name, ctx.inputs?.model) })) { const lacks = deliveryGaps(f); delivered = `Entrega: ${at}${lacks.length ? ` (le falta: ${lacks.join(', ')})` : ''}`; }
+          else if (deliveryDue(e, rec.level)) delivered = `Falta la entrega de lo hecho sin ti: ${at}`;
+        }
+      } catch (e) { logHookError('stop-hook errand', e); }
       try { const s = contextSpan(lines, since); noteGrowth(Number(rec.level), s.from, s.to); } catch (e) { logHookError('stop-hook growth', e); } // what a task of this level adds here, for the advice before the next one
       try { appendRecord(cwd, rec); clearStart(h.session_id); clearTaskStart(h.session_id); } catch (e) { logHookError('stop-hook record', e); }
       try { for (const { root, record } of touchedRepos(gaps.changed, home.root, rec, home.slug)) { appendRecord(root, record); refreshTasks(projectHome(root), true); } } catch (e) { logHookError('stop-hook touched', e); } // each other project it changed files in hears of it
@@ -1882,7 +1894,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const moved = gaps.renamed ? ` · registrada como ${rec.id}: ${gaps.renamed.why === 'offer' ? `el pedido no sigue ni rehace ${gaps.renamed.from.replace(/[a-z]$/, '')}` : `${gaps.renamed.from} no toca archivos de ${gaps.renamed.from.replace(/[a-z]$/, '')}`}` : '';
       let ask = true; // a Claude session the status line watches is measured: the close never asks its %
       try { ask = !(agent.name === 'claude' && watched(h.session_id)); } catch {}
-      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
+      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
     } catch (e) {
       logHookError('stop-hook', e);
       // a turn the hook could not judge leaves a record that says so, and the user sees it: never silence

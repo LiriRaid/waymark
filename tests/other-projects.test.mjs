@@ -15,8 +15,9 @@ fs.mkdirSync(home);
 process.env.WAYMARK_HOME = home;
 after(() => fs.rmSync(base, { recursive: true, force: true }));
 const { projectNames, namesIn, othersOf } = await import(`file://${SCRIPTS}/lib/names.mjs`);
-const { checkNames, isCommit } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
+const { checkNames, checkSource, isCommit } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
 
+const { parseLines } = await import(`file://${SCRIPTS}/transcript.mjs`);
 const row = (slug, dir) => `| ${slug} | ${dir} | web | x | — | ${dir}/.waymark/memory.md |`;
 fs.writeFileSync(path.join(home, 'projects.md'), ['| Project | Path | Stack | Purpose | Related to | Memory |', '|---|---|---|---|---|---|',
   '<!-- | <slug> | <absolute path> | x | y | z | w | -->', row('ZorroVentas-Chat', 'C:/w/zorro/ZorroVentas-Chat'), row('zorroventas-chat-api', 'C:/w/zorro/zorroventas-chat-api'), row('qx-starter', 'C:/w/qx-starter'), row('landing', 'C:/w/landing')].join('\n'));
@@ -111,8 +112,40 @@ test('20: a search for the words "git commit" is no commit', () => {
   for (const c of ['git commit -m x', 'cd a && git commit -m "a | b"', 'git -c "user.name=a b" commit -m x', 'X=1 git commit', 'bash -c "git commit -m x"', '(git commit -m x)']) assert.equal(isCommit(c), true, c);
 });
 
+const talk = (d, ...turns) => { const f = path.join(base, `talk-${++n}.jsonl`); fs.writeFileSync(f, turns.map((t, i) => JSON.stringify(typeof t === 'string' ? { type: 'user', uuid: `u${i}`, message: { role: 'user', content: t } } : { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `t${i}`, name: 'Bash', input: t }] } })).join('\n') + '\n'); return f; };
+const commit = (d, transcript, command = 'git commit -am "feat: x"') => { const b = bash(d, command); return checkSource(b.call, b.hook, () => parseLines(fs.readFileSync(transcript, 'utf8'))); };
+
+test('6: a commit that names the repository the user asked to look at is told, however it was named: a link, a clone, the message', () => {
+  const link = 'mira https://github.com/acme-labs/zumbador y toma la idea de su cola';
+  for (const [text, message] of [['// idea de Zumbador', 'feat: x'], ['ver https://github.com/acme-labs/zumbador', 'feat: x'], ['// una cola', 'feat: cola como en acme-labs/zumbador']]) {
+    const d = repo(); write(d, 'a.md', `uno\n${text}\n`);
+    assert.match(commit(d, talk(d, link), `git commit -am "${message}"`) || '', /zumbador[^]*license/i, text);
+  }
+  const d = repo(); write(d, 'a.md', 'uno\n// as in zumbador\n');
+  assert.match(commit(d, talk(d, 'busca un repo con colas y toma la idea', { command: 'git clone --depth 1 https://github.com/acme-labs/zumbador.git /tmp/z' })) || '', /a\.md:2/, 'the agent cloned it');
+  assert.match(commit(d, talk(d, 'busca un repo con colas', { command: 'gh repo clone acme-labs/zumbador' })) || '', /a\.md:2/);
+});
+
+test('6: it is quiet when the name is not a debt: the user allows it, a dependency, its own remote, a name the project already uses, an issue link, the idea alone', () => {
+  const link = 'mira https://github.com/acme-labs/zumbador y toma la idea', named = 'uno\n// as in zumbador\n';
+  let d = repo(); write(d, 'a.md', named);
+  assert.equal(commit(d, talk(d, `${link}, y cita la fuente en el comentario`)), null, 'the user allows it');
+  assert.match(commit(d, talk(d, `${link}, pero no cites la fuente`)) || '', /zumbador/, 'a no is no yes');
+  assert.equal(commit(d, talk(d, 'arregla https://github.com/acme-labs/zumbador/issues/12')), null, 'an issue is no source');
+  assert.equal(commit(d, talk(d, 'arregla el botón')), null);
+  git(d, 'remote', 'add', 'origin', 'git@github.com:acme-labs/zumbador.git');
+  assert.equal(commit(d, talk(d, link)), null, 'its own remote');
+  d = repo(); write(d, 'package.json', '{"dependencies":{"zumbador":"1.0.0"}}'); write(d, 'a.md', "import z from 'zumbador';\n"); git(d, 'add', '-A');
+  assert.equal(commit(d, talk(d, link)), null, 'a dependency has to be named');
+  d = repo(); write(d, 'b.md', 'zumbador\n'); git(d, 'add', '-A'); git(d, 'commit', '-qm', 'b'); write(d, 'a.md', named);
+  assert.equal(commit(d, talk(d, link)), null, 'the project names it already');
+  d = repo(); write(d, 'a.md', 'uno\n// una cola con espera\n');
+  assert.equal(commit(d, talk(d, link)), null, 'the idea alone');
+});
+
 test('20: the rule is in the block every agent reads', () => {
   const block = fs.readFileSync(path.join(SCRIPTS, '..', 'templates', 'instructions.md'), 'utf8');
   assert.match(block, /\*\*Other projects\*\*[^\n]*never named[^\n]*un proyecto ya trabajado/);
+  assert.match(block, /its idea, written this project's way[^\n]*license[^\n]*the user decides/, '6: an idea is taken; code as it is, is asked');
   assert.ok(block.length <= 6500, `${block.length}`);
 });

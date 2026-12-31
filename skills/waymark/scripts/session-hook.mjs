@@ -290,7 +290,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     // an agent with no instructions file of its own (Cursor): the Rule 0 block comes first, never cut by the cap
     try { if (agent.ruleInCard && !guest) text = instructionsBlock() + (text ? '\n\n' + text : ''); } catch {}
     let tell = '';
-    try { if (agent.tells) tell = updateNotice(sessionId); } catch {} // said to the user by the hook, where the agent shows it
+    try { const notice = updateNotice(sessionId); if (agent.tells) tell = notice; } catch {} // said to the user by the hook, where the agent shows it
     if (text) answer(agent, { ...agent.out.context('SessionStart', text), ...(tell ? agent.out.notice(tell) : {}) });
   };
   readStdin((text) => { input = text; emit(); }, { idle: 1500 });

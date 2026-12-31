@@ -210,7 +210,7 @@ function agents(list = found()) {
   const fresh = list.filter((a) => !a.connected && a.path && !a.shares); // an instructions file to write the block in
   const stale = fresh.filter((a) => a.full && /waymark:(pointer|begin)/.test(read(a.path)));
   if (stale.length === fresh.length && stale.length) return `connect: ${stale.map((a) => a.name).join(', ')} run${stale.length > 1 ? '' : 's'} Waymark's hooks but ${stale.length > 1 ? 'have' : 'has'} the pointer or an older Rule 0 block in ${stale.map((a) => a.path.replace(/\\/g, '/')).join(', ')}: offer to write the current block: node "${script('connect-agents.mjs')}" --apply`;
-  return fresh.length ? `connect: other agents not connected to the project memory: ${fresh.map((a) => `${a.name} (${a.path.replace(/\\/g, '/')}${a.guestOf.length ? `; ${a.guestOf.join(', ')} governs it: Waymark joins as its guest` : ''})`).join(', ')}. One marked line in each one's instructions file so it reads .waymark/tasks.md first: node "${script('connect-agents.mjs')}" shows the plan, --apply on yes (backup first).` : '';
+  return fresh.length ? `connect: other agents not connected to the project memory: ${fresh.map((a) => `${a.name} (${a.path.replace(/\\/g, '/')}${a.guestOf.length ? `; ${a.guestOf.join(', ')} governs it: Waymark joins as its guest` : ''})`).join(', ')}. One marked line in each one's instructions file so it reads .waymark/tasks.md first: node "${script('connect-agents.mjs')}" shows the plan, --apply on yes (backup first). One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.` : '';
 }
 
 // Agents on this machine whose hooks do not run Waymark (Claude Code when its folder exists, and every agent connect-agents
@@ -219,7 +219,7 @@ export function hookless(list = found()) {
   if (orchestrated()) return '';
   const have = new Set(registered().map((r) => r.agent));
   const missing = [...(fs.existsSync(claudeDir()) ? [{ name: 'Claude Code', key: 'claude' }] : []), ...list.filter((a) => a.adapter)].filter((a) => !have.has(a.key));
-  return missing.length ? `hooks: ${missing.map((a) => `${a.name} (--agent ${a.key})`).join(', ')} on this machine without Waymark's hooks: tasks there are neither recorded nor checked. Offer each: node "${script('install-hooks.mjs')}" --agent <agent> shows its plan, --apply on yes.` : '';
+  return missing.length ? `hooks: ${missing.map((a) => `${a.name} (--agent ${a.key})`).join(', ')} on this machine without Waymark's hooks: tasks there are neither recorded nor checked. Offer each: node "${script('install-hooks.mjs')}" --agent <agent> shows its plan, --apply on yes. One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.` : '';
 }
 const orchestrated = () => ['guest', 'skills-only', 'other-leads'].includes(read(path.join(HOME(), 'coexistence.md')).match(/^Mode:\s*(\S+)/m)?.[1]);
 
@@ -232,9 +232,9 @@ export function adapterless(all = found()) {
   const label = (a) => (a.unknown ? `${a.name} (unknown: ${a.signals.join(', ')})` : `${a.name} (${a.dir.replace(/\\/g, '/')})`);
   // an agent that cannot technically carry the chain yet (agents.json `soon`) is told with its reason; there is no adapter to draft for it (docs/adr/0048)
   const soon = list.filter((a) => a.soon), able = list.filter((a) => !a.soon);
-  const waiting = soon.length ? `agents: ${soon.map((a) => `${a.name} (${a.dir.replace(/\\/g, '/')})`).join(', ')} on this machine ${soon.length > 1 ? 'are' : 'is'} coming soon: ${soon.map((a) => `${a.name} ${a.soon}`).join('; ')}. Their tasks are neither recorded nor checked yet (the pointer still shows where the work stands).` : '';
+  const waiting = soon.length ? `agents: ${soon.map((a) => `${a.name} (${a.dir.replace(/\\/g, '/')})`).join(', ')} on this machine ${soon.length > 1 ? 'are' : 'is'} coming soon: ${soon.map((a) => `${a.name} ${a.soon}`).join('; ')}. Their tasks are neither recorded nor checked yet (the pointer still shows where the work stands). One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.` : '';
   if (!able.length) return waiting;
-  return `${waiting ? waiting + ' Also ' : 'agents: '}${able.map(label).join(', ')} on this machine with no Waymark adapter: their tasks are neither recorded nor checked (the pointer still shows where the work stands). Offer, one agent at a time, to draft its adapter with the user's yes: node "${script('waymark.mjs')}" adapter-new <agent> (from templates/agent-adapter.template.mjs and its documentation; it runs the conformance suite on the draft and installs only what passes). By hand: dept-devex procedures → Add an agent.`;
+  return `${waiting ? waiting + ' Also ' : 'agents: '}${able.map(label).join(', ')} on this machine with no Waymark adapter: their tasks are neither recorded nor checked (the pointer still shows where the work stands). Offer, one agent at a time, to draft its adapter with the user's yes: node "${script('waymark.mjs')}" adapter-new <agent> (from templates/agent-adapter.template.mjs and its documentation; it runs the conformance suite on the draft and installs only what passes). By hand: dept-devex procedures → Add an agent. One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.`;
 }
 
 // Project skills versioned in git under .claude/skills: the session hook leaves them there (moving them would change

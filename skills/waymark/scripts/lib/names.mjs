@@ -45,4 +45,25 @@ export function othersOf(root, memory = '', names = projectNames()) {
   const own = norm(root), related = String(memory).replace(/<!--[\s\S]*?-->/g, '').match(/^[ \t]*[-*]?[ \t]*Related projects?:[ \t]*([^\n]+)$/im)?.[1] || '';
   return names.filter((n) => !n.homes.some((h) => own === h || own.startsWith(`${h}/`)) && !n.re.test(String(root)) && !n.re.test(related));
 }
+// The repositories a session was asked to look at, for the idea and not for the name (docs/adr/0108): a link in the user's words, or one the agent cloned.
+// A link to an issue, a pull request or a release is no source. → ['owner/name']
+const LINK = /\b(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org)[/:]([\w.-]+)\/([\w.-]+)(\/(?:-\/)?(?:issues|pull|pulls|merge_requests|discussions|releases|actions|security)\b)?/gi;
+const CLONES = /\bgit\b[^\n;&|]*\sclone\s[^\n;&|]*|\bgh(?:\.exe)?\s+repo\s+clone\s+([\w.-]+\/[\w.-]+)/g;
+const slugsIn = (text) => [...String(text).matchAll(LINK)].filter((m) => !m[3]).map((m) => `${m[1]}/${m[2].replace(/\.git$|\.+$/i, '')}`);
+export function sourcesIn(asks, commands = []) {
+  const out = asks.flatMap(slugsIn);
+  for (const c of commands) for (const m of String(c).matchAll(CLONES)) out.push(...(m[1] ? [m[1]] : slugsIn(m[0])));
+  return [...new Set(out)];
+}
+// The user's words let the source be named ("cita la fuente", "you may credit it"); a no before the verb is no permission.
+const CREDIT = /(\b(?:no|sin|nunca|don't|do not|never|without)\s+(?:\S+\s+){0,2})?\b(?:cita(?:r|ndo)?|ac[r]?edita(?:r)?|menciona(?:r)?|nombra(?:r)?|enlaza(?:r)?|cite|credit|mention|link)\s+(?:to\s+)?(?:(?:a|la|el|al|su|the|its|that)\s+)*(?:fuente|repo(?:sitorio)?|origen|autor|source|repository|author)\b/gi;
+export const creditAllowed = (asks) => asks.some((t) => [...String(t).matchAll(CREDIT)].some((m) => !m[1]));
+// How each source may be written: owner/name always; the name alone when it is not made only of common words.
+export function sourceNames(slugs) {
+  return slugs.map((slug) => {
+    const name = slug.split('/')[1], parts = partsOf(name), alone = parts.join('').length >= 5 && !parts.every((p) => COMMON.has(p.toLowerCase()));
+    const full = new RegExp(`(?<![\\w.-])${escape(slug)}(?![\\w-])`, 'i'), bare = alone ? pattern(parts, name) : null;
+    return { name: slug, bare: alone ? name : '', re: { test: (t) => full.test(t) || !!bare?.test(t) } };
+  });
+}
 export const namesIn = (text, names) => names.filter((n) => n.re.test(String(text)));

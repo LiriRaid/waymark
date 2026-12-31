@@ -11,7 +11,7 @@
 // starts from (statusline.mjs), so the end-of-turn hook measures its %. Update checks, session size and offers live in
 // `waymark.mjs check` (docs/adr/0008). Remove it from the agent's settings to disable it.
 import fs from 'node:fs';
-import { updateNotice, refreshDue, startRefresh } from './lib/latest.mjs';
+import { updateNotice, refreshDue, startRefresh, noticeSeen, sayNotice } from './lib/latest.mjs';
 import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -462,11 +462,11 @@ export function reminder(hook, agent) {
   let quota = '';
   try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
   try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }
-  const text = (st.openedWithWaymark ? short : full) + ids + quota + go + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
+  // a version published while the session was open, or two hours after the last time it was said (docs/adr/0082, 0108): the hook tells the user, and the agent where that may not be seen
+  let tell = '', saying = '';
+  try { if (!process.env.WAYMARK_NO_REFRESH && refreshDue()) startRefresh(); const notice = updateNotice(session); if (agent.tells) tell = notice; if (notice && !noticeSeen(agent)) saying = sayNotice(notice); } catch {}
+  const text = (st.openedWithWaymark ? short : full) + ids + saying + quota + go + change + browse + refuted + other + repo + (held?.line || '') + cap + owned + left + (where || prec) + (mode === 'waymark-leads' ? coexist : '') + agent.note(SKILLS_DIR);
   // an agent whose prompt hook cannot add context (Cursor) keeps it for the turn's first tool result
-  // a version published while the session was open: refreshed here too, and said to the user once (docs/adr/0082)
-  let tell = '';
-  try { if (!process.env.WAYMARK_NO_REFRESH && refreshDue()) startRefresh(); if (agent.tells) tell = updateNotice(session); } catch {}
   return agent.deferPrompt ? agent.deferPrompt(hook, text) : { ...agent.out.context('UserPromptSubmit', text), ...(tell ? agent.out.notice(tell) : {}) };
 }
 

@@ -48,7 +48,7 @@ test('the session card carries the notice in every session until the install is 
   assert.doesNotMatch(card(), /is published/, 'current: nothing');
 });
 
-test('the user hears it from the hook, not only the agent: once per session and version, at the start or at the next prompt when it came out later; an agent that shows no such text gets none', () => {
+test('the user hears it from the hook, not only the agent: at the start, at the next prompt when it came out later, and not again at once; an agent that shows no such text gets none', () => {
   const run = (script, session, agent) => JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, script), ...(agent ? ['--agent', agent] : [])], { input: JSON.stringify({ cwd: home, session_id: session, prompt: 'sigue' }), env: env(), encoding: 'utf8' }).stdout || '{}');
   put({ latest: '9.0.0', at: Date.now() });
   const first = run('session-hook.mjs', 'u-1');
@@ -63,6 +63,34 @@ test('the user hears it from the hook, not only the agent: once per session and 
   assert.equal(run('rule0-hook.mjs', 'u-2', 'codex').systemMessage, undefined, 'counter-example: only where the agent is known to show it');
   put({ latest: INSTALLED, at: Date.now() });
   assert.equal(run('session-hook.mjs', 'u-3').systemMessage, undefined, 'current: nothing');
+});
+
+test('it comes back every two hours while the install is behind, and stops once it is updated', () => {
+  const t0 = Date.now(), H = 3600000;
+  put({ latest: '9.0.0', at: t0 });
+  assert.match(L.updateNotice('long', INSTALLED, t0), /9\.0\.0/);
+  assert.equal(L.updateNotice('long', INSTALLED, t0 + 1.9 * H), '', 'not before two hours');
+  assert.match(L.updateNotice('long', INSTALLED, t0 + 2 * H), /9\.0\.0/, 'two hours later, the same session');
+  assert.equal(L.updateNotice('long', INSTALLED, t0 + 3 * H), '');
+  assert.match(L.updateNotice('long', INSTALLED, t0 + 4 * H), /9\.0\.0/);
+  assert.equal(L.updateNotice('long', '9.0.0', t0 + 9 * H), '', 'updated: silent');
+});
+
+test('where the hook\'s own message may not be seen, the agent says it: outside the terminal and in an agent with no message of its own, and at the same two hours', () => {
+  const run = (session, extra = {}, agent) => { const o = JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, 'rule0-hook.mjs'), ...(agent ? ['--agent', agent] : [])], { input: JSON.stringify({ cwd: home, session_id: session, prompt: 'sigue' }), env: env(extra), encoding: 'utf8' }).stdout || '{}'); return [o.systemMessage || '', o.hookSpecificOutput?.additionalContext || '']; };
+  put({ latest: '9.0.0', at: Date.now() });
+  const SAYS = /first line of your reply[^]*9\.0\.0/;
+  for (const surface of ['claude-desktop', 'claude-vscode']) { const [msg, ctx] = run(`v-${surface}`, { CLAUDE_CODE_ENTRYPOINT: surface }); assert.match(msg, /9\.0\.0/); assert.match(ctx, SAYS, surface); }
+  const [msg, ctx] = run('v-cli', { CLAUDE_CODE_ENTRYPOINT: 'cli' });
+  assert.match(msg, /9\.0\.0/); assert.doesNotMatch(ctx, SAYS, 'the terminal shows the message: it is not said twice');
+  assert.match(run('v-codex', {}, 'codex')[1], SAYS);
+  assert.doesNotMatch(run('v-codex', {}, 'codex')[1], SAYS, 'not at every prompt');
+});
+
+test('the terminal\'s status line keeps it in view while the install is behind', () => {
+  const line = () => spawnSync(process.execPath, [path.join(SCRIPTS, 'statusline.mjs')], { input: JSON.stringify({ session_id: 'sl' }), env: env(), encoding: 'utf8' }).stdout;
+  put({ latest: '9.0.0', at: Date.now() }); assert.match(line(), /Waymark 9\.0\.0: waymark update/);
+  put({ latest: INSTALLED, at: Date.now() }); assert.doesNotMatch(line(), /waymark update/);
 });
 
 test('refreshDue: due when there is no cache or it is older than two hours, not before', () => {

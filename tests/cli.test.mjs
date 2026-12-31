@@ -84,6 +84,32 @@ test('install for one agent writes its rules too, and only its; a skill folder t
   assert.deepEqual(fs.readdirSync(S.installedSkills()).filter((n) => n.startsWith('.')), []);
 });
 
+test('reinstall: cleans what Waymark wrote and puts back by itself what the user would have to: rules in their place, learned lines, Kiro in each project, what they hid, the agents that had it', async () => {
+  const proj = at('proj'), gone = at('gone'), g = (d, ...a) => spawnSync('git', a, { cwd: d }), K = await import(`file://${ROOT}/skills/waymark/scripts/kiro-workspace.mjs`), scripts = at('.agents', 'skills', 'waymark', 'scripts');
+  for (const d of [proj, gone]) { fs.mkdirSync(d); g(d, 'init', '-q'); K.applyWorkspace(K.planWorkspace(d, { scripts })); }
+  fs.rmSync(path.join(gone, '.kiro'), { recursive: true }); // the user took Waymark out of this one
+  fs.mkdirSync(at('.gemini'), { recursive: true }); fs.writeFileSync(at('.gemini', 'projects.json'), '{}'); // on the machine, never given Waymark
+  const claude = at('.claude', 'CLAUDE.md'), was = fs.readFileSync(claude, 'utf8'), block = was.match(/<!-- waymark:begin -->[^]*<!-- waymark:end -->/)[0];
+  fs.writeFileSync(claude, `# Lo mío arriba\n\n${block}\n\n# Lo mío abajo\n`);
+  const settings = at('.claude', 'settings.json'), s = JSON.parse(fs.readFileSync(settings, 'utf8')); s.hooks.Notification = [{ hooks: [{ type: 'command', command: 'node "/old/waymark/scripts/retired-hook.mjs"' }] }]; fs.writeFileSync(settings, JSON.stringify(s));
+  const manifest = at('.agents', 'skills', 'waymark', 'MANIFEST.json'), m = JSON.parse(fs.readFileSync(manifest, 'utf8')); m.files['retired-skill/SKILL.md'] = 'x'; fs.writeFileSync(manifest, JSON.stringify(m));
+  fs.mkdirSync(at('.agents', 'skills', 'retired-skill')); fs.writeFileSync(at('.agents', 'skills', 'retired-skill', 'SKILL.md'), 'old');
+  fs.writeFileSync(at('.waymark', 'skill-fit.json'), JSON.stringify({ skills: { x: 1 } }));
+  const r = await S.reinstall({ now: new Date(Date.now() + 240000) });
+  assert.deepEqual(r.failed, []);
+  assert.equal(fs.readFileSync(claude, 'utf8'), `# Lo mío arriba\n\n${block}\n\n# Lo mío abajo\n`, 'the rules, where they were');
+  const now = text('.claude', 'settings.json');
+  assert.doesNotMatch(now, /retired-hook/); assert.match(now, /echo mine/); assert.match(now, /stop-hook\.mjs/);
+  assert.match(text('.agents', 'skills', 'dept-qa', 'SKILL.md'), /a lesson of mine/); assert.equal(text('.agents', 'skills', 'dept-qa', 'mine.md'), 'mine');
+  assert.equal(fs.existsSync(at('.agents', 'skills', 'retired-skill')), false, 'a skill this version no longer has'); assert.ok(fs.existsSync(path.join(r.backup, 'skills', 'retired-skill', 'SKILL.md')));
+  assert.ok(fs.existsSync(at('.agents', 'skills', 'my-skill', 'SKILL.md')));
+  assert.match(fs.readFileSync(path.join(proj, '.kiro', 'steering', 'waymark.md'), 'utf8'), /waymark:begin/); assert.ok(fs.existsSync(path.join(proj, '.kiro', 'hooks', 'waymark-stop.kiro.hook')));
+  assert.match(fs.readFileSync(path.join(proj, '.git', 'info', 'exclude'), 'utf8'), /\/\.kiro\//); assert.equal(fs.existsSync(path.join(gone, '.kiro')), false);
+  assert.match(text('.codex', 'hooks.json'), /stop-hook/); assert.doesNotMatch(fs.existsSync(at('.gemini', 'settings.json')) ? text('.gemini', 'settings.json') : '', /waymark/, 'an agent that did not have it is not given it');
+  assert.ok(fs.existsSync(at('.waymark', 'skill-fit.json')) && text('.waymark', 'skill-fit.json').includes('"x"'), 'what the user hid stays hidden');
+  fs.rmSync(at('.waymark', 'skill-fit.json')); fs.rmSync(at('.gemini'), { recursive: true }); fs.writeFileSync(claude, was);
+});
+
 test('a framework that already governs an agent stops the install until the user says who leads', async () => {
   const file = at('.claude', 'CLAUDE.md'), was = fs.readFileSync(file, 'utf8');
   fs.writeFileSync(file, `${was}\n<!-- acme-orch:persona -->\n`);

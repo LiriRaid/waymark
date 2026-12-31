@@ -12,7 +12,7 @@ import { readStdin } from './lib/stdin.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText } from './transcript.mjs';
+import { currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText, asksIn } from './transcript.mjs';
 import { orderFile, readPlan } from './lib/order.mjs';
 import { riskOf } from './lib/plan.mjs';
 import { spokenHosts } from './lib/browse.mjs';
@@ -26,7 +26,7 @@ import { agentFrom, parseHook, answer } from './agents/index.mjs';
 import { recordSpend } from './statusline.mjs';
 import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { prepareState } from './lib/card.mjs';
-import { projectNames, othersOf, namesIn } from './lib/names.mjs';
+import { projectNames, othersOf, namesIn, sourcesIn, creditAllowed, sourceNames } from './lib/names.mjs';
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
 import { census, groupOf, judgeMove } from './convention.mjs';
@@ -88,6 +88,7 @@ function commitDir(command, cwd) {
 
 // Another project of the user named in this one (docs/adr/0093): said when a file is written, once per file and session, and again at the commit or the pull
 // request that would carry it out, with its line. Advice only: the call goes on, and the user may allow the name. → the advice, or null.
+const SOURCE_TAIL = 16 * 1024 * 1024; // how much of the session is read for the repositories it looked at; only at a commit or a pull request
 const OUT_TEXT = /\bgh(?:\.exe)?\s+(?:pr|issue|release)\s+(?:create|edit|comment)\b/;
 export function checkNames(c, hook, stateFile = path.join(process.env.WAYMARK_HOME || path.join(os.homedir(), '.waymark'), '.names-gate.json'), after = false) { // after: the call ran already (an agent whose context comes with the tool's result), so the commit is read from HEAD
   const cwd = hook.cwd || process.cwd(), command = c?.command, commits = command !== undefined && isCommit(command);
@@ -118,6 +119,25 @@ export function checkNames(c, hook, stateFile = path.join(process.env.WAYMARK_HO
   if (commits) for (const { file, line, text } of committedLines(command, dir, after)) say(text, `${file}:${line}`);
   say(String(command).slice(Math.max(0, String(command).search(commits ? /\bcommit\b/ : OUT_TEXT))), commits ? 'the message' : 'the text');
   return where.length ? `Waymark: this ${commits ? 'commit' : 'text'} names another project of the user: ${[...new Set(where)].join(', ')}. ${RULE} It goes through${commits ? '; correct the line and amend the commit (git commit --amend) before it is pushed' : '; edit it now'}.` : null;
+}
+// The repository the user asked to look at, named by a commit or a pull request (docs/adr/0108). Its idea is written this project's way and its name stays in
+// the chat, unless the user's words allow it. Quiet for what has to be named: the project's own remote, a dependency, a name the project already uses.
+const MANIFEST = /(?:^|\/)(?:package(?:-lock)?\.json|[\w.-]*lock[\w.-]*|pnpm-workspace\.yaml|requirements[\w.-]*\.txt|pyproject\.toml|go\.(?:mod|sum)|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(?:\.kts)?|[\w.-]+\.csproj|pubspec\.yaml|\.gitmodules)$/i;
+export function checkSource(c, hook, lines, after = false) {
+  const command = c?.command, commits = command !== undefined && isCommit(command);
+  if (command === undefined || (!commits && !OUT_TEXT.test(command))) return null;
+  const all = lines(), asks = asksIn(all), slugs = sourcesIn(asks, sessionTools(all).map((t) => t.input?.command).filter(Boolean));
+  if (!slugs.length || creditAllowed(asks)) return null;
+  const cwd = hook.cwd || process.cwd(), dir = commits ? commitDir(command, cwd) : cwd, git = (...a) => { const r = spawnSync('git', a, { cwd: dir, encoding: 'utf8', timeout: 5000 }); return r.status === 0 ? r.stdout : ''; };
+  const remotes = git('remote', '-v').toLowerCase();
+  let names = sourceNames(slugs.filter((s) => !remotes.includes(s.toLowerCase())));
+  if (!names.length) return null;
+  const added = commits ? committedLines(command, dir, after) : [], deps = added.filter((l) => MANIFEST.test(l.file)).map((l) => l.text).join('\n');
+  const text = String(command).slice(Math.max(0, String(command).search(commits ? /\bcommit\b/ : OUT_TEXT)));
+  const at = [...added.filter((l) => !MANIFEST.test(l.file)).map((l) => [`${l.file}:${l.line}`, l.text]), [commits ? 'the message' : 'the text', text]];
+  names = names.filter((n) => at.some(([, t]) => n.re.test(t)) && !n.re.test(deps) && !(n.bare && git('grep', '-liwF', '-e', n.bare, after ? 'HEAD~1' : 'HEAD')));
+  const where = [...new Set(names.flatMap((n) => at.filter(([, t]) => n.re.test(t)).map(([w]) => `${w} (${n.name})`)))].slice(0, 8);
+  return where.length ? `Waymark: this ${commits ? 'commit' : 'text'} names the repository that was looked at for an idea: ${where.join(', ')}. The idea is written this project's way and its source is not named or linked in code, documents, commits or pull requests, unless the user allows it in their words; tell it in the chat. If code was copied as it is, stop: say its license and what it obliges to cite, and the user decides. It goes through${commits ? '; correct it and amend the commit (git commit --amend) before it is pushed' : '; edit it now'}.` : null;
 }
 // The lines a commit adds → [{ file, line, text }]: what is staged, and with `git add` or `-a` in the same command what they will stage, a new file included.
 function committedLines(command, dir, after = false) {
@@ -859,7 +879,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         let chain = '';
         if (!after) try { chain = walkAdvice(hook, agent); } catch (e) { logHookError('tool-hook walk', e); }
         let named = '';
-        if (!after || !agent.preContext) try { named = checkNames(agent.call(hook), hook, undefined, after) || ''; } catch (e) { logHookError('tool-hook names', e); }
+        if (!after || !agent.preContext) try { named = checkNames(agent.call(hook), hook, undefined, after) || ''; named = [named, checkSource(agent.call(hook), hook, () => agent.read(hook, SOURCE_TAIL), after)].filter(Boolean).join('\n\n'); } catch (e) { logHookError('tool-hook names', e); }
         let delicate = '', owed = '';
         try { delicate = delicateAdvice(hook, agent); } catch (e) { logHookError('tool-hook delicate', e); }
         try { owed = await owedAdvice(hook, agent); } catch (e) { logHookError('tool-hook owed', e); }

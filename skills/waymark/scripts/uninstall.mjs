@@ -81,7 +81,7 @@ export function planUninstall() {
     const text = read(file);
     if (text === null || !/<!-- waymark:(begin|pointer) -->/.test(text)) continue;
     const next = stripWaymark(text);
-    steps.push({ agent, file, what: 'remove the Waymark block (the rest of the file stays)', write: () => fs.writeFileSync(file, next) });
+    steps.push({ agent, file, rules: true, what: 'remove the Waymark block (the rest of the file stays)', write: () => fs.writeFileSync(file, next) });
   }
   const skillFit = readJson(path.join(HOME(), 'skill-fit.json'));
   if (Object.keys(skillFit?.skills || {}).length || Object.keys(skillFit?.plugins || {}).length) steps.push({ run: [path.join(SCRIPTS, 'skill-fit.mjs'), '--restore'], what: 'skill-fit --restore: the skills and plugins it hid come back' });

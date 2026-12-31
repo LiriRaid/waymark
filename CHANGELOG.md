@@ -37,6 +37,11 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **A small change has a short path (ADR 0104).** Read, change with its plan and its test, check, close. Waymark makes the project's memory by itself, its weekly check waits until the task is done, the commits are listed and your "sí" makes them, and the browser opens only if you ask.
 - **With and without Waymark, measured (ADR 0103).** In small tasks both ways get it right and Waymark costs about twice as much; before the short path it was almost five times. The README says it with its limits.
 
+- **An idea from another repository, without its name (ADR 0108).** When you ask your agent to look at a repository, it writes the idea your project's way and tells you in the chat what it read; the source is not named in code, documents, commits or pull requests unless you say so. Waymark reads the commit and names the line. To copy code as it is, the agent stops, says the license, and you decide.
+- **A new version is said until you update (ADR 0108).** At the start of each session and every two hours of an open one, in the terminal, VS Code and the desktop app; in the terminal, also in the status line. It never waits for the network.
+- **`waymark reinstall` (ADR 0108).** Cleans what Waymark wrote and leaves it anew: your rules stay where they were, what your tasks taught is kept, each project of the Kiro IDE gets its files again, what you hid stays hidden, and only the agents that had Waymark get it.
+- **An agent you do not use is put aside once (ADR 0108):** `waymark connect --ignore <agent>`; `--use` brings it back.
+
 **Fixes**
 - `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.
 - A search for the words `git commit` was taken for a commit and asked for its trailer.

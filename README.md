@@ -184,8 +184,8 @@ Run the same command over it: no need to uninstall first. It replaces the old sk
 | | Up to 2.0.22 | From 2.0.23 |
 |---|---|---|
 | Install | ask an agent to follow `INSTALL.md` | one command, for every agent at once |
-| Update | a reinstall made by the agent, step by step | `waymark update` |
-| New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others |
+| Update | a reinstall made by the agent, step by step | `waymark update`; `waymark reinstall` cleans and leaves the same version anew |
+| New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others; from 2.0.25, again every two hours until you update |
 | A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
 | Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |
 | Large tasks | subtasks, and each decision asked in a window | the plan first, by tasks and subtasks, with its decisions said; a plan that names a risk is judged before the code, and the close answers each point |
@@ -504,6 +504,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0105 · The whole suite waits for nothing it can avoid](docs/adr/0105-the-whole-suite-waits-for-nothing-it-can-avoid.md)
 - [0106 · The ask is read whole and answered point by point](docs/adr/0106-the-ask-is-read-whole-and-answered-point-by-point.md)
 - [0107 · A finished task is the recipe of the next one, and one that repeats becomes a skill](docs/adr/0107-a-finished-task-is-the-recipe-of-the-next-one.md)
+- [0108 · An idea has no name, a new version is said until it is installed, and a reinstall puts everything back](docs/adr/0108-an-idea-has-no-name-a-new-version-is-said-until-it-is-installed-and-a-reinstall-puts-everything-back.md)
 <!-- adr-index:end -->
 
 ## Contributing back

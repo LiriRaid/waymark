@@ -169,6 +169,25 @@ export async function apply(p, { src = SRC, say = () => {}, now = new Date() } =
   return { ok: !failed.length, backup: bk, failed };
 }
 
+// The clean reinstall of INSTALL.md §12 (docs/adr/0108): what Waymark wrote goes first, then the install. Nothing is left for the user to put back: the rules
+// block is replaced where it is, what they hid stays hidden, only the agents that had Waymark get it, the learned lines are carried by `apply`, and each project
+// Kiro works in gets its files again. A skill this version no longer has goes to the backup.
+export async function reinstall({ say = () => {}, now = new Date(), pick = null } = {}) {
+  const dest = installedSkills(), U = await lib(SRC, 'uninstall.mjs'), K = await lib(SRC, 'kiro-workspace.mjs'), scripts = path.join(dest, 'waymark', 'scripts');
+  const steps = U.planUninstall().filter((s) => !s.rules && !s.run), had = [...new Set(steps.map((s) => s.agent))].filter((a) => a !== 'kiro-workspace');
+  const p = await plan({ pick: pick || (had.length ? had : null) });
+  if (p.blocked || p.unknown.length) return { ok: false, blocked: p.blocked || 'agents', backup: null, failed: [] };
+  const kiro = K.workspaces().filter((r) => { try { return K.planWorkspace(r, { scripts }).files.some((f) => f.state !== 'add'); } catch { return false; } });
+  const shipped = Object.keys(json(path.join(dest, 'waymark', 'MANIFEST.json'))?.files || {}).map((f) => f.split('/')).filter((f) => f.length > 1).map((f) => f[0]);
+  const retired = [...new Set(shipped)].filter((n) => !p.skills.includes(n) && fs.existsSync(path.join(dest, n, 'SKILL.md')) && !isLink(path.join(dest, n)));
+  U.applyUninstall(steps, now);
+  say('clean', true);
+  const r = await apply(p, { say, now });
+  for (const n of retired) { fs.cpSync(path.join(dest, n), path.join(r.backup, 'skills', n), { recursive: true }); fs.rmSync(path.join(dest, n), { recursive: true, force: true }); say(`retired skill: ${n}`, true); }
+  for (const root of kiro) try { K.applyWorkspace(K.planWorkspace(root, { scripts })); say(`Kiro: ${path.basename(root)}`, true); } catch (e) { say(`Kiro: ${root}`, false); r.failed.push({ step: `Kiro: ${root}`, out: e.message }); }
+  return { ...r, ok: !r.failed.length };
+}
+
 // Takes Waymark out: its hooks and blocks (uninstall.mjs backs each file up), then its skills and Claude Code's links to them. ~/.waymark stays.
 export function remove({ now = new Date() } = {}) {
   const dest = installedSkills(), names = skillsOf(SRC).filter((n) => fs.existsSync(path.join(dest, n)));

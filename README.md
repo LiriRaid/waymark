@@ -80,10 +80,16 @@ Waymark borrows ideas from software supply-chain work and claims none of its cer
 | [OpenSSF Scorecard](https://scorecard.dev) | Automated checks of an open-source repository's security practices | A different tool answering a different question. Waymark's own `scorecard` scores Waymark against its 13 criteria (ADR 0028); it is not an OpenSSF Scorecard result and says nothing about the project it runs in |
 | [SLSA](https://slsa.dev) | Levels of integrity for how an artifact was built, with provenance a build platform generates | The model for the idea of a record the hook computes instead of the agent declaring (ADR 0001, 0004). No SLSA level is claimed |
 | [in-toto](https://in-toto.io) | Attestations of the steps of a supply chain | `attest` exports one task as an in-toto Statement v1 with a predicate of Waymark's own (ADR 0027). What is signed and what is not is under "what it does not do" |
-| SBOM ([SPDX](https://spdx.dev), [CycloneDX](https://cyclonedx.org)) | An inventory of the components of a piece of software | Not an SBOM: the chain covers the work the agent does on your code, not your dependencies, which are `dept-security`'s job |
+| SBOM ([SPDX](https://spdx.dev), [CycloneDX](https://cyclonedx.org)) | An inventory of the components of a piece of software | Not an SBOM: the chain covers the work the agent does on your code, not the whole of your dependencies; of the packages your agent adds it keeps what was found (ADR 0114) |
 | [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final) (SP 800-218) | A set of secure software development practices | Some of what Waymark checks (a review where the risk is, no secret in the diff, sensitive paths guarded) is the kind of practice it names; no practice-by-practice mapping has been made, and none is claimed |
 
 None of this is a compliance claim.
+
+## Follow it, take it back, look at what comes in
+
+- `waymark trace T5` goes from what you asked to its decisions, commits, pull requests, tag and version on npm; `waymark trace v1.2.0`, `#12` or a commit comes back to the asks behind it (`docs/adr/0112`).
+- `waymark recall T5`, or "quita lo que hiciste en la T5", takes one task back with a new commit and leaves the others. First it shows what it touched, what was built on it, with file and line, and what git does not undo (`docs/adr/0113`).
+- A package your agent adds is looked at beside the work: that it exists, that it imitates no other, its known faults, license and age. Only its name and version go out (`docs/adr/0114`).
 
 ## Share what you learn: the pattern, not the case
 
@@ -511,6 +517,9 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0109 · A cut task goes on at the exact point](docs/adr/0109-a-cut-task-goes-on-at-the-exact-point.md)
 - [0110 · The work goes on while the user is away](docs/adr/0110-the-work-goes-on-while-the-user-is-away.md)
 - [0111 · People tell how it went, never what they built, and only with their yes](docs/adr/0111-people-tell-how-it-went-and-only-with-their-yes.md)
+- [0112 · The whole chain, from an ask to the published version, and signed with no step for the user](docs/adr/0112-the-whole-chain-from-an-ask-to-the-published-version.md)
+- [0113 · A task is taken back without throwing the others away](docs/adr/0113-a-task-is-taken-back-without-throwing-the-others-away.md)
+- [0114 · A package is looked at before it is trusted, and nobody waits for it](docs/adr/0114-a-package-is-looked-at-before-it-is-trusted.md)
 <!-- adr-index:end -->
 
 ## Contributing back

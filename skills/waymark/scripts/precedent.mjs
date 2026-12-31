@@ -114,6 +114,7 @@ const othersOf = (records, session) => (session ? records.filter((r) => r.sessio
 
 // What to hand over for an ask, or null: the best earlier task of another session above the minimum. { task, score, files, text, chars }
 export function precedentFor(prompt, records, minScore = minScoreFor(records.filter((r) => r.id && r.prompt && !r.kind).length), session = null) {
+  records = records.filter((r) => !r.recalled); // a task taken back is no example (docs/adr/0113)
   const query = queryOf(prompt, records, session); // "sigue con el punto 2" alone is one word; with its session's task it says what it continues
   if (process.env.WAYMARK_PRECEDENT === '0' || !tokens(prompt).length || tokens(query).length < 2) return null; // a bare "sí" or "ok" asks for nothing
   // the first of the three best that resembles the ask: a recent task with no word in common is ranked, never handed over

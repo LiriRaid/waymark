@@ -56,13 +56,13 @@ export function schemaReport(cwd) {
 }
 
 // The signatures of a log's anchors, summed up: { rows, signed: [rows], problems: [{ row, text }], unsignedBefore }. The anchors before the
-// first signed one are history from before signing was set up, not a gap; every one after it should be signed.
-export function anchorReport(cwd) {
+// first signed one are history from before signing was set up, not a gap; every task after it should be signed (a question is not).
+export function anchorReport(cwd, { last = 30 } = {}) {
   const home = projectHome(cwd), records = readRecords(home.log);
-  const rows = anchorStates(cwd, logId(logFile(cwd)), trust());
+  const rows = anchorStates(cwd, logId(logFile(cwd)), trust(), null, last);
   const first = rows.findIndex((r) => r.state !== 'unsigned'); // signing began at the first anchor that carries any signature line
   const task = (r) => records[r.n - 1]?.id || `record ${r.n}`;
-  const problems = rows.map((r, i) => ({ r, i })).filter(({ r, i }) => first >= 0 && i >= first && r.state !== 'signed').map(({ r }) => ({ row: r, text: `${task(r)}: ${say(r)}` }));
+  const problems = rows.map((r, i) => ({ r, i })).filter(({ r, i }) => first >= 0 && i >= first && !/^(?:signed|covered)$/.test(r.state) && (r.state !== 'unsigned' || r.kind || records[r.n - 1]?.id)).map(({ r }) => ({ row: r, text: `${task(r)}: ${say(r)}` }));
   return { rows, first, unsignedBefore: first < 0 ? rows.length : rows.slice(0, first).filter((r) => r.state === 'unsigned').length, problems };
 }
 
@@ -168,11 +168,11 @@ export function verify(cwd, args = [], { skillsDir = SKILLS } = {}) { // skillsD
     if (rr.differs) code = 1;
   } else if (!hasRemote(cwd)) lines.push('⚠ remote: no remote copy of the records (this repository has no remote): a rewrite of the repository, its notes and the log together could not be detected');
   const strict = args.includes('--require-signature') || args.includes('--require-signed'); // --require-signed: only the anchors and the attestation, not the release
-  const sigs = anchorReport(cwd);
+  const sigs = anchorReport(cwd, strict ? { last: Infinity } : {});
   if (sigs.rows.length) {
     const by = new Map();
     for (const r of sigs.rows.slice(Math.max(0, sigs.first))) by.set(sigs.first < 0 ? r.state : say(r), (by.get(sigs.first < 0 ? r.state : say(r)) || 0) + 1);
-    lines.push(sigs.first < 0 ? `anchors: ${sigs.rows.length} unsigned (no signing key was set up when they were made; "waymark.mjs sign" says how)`
+    lines.push(sigs.first < 0 ? `anchors: ${sigs.rows.length} unsigned (no signing key when they were made; "waymark.mjs sign" says how it is now)`
       : `anchors: ${[...by].map(([k, n]) => `${n} ${k}`).join(' · ')}${sigs.unsignedBefore ? ` · ${sigs.unsignedBefore} unsigned before signing began` : ''}`);
     for (const p of sigs.problems.slice(0, 5)) lines.push(`  ${p.row.state === 'bad' ? '✘' : '⚠'} ${p.text}`);
     if (sigs.problems.some((p) => p.row.state === 'bad')) code = 1; // a signature that does not match its anchor: the anchor or the signature was edited

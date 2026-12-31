@@ -4,7 +4,8 @@
 // waymark-anchor) and keeps the signature as a `kind: "sig"` line appended to the same notes ref; `attest --out` writes a
 // `.sig` next to the statement (namespace waymark-attestation). The hook never prompts for a passphrase: a locked key is
 // recorded as `locked` and `waymark.mjs sign --pending` signs those from the user's terminal. The key is never read here,
-// only handed to ssh-keygen by its path.
+// only handed to ssh-keygen by its path. With no key of the user's, the anchors are signed with one Waymark makes on this
+// machine (recordsKey, docs/adr/0112): no step for the user, and it vouches for the records only, never for an attestation.
 //   node sign.mjs                   which key would sign, and whether it can without asking
 //   node sign.mjs --pending         sign the anchors a locked key left (asks for the passphrase in this terminal)
 import fs from 'node:fs';
@@ -22,20 +23,46 @@ const keygen = (args, opts = {}) => spawnSync('ssh-keygen', args, { encoding: 'u
 
 // ---- the key ----
 // The key to sign with: WAYMARK_SIGNING_KEY, else the `Signing key: <path>` line of ~/.waymark/preferences.md, else git's
-// user.signingkey when gpg.format is ssh. A public key file works with ssh-agent. null: no key, so nothing is signed.
+// user.signingkey when gpg.format is ssh. A public key file works with ssh-agent. null: no key of the user's.
+// An empty variable, or `Signing key: none`, turns signing off (signingOff).
 let gitKey;
-export function signingKey(cwd = process.cwd(), env = process.env) {
+const NONE = /^(?:none|no|off|ninguna)$/i;
+function toldKey(env) { // what the user wrote: a path, '' (off), or undefined (nothing)
   const given = env.WAYMARK_SIGNING_KEY;
-  if (given !== undefined) return given.trim() || null;
+  if (given !== undefined) return NONE.test(given.trim()) ? '' : given.trim();
   try {
     const m = fs.readFileSync(path.join(HOME(), 'preferences.md'), 'utf8').match(/^[-*\s]*(?:\[[^\]]*\]\s*)?Signing key:\s*(.+?)\s*$/im);
-    if (m) return m[1].replace(/^["']|["']$/g, '');
+    if (m) return NONE.test(m[1]) ? '' : m[1].replace(/^["']|["']$/g, '');
   } catch {}
+  return undefined;
+}
+export const signingOff = (env = process.env) => toldKey(env) === '';
+export function signingKey(cwd = process.cwd(), env = process.env) {
+  const told = toldKey(env);
+  if (told !== undefined) return told || null;
   if (gitKey === undefined) {
     const cfg = (k) => spawnSync('git', ['config', '--get', k], { cwd, encoding: 'utf8', timeout: 3000 }).stdout?.trim() || '';
     gitKey = cfg('gpg.format') === 'ssh' && cfg('user.signingkey') && !cfg('user.signingkey').startsWith('key::') ? cfg('user.signingkey') : null;
   }
   return gitKey;
+}
+// The key of this machine for its records: made the first time a task closes, with no passphrase, in ~/.waymark/keys, and trusted
+// here for the namespace of the anchors alone. → its path, or null (it could not be made; or `make: false` and there is none)
+export const OWN = 'waymark-records';
+export function recordsKey({ make = true } = {}) {
+  const file = path.join(HOME(), 'keys', 'records.key');
+  if (fs.existsSync(file)) return file;
+  if (!make) return null;
+  const tmp = `${file}.${process.pid}`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (keygen(['-q', '-t', 'ed25519', '-N', '', '-C', OWN, '-f', tmp]).status !== 0) return null;
+    try { fs.linkSync(tmp, file); } catch (e) { if (e.code === 'EEXIST') return file; fs.renameSync(tmp, file); } // another close made it in the same instant: that one stays
+    fs.renameSync(`${tmp}.pub`, `${file}.pub`);
+    const list = path.join(HOME(), 'ALLOWED_SIGNERS'), had = fs.existsSync(list) ? fs.readFileSync(list, 'utf8') : '';
+    fs.appendFileSync(list, `${had && !had.endsWith('\n') ? '\n' : ''}${OWN} namespaces="${NS_ANCHOR}" ${fs.readFileSync(`${file}.pub`, 'utf8').trim().split(' ').slice(0, 2).join(' ')}\n`);
+  } catch {} finally { for (const f of [tmp, `${tmp}.pub`]) try { fs.rmSync(f, { force: true }); } catch {} }
+  return fs.existsSync(file) ? file : null;
 }
 export const home = (p) => (String(p).startsWith('~/') ? path.join(os.homedir(), String(p).slice(2)) : p);
 
@@ -58,13 +85,17 @@ export function signData(data, ns, keyFile, { interactive = false } = {}) {
 // What an anchor's signature covers: the log, the kind, how many records, the last hash and when it was anchored.
 export const anchorPayload = (a) => `waymark-anchor/v1\n${a.m}\n${a.kind || 'anchor'}\n${a.n}\n${a.hash}\n${a.at}\n`;
 
-// Signs one anchor and keeps the result next to it. → 'signed' | 'locked' | 'nokey' | 'error'. With no key nothing is written:
-// a user who never set signing up gets no extra lines.
-export function signAnchor(cwd, anchor, { keyFile = signingKey(cwd), interactive = false, late = false } = {}) {
+// The signature line of an anchor, or null with no key (signing is off, or ssh-keygen is not here): then nothing is written.
+export function signatureLine(cwd, anchor, { keyFile = signingKey(cwd) || (signingOff() ? null : recordsKey()), interactive = false, late = false } = {}) {
   const r = signData(anchorPayload(anchor), NS_ANCHOR, keyFile, { interactive });
-  if (r.state === 'nokey') return 'nokey';
-  const line = { m: anchor.m, kind: 'sig', n: anchor.n, hash: anchor.hash, at: anchor.at, signedAt: Date.now(), ...(anchor.kind ? { of: anchor.kind } : {}), ...(late ? { late: true } : {}),
+  if (r.state === 'nokey') return null;
+  return { m: anchor.m, kind: 'sig', n: anchor.n, hash: anchor.hash, at: anchor.at, signedAt: Date.now(), ...(anchor.kind ? { of: anchor.kind } : {}), ...(late ? { late: true } : {}),
     ...(r.ok ? { state: 'signed', sig: r.sig } : { state: r.state === 'locked' ? 'locked' : 'error' }) };
+}
+// Signs one anchor already written and keeps the result next to it. → 'signed' | 'locked' | 'nokey' | 'error'
+export function signAnchor(cwd, anchor, opts) {
+  const line = signatureLine(cwd, anchor, opts);
+  if (!line) return 'nokey';
   try { addAnchor(cwd, line); } catch {}
   return line.state;
 }
@@ -99,6 +130,8 @@ export function verifySignature(data, sigText, ns, { at = Date.now(), t = trust(
     const sigFile = path.join(tmp, 'x.sig'), allowedFile = path.join(tmp, 'allowed');
     fs.writeFileSync(sigFile, sigText);
     fs.writeFileSync(allowedFile, t.allowed.join('\n') + '\n');
+    const ask = (who) => keygen(['-Y', 'verify', '-f', allowedFile, '-I', identityOf(who), '-n', ns, '-s', sigFile, `-Overify-time=${stamp(at)}`], { input: data });
+    if (!t.revoked.size && t.principals.includes(OWN) && ask(OWN).status === 0) return { state: 'signed', by: OWN }; // this machine's, the usual one: one call
     const c = keygen(['-Y', 'check-novalidate', '-n', ns, '-s', sigFile], { input: data });
     if (c.error) return { state: 'unchecked' };
     if (c.status !== 0) return { state: 'bad' };
@@ -106,7 +139,7 @@ export function verifySignature(data, sigText, ns, { at = Date.now(), t = trust(
     if (fingerprint && t.revoked.has(fingerprint)) return { state: 'revoked', fingerprint };
     let outside = false;
     for (const who of t.principals) {
-      const v = keygen(['-Y', 'verify', '-f', allowedFile, '-I', identityOf(who), '-n', ns, '-s', sigFile, `-Overify-time=${stamp(at)}`], { input: data });
+      const v = ask(who);
       if (v.status === 0) return { state: 'signed', by: who, fingerprint };
       if (/expired|not yet valid/i.test(`${v.stderr}`)) outside = true;
     }
@@ -117,18 +150,21 @@ export function verifySignature(data, sigText, ns, { at = Date.now(), t = trust(
 // ---- the anchors of a log and their signatures ----
 // One row per anchor of the log `m`, oldest first: { n, hash, at, kind?, state, by? } where state is signed | revoked | outside |
 // untrusted | bad | locked | unsigned. The newest signature line of an anchor wins (a later `sign --pending` supersedes `locked`).
-export function anchorStates(cwd, m, t = trust()) {
-  const all = readAnchors(cwd).filter((a) => a.m === m);
+// `only`: the hash of one record, to ask ssh-keygen about its anchor alone. `last`: how many of the newest signatures are asked about; the older ones are
+// `covered`: an anchor names the whole log up to it, and the chain says whether the older ones still fit.
+export function anchorStates(cwd, m, t = trust(), only = null, last = Infinity) {
+  const all = readAnchors(cwd).filter((a) => a.m === m && (!only || a.hash === only));
   const sigs = all.filter((a) => a.kind === 'sig');
-  return all.filter((a) => a.kind !== 'sig').sort((a, b) => (a.at || 0) - (b.at || 0)).map((a) => {
+  return all.filter((a) => a.kind !== 'sig').sort((a, b) => (a.at || 0) - (b.at || 0)).reverse().map((a) => {
     const mine = sigs.filter((s) => s.n === a.n && s.hash === a.hash).sort((x, y) => (x.signedAt || 0) - (y.signedAt || 0));
-    const last = mine.filter((s) => s.state === 'signed').pop() || mine.pop();
+    const line = mine.filter((s) => s.state === 'signed').pop() || mine.pop();
     const row = { n: a.n, hash: a.hash, at: a.at, ...(a.kind ? { kind: a.kind } : {}) };
-    if (!last) return { ...row, state: 'unsigned' };
-    if (last.state !== 'signed') return { ...row, state: last.state === 'locked' ? 'locked' : 'unsigned' };
-    const v = verifySignature(anchorPayload(a), last.sig, NS_ANCHOR, { at: last.signedAt || a.at, t });
-    return { ...row, state: v.state === 'unchecked' ? 'unsigned' : v.state, ...(v.by ? { by: v.by } : {}), ...(last.late ? { late: true } : {}) };
-  });
+    if (!line) return { ...row, state: 'unsigned' };
+    if (line.state !== 'signed') return { ...row, state: line.state === 'locked' ? 'locked' : 'unsigned' };
+    if (last-- <= 0) return { ...row, state: 'covered' };
+    const v = verifySignature(anchorPayload(a), line.sig, NS_ANCHOR, { at: line.signedAt || a.at, t });
+    return { ...row, state: v.state === 'unchecked' ? 'unsigned' : v.state, ...(v.by ? { by: v.by } : {}), ...(line.late ? { late: true } : {}) };
+  }).reverse();
 }
 
 // The anchors a locked key left, to sign now with the user at the terminal. → { signed, locked, error }
@@ -159,11 +195,11 @@ export function fileSignature(file, ns, t = trust()) {
 }
 
 // The words verify and the CLI use for each state.
-export const SAYS = { signed: (r) => `signed by ${r.by}${r.late ? ' (signed later)' : ''}`, revoked: () => 'signed, key revoked', outside: () => 'signed outside its validity', untrusted: () => 'signed, key not trusted', bad: () => 'BAD signature', locked: () => 'unsigned (key locked)', unsigned: () => 'unsigned', unchecked: () => 'unchecked (ssh-keygen is not available here)' };
+export const SAYS = { covered: () => 'signed, under a newer signature', signed: (r) => `signed by ${r.by === OWN ? 'this machine' : r.by}${r.late ? ' (signed later)' : ''}`, revoked: () => 'signed, key revoked', outside: () => 'signed outside its validity', untrusted: () => 'signed, key not trusted', bad: () => 'BAD signature', locked: () => 'unsigned (key locked)', unsigned: () => 'unsigned', unchecked: () => 'unchecked (ssh-keygen is not available here)' };
 export const say = (r) => SAYS[r.state](r);
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
-  const key = signingKey(process.cwd());
+  const key = signingKey(process.cwd()), own = !key && !signingOff();
   if (process.argv.includes('--pending')) {
     const { projectHome, logId, logFile } = await import('./provenance.mjs');
     const cwd = process.cwd(), m = logId(logFile(cwd));
@@ -173,7 +209,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     else { const r = signPending(projectHome(cwd).root, m, { keyFile: key }); console.log(`sign: ${r.signed} of ${r.todo} signed${r.locked ? ` · the key is still locked (wrong passphrase?)` : ''}${r.error ? ` · ${r.error} failed` : ''}`); process.exitCode = r.signed === r.todo ? 0 : 1; }
   } else {
     const probe = key ? signData('waymark-probe', NS_ANCHOR, key) : { state: 'nokey' };
-    console.log(!key ? 'sign: no signing key; tasks are not signed (set WAYMARK_SIGNING_KEY, a `Signing key: <path>` line in ~/.waymark/preferences.md, or git user.signingkey with gpg.format ssh)'
+    console.log(own ? `sign: your tasks are signed with the key of this machine (${recordsKey({ make: false }) || 'made when the next one closes'}). To sign them as you: WAYMARK_SIGNING_KEY, a \`Signing key: <path>\` line in ~/.waymark/preferences.md, or git user.signingkey with gpg.format ssh; \`Signing key: none\` turns it off`
+      : !key ? 'sign: signing is turned off (WAYMARK_SIGNING_KEY is empty, or `Signing key: none` in ~/.waymark/preferences.md)'
       : probe.ok ? `sign: ready: ${key} signs without asking` : `sign: ${probe.state === 'locked' ? 'the key is locked (a passphrase): tasks are recorded as locked; run `sign --pending` from your terminal' : `cannot sign (${probe.error || probe.state})`}`);
   }
 }

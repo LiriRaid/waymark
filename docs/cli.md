@@ -19,6 +19,9 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
 | `waymark resume` | Where the work of this project stands: the exact point of a task that was cut (file, line, what is half done), the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
 | `waymark orders` | The work orders with something left. `share "<task ID>"` shows the clean copy of one for your project, `--write` writes it |
+| `waymark trace <T5, commit, #12, v1.2.0>` | From a task to its decisions, commits, pull requests, tag and version on npm, and back to the asks behind any of them. `--offline` asks nothing outside |
+| `waymark recall <T5>` | What taking a task back would do; nothing changes. `--apply --reason "<why>"` takes it out of the files, `--with T6` another one too, `--fix` when something is built on it; then `--commit`, or `--undo` |
+| `waymark deps <package>[@<version>]` | Whether a package exists, imitates another, its known faults, license and age. `--eco PyPI` for another registry; with no name, the ones your tasks added |
 | `waymark share` | The exact text of how the work went, in ranges, to tell Waymark; it is sent only with the code it prints. `bug`, `idea` or `question` with `--text <file>` for something of your own; `--without model` takes a part out; `never`, `later`, `always`, `off`, `status` |
 | `waymark errand` | Whether the open session is working while you are away. `on` and `off` start and end it; your agent runs them when your words need it |
 | `waymark prepare` | Once per project: finds its typecheck, lint, tests and build, runs each and writes in its memory what works, how long it takes and what already fails. `--no-run` only writes them |

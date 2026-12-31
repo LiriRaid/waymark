@@ -25,7 +25,7 @@ function boxOf(l) {
 }
 const KEYS = [[/^que se hace$/, 'what'], [/^donde$/, 'where'], [/^listo cuando$/, 'done'], [/^prueba$/, 'test'], [/^riesgo$/, 'risk']];
 const FIELDS = [[/^lo que se pide$/, 'asked'], [/^de que va$/, 'about'], [/^objetivo$/, 'goal'], [/^no cambia$/, 'keeps'], [/^se cumple cuando$/, 'doneWhen'], [/^riesgo$/, 'risk'], [/^resultado$/, 'result'], [/^que cambio$/, 'changed'], [/^por$/, 'by']];
-const SECTIONS = [[/^tareas$/, 'tasks'], [/^decisiones$/, 'decisions'], [/^(?:lo que reviso el juez|juicio)$/, 'judge'], [/^evidencia$/, 'evidence'], [/^aprendido$/, 'learned'], [/^sigue$/, 'next'], [/^commits(?: hechos)?$/, 'commits'], [/^tus mensajes$/, 'messages'], [/^archivos$/, 'files'], [/^receta$/, 'recipe']];
+const SECTIONS = [[/^tareas$/, 'tasks'], [/^decisiones$/, 'decisions'], [/^dependencias$/, 'deps'], [/^(?:lo que reviso el juez|juicio)$/, 'judge'], [/^evidencia$/, 'evidence'], [/^aprendido$/, 'learned'], [/^sigue$/, 'next'], [/^commits(?: hechos)?$/, 'commits'], [/^tus mensajes$/, 'messages'], [/^archivos$/, 'files'], [/^receta$/, 'recipe']];
 const pick = (list, name) => list.find(([re]) => re.test(fold(name)))?.[1];
 const MARK = { '✔': 'done', '✘': 'failed' };
 
@@ -153,8 +153,8 @@ function render(p) {
   const field = (k, v) => (v ? `**${k}:** ${v}` : null), section = (k, l) => (l?.length ? `\n**${k}**\n${l.map((x) => (/^\s*- /.test(x) ? x : `- ${x}`)).join('\n')}` : null);
   return `${[`# ${p.id} · ${p.title || 'sin título'}`, field('Por', p.by), field('Lo que se pide', p.asked), field('De qué va', p.about), field('Objetivo', p.goal), field('No cambia', p.keeps), field('Se cumple cuando', p.doneWhen), field('Riesgo', p.risk),
     ...(p.subtasks.length ? [] : [p.what && `- Qué se hace: ${p.what}`, p.where && `- Dónde: ${p.where}`, p.done && `- Listo cuando: ${p.done}`]),
-    p.result ? `\n**Resultado:** ${/^hecho/i.test(p.result) ? '✔' : /^bloqueado/i.test(p.result) ? '✘' : '▶'} ${p.result.replace(/^[✔✘▶]\s*/, '')}` : null, field('Qué cambió', p.changed),
-    section('Tareas', p.subtasks.map(subLine)), section('Decisiones', p.decisions.map((d) => `${d.kind === 'ask' ? 'Necesito que elijas' : 'Decidí'}: ${d.text}`)),
+    p.result ? `\n**Resultado:** ${/^hecho/i.test(p.result) ? '✔' : /^(?:bloqueado|retirada)/i.test(p.result) ? '✘' : '▶'} ${p.result.replace(/^[✔✘▶]\s*/, '')}` : null, field('Qué cambió', p.changed),
+    section('Tareas', p.subtasks.map(subLine)), section('Decisiones', p.decisions.map((d) => `${d.kind === 'ask' ? 'Necesito que elijas' : 'Decidí'}: ${d.text}`)), section('Dependencias', p.deps),
     section('Lo que revisó el juez', p.points.map((j) => `${mark(j)}**${j.id}** · ${j.text}${j.evidence ? ` — ${j.evidence}` : ''}`)), section('Evidencia', p.evidence), section('Aprendido', p.learned), section('Sigue', p.next), section('Receta', p.recipe),
     section('Commits', p.commits), section('Archivos', p.files), section('Tus mensajes', p.messages), ...p.notes.map(([k, v]) => `\n**${k}**\n${v}`)].filter((x) => x !== null && x !== undefined && x !== '').join('\n')}\n`;
 }
@@ -167,7 +167,7 @@ function keepLoose(p) {
 }
 // Writes the order of a task from what it already said: `texts` the agent's own (the plan, its progress), `reply` its close, `prompts` the user's words. What an earlier turn or session wrote stays; only
 // what these texts say again changes. A task with no plan leaves its ask and its result. → { file, sha, text }
-export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply = '', files = [], commits = [], result = null, by = '', at = Date.now() }) {
+export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply = '', files = [], commits = [], deps = [], result = null, by = '', at = Date.now() }) {
   const file = orderFile(dir, id), n = numberOf(id);
   if (!file) return null;
   const was = read(file), before = was ? keepLoose(readPlan(was, n, true)) : null, p = readPlan([before ? render(before) : '', ...texts, reply].filter(Boolean).join('\n\n'), n);
@@ -179,6 +179,7 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   if (!p.title) p.title = (words[0] || '').split(/[.\n](?:\s|$)|:?\s+\d+[.)]\s/)[0].slice(0, 80);
   if (by) p.by = !before?.by || before.by.split(' → ').at(-1) === by ? before?.by || by : `${before.by} → ${by}`; // who did each part, in order
   if (files.length) p.files = [...new Set([...(before?.files || []), ...files.map((f) => String(f).replace(/\\/g, '/'))])].slice(0, 80);
+  if (deps.length) { const name = (l) => l.match(/`([^`]+)`/)?.[1], fresh = new Set(deps.map(name)); p.deps = [...(p.deps || []).filter((l) => !fresh.has(name(l))), ...deps]; } // what was found of each package it added (docs/adr/0114)
   if (commits.length) p.commits = [...new Set([...(before?.commits || []), ...commits.map((c) => `\`${String(c).slice(0, 10)}\``)])];
   // a task with steps left is not finished, whatever its close says
   p.result = result === 'hecho' && p.subtasks.some((s) => s.state !== 'done') ? `parcial (faltan ${p.subtasks.filter((s) => s.state !== 'done').map((s) => s.id).join(', ')})` : result ? (p.result && p.result.startsWith(result) ? p.result : result) : before?.result;
@@ -194,6 +195,14 @@ export function confirmOrder(dir, id) {
   if (!was) return;
   const p = keepLoose(readPlan(was, numberOf(id), true));
   p.result = 'hecho (confirmado por ti)'; dropStep(dir, id);
+  try { fs.writeFileSync(file, render(p)); } catch {}
+}
+// The task was taken back (docs/adr/0113): its order stays, and says so.
+export function withdrawOrder(dir, id, why) {
+  const file = orderFile(dir, id), was = file && read(file);
+  if (!was) return;
+  const p = keepLoose(readPlan(was, numberOf(id), true));
+  p.result = `retirada el ${why}`; dropStep(dir, id);
   try { fs.writeFileSync(file, render(p)); } catch {}
 }
 // A correction opened its own order and closed as the follow-up of its task: one task, one order. Its subtasks take the next free numbers there, as added ones; its decisions,
@@ -235,6 +244,7 @@ export function openOrders(dir) {
     const m = name.match(NAME), file = path.join(dir, 'orders', name);
     if (!m) return [];
     const text = read(file), p = readPlan(text, Number(m[2].slice(1))), left = p.subtasks.find((s) => s.state !== 'done');
+    if (/^retirada/i.test(p.result || '')) return [];
     if (/^hecho/i.test(p.result || '') && (!left || /confirmado por ti/.test(p.result))) return [];
     let at = 0; try { at = fs.statSync(file).mtimeMs; } catch {}
     return [{ id: `${m[1]} · ${m[2]}`, file, title: p.title, next: left ? `${left.id} · ${left.title}`.replace(/ · $/, '') : '', waiting: left?.state === 'waiting', done: p.subtasks.filter((s) => s.state === 'done').length, total: p.subtasks.length, at }];

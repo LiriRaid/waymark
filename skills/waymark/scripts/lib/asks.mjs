@@ -7,6 +7,7 @@ import path from 'node:path';
 import { waymarkHome, norm } from './paths.mjs';
 import { readJson } from './fs.mjs';
 import { recordGrants } from './grants.mjs';
+import { allowDep } from './deps.mjs';
 
 const WEEK = 7 * 86400000;
 const ASKED = () => path.join(waymarkHome(), '.asked.json');
@@ -18,7 +19,7 @@ const save = (file, data) => { try { fs.mkdirSync(path.dirname(file), { recursiv
 const ran = (r) => !r.is_error || /^\s*(?:Error:\s*)?Exit code \d/i.test(textOf(r.content));
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => x?.text || '').join(' ') : '');
 
-// Keeps what was asked, by the id of the call. grant: { kind: 'sensitive', path } | { kind: 'eyes', host } | { kind: 'repo', project, repo }.
+// Keeps what was asked, by the id of the call. grant: { kind: 'sensitive', path } | { kind: 'dep', deps } | { kind: 'eyes', host } | { kind: 'repo', project, repo }.
 // from: the transcript of the subagent that made the call, when it was one.
 export function keepAsk(session, id, grant, from = null, now = Date.now()) {
   if (!id || !grant) return;
@@ -49,7 +50,8 @@ export function settleAsks(session, lines, ctx = () => ({})) {
 }
 
 function give(g, ctx) {
-  if (g.kind === 'repo') {
+  if (g.kind === 'dep') for (const d of g.deps) allowDep(ctx.session, d); // the same package is not asked about twice in a session
+  else if (g.kind === 'repo') {
     const all = readJson(REPOS(), {}), key = norm(g.project), repo = String(g.repo).toLowerCase();
     if (!(all[key] || []).includes(repo)) { all[key] = [...(all[key] || []), repo]; save(REPOS(), all); }
   } else recordGrants([g.kind === 'eyes' ? { kind: 'eyes', host: g.host, scope: 'session' } : { path: g.path, scope: 'session' }], ctx);

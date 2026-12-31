@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { addNote, readNotes, noteSha, addAnchor, readAnchors, addLogLine, dropLogLines } from '../notes.mjs';
-import { signAnchor } from '../sign.mjs';
+import { signatureLine } from '../sign.mjs';
 import { norm } from '../lib/paths.mjs';
 import { sha } from '../lib/hash.mjs';
 import { ID } from './ids.mjs';
@@ -69,7 +69,7 @@ export function appendRecord(cwd, record) {
   const hash = sha(JSON.stringify(body));
   appendLine(file, JSON.stringify({ ...body, hash }) + '\n', before);
   if (!line.note) { try { addLogLine(cwd, { ...body, hash }); } catch (e) { logHookError('log line in git', e); } }
-  anchor(cwd, file, { n: count + 1, hash }, { sign: !!record.id }); // a task's close is signed (docs/adr/0034); n from the read that gave prev: another session appending meanwhile cannot shift it
+  anchor(cwd, file, { n: count + 1, hash }, { sign: !!record.id || record.kind === 'recall' }); // a task's close is signed (docs/adr/0034), and its recall; n from the read that gave prev: another session appending meanwhile cannot shift it
   return file;
 }
 
@@ -79,7 +79,9 @@ export const logId = (file) => sha(`${os.hostname()}|${norm(fs.existsSync(file) 
 export function anchor(cwd, file, entry, { sign = false } = {}) {
   try {
     const a = { m: logId(file), at: Date.now(), ...entry };
-    if (addAnchor(cwd, a) && sign) signAnchor(cwd, a); // with the user's key, if there is one; a locked key is recorded as locked, never asked
+    let sig = null;
+    if (sign) try { sig = signatureLine(cwd, a); } catch (e) { logHookError('sign', e); } // with the user's key, or this machine's; a locked key is recorded as locked, never asked
+    addAnchor(cwd, sig ? [a, sig] : a); // one write for both
   } catch (e) { logHookError('anchor', e); }
 }
 // This log's anchors, oldest first.

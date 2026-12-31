@@ -28,6 +28,8 @@ import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkH
 import { prepareState } from './lib/card.mjs';
 import { projectNames, othersOf, namesIn, sourcesIn, creditAllowed, sourceNames } from './lib/names.mjs';
 import { countWindow, irreversible, NO_WINDOW, onErrand, readErrand } from './lib/errand.mjs';
+import { addedBy, depAllowed, factsOf, judge, keyOf, lookLine, manifest, newsOf, notePending, pendingOf, sameJob, sayDep } from './lib/deps.mjs';
+import { startLook } from './deps.mjs';
 export { onErrand }; // moved to lib/errand.mjs; kept for existing importers
 import { exactPoint, GOES_ON, lineOf, noteStep, readStep } from './lib/step.mjs';
 export { confirmedRepos };
@@ -462,6 +464,8 @@ function checkMemorySave(text, cwd, session) {
 // What the agent's prompt says to the user, by kind of permission: what is about to happen, and how long a yes lasts.
 const short = (v, n = 160) => String(v).replace(/\s+/g, ' ').trim().slice(0, n);
 const ASK = {
+  dep: (list) => `Waymark · Se va a añadir ${list.length > 1 ? 'paquetes que conviene mirar' : 'un paquete que conviene mirar'}: ${list.map(({ d, j }) => sayDep(d, j)).join(' · ')}. ¿Lo añades igual?`,
+  recall: (p) => `Waymark · Se va a retirar ${p ? `${p.ids.map((i) => i.split(' · ').at(-1)).join(' y ')} (${p.title}): ${p.commits} commit(s), ${p.files} archivo(s)` : 'una tarea'}. Es un commit nuevo que la deshace; la historia no se toca. ¿Lo permites?`,
   sensitive: (file) => `Waymark · El agente quiere usar ${file}, que guarda claves o credenciales. Si aceptas, vale para este archivo en esta sesión. Para que no se pregunte más, escribe "Sensitive allow: ${path.posix.basename(file)}" en ~/.waymark/preferences.md.`,
   unread: () => 'Waymark · No se pudo comprobar si este comando toca claves o credenciales. ¿Lo dejas correr?',
   secret: () => 'Waymark · La memoria que se va a guardar contiene un valor secreto. Lo normal es rechazarla y que el agente guarde solo dónde está. ¿La guardas así?',
@@ -494,6 +498,28 @@ function yesToShown(command, turns) {
   const before = lines.slice(0, at), from = before.findLastIndex(isPrompt);
   return before.slice(from + 1).some((d) => d.type === 'assistant' && !d.isSidechain && [].concat(d.message?.content || []).some((x) => x.type === 'text' && /\[(?:pattern|bug|idea|question)\] \S/.test(x.text)));
 }
+const RECALLS = /\b(?:waymark(?:\.mjs)?["']?\s+recall|recall\.mjs["']?)(?!\w)[^\n]*\s--(?:apply|fix)\b/i;
+// A package that should not go in as it is (docs/adr/0114): one that does not exist, that imitates another or with a grave fault. Read from what is on this machine, so nothing waits.
+// With nobody there, that call is set aside; an agent with no prompt is told and it runs.
+function depsAsk(c, hook, session) {
+  const bad = addedBy(c, hook.tool_input || {}, hook.cwd || process.cwd()).filter((d) => !depAllowed(session, d)).map((d) => { const f = d.own ? d : factsOf(d) || d; return { d: f, j: judge(f), asked: d }; }).filter(({ j }) => j.level === 'bad');
+  return bad.length ? { soft: !onErrand(session), text: `Waymark: ${bad.map(({ d, j }) => sayDep(d, j)).join(' · ')}. Tell the user plainly and take the alternative, or none, unless they choose it.`, ask: ASK.dep(bad), grant: { kind: 'dep', deps: bad.map((b) => b.asked) } } : null;
+}
+// What is told of the packages a call adds: what the project already has for the same work, that nobody has looked at one yet (a process of its own does it now), and, at a
+// later call, what was found.
+function depsAdvice(hook, agent) {
+  const c = agent.call(hook), cwd = hook.cwd || process.cwd(), session = hook.session_id, out = [newsOf(session)], added = c ? addedBy(c, hook.tool_input || {}, cwd) : [];
+  if (added.length) {
+    const root = projectHome(pinnedCwd(session, cwd, Date.now(), { write: false })).root, seen = new Set((pendingOf(session)?.list || []).map(keyOf)), fresh = added.filter((d) => !seen.has(keyOf(d)));
+    if (fresh.length) {
+      const unknown = fresh.filter((d) => !d.own && !factsOf(d)), have = [cwd, root].map((d) => { try { return [...manifest('package.json', fs.readFileSync(path.join(d, 'package.json'), 'utf8')).deps.keys()]; } catch { return []; } }).flat();
+      for (const d of fresh) { const same = d.eco === 'npm' && sameJob(d.eco, d.name, have); if (same) out.push(`Waymark: this project already has ${same}, which does the work of ${d.name}: use it, or say in one line why it does not serve ("Decidí: ${d.name} ← <why>").`); }
+      notePending(session, fresh.map((d) => (unknown.includes(d) ? d : { ...d, told: judge(d.own ? d : factsOf(d)).level === 'good' })), root);
+      if (unknown.length) { out.push(lookLine(unknown)); if (!process.env.WAYMARK_NO_REFRESH) startLook(session); }
+    }
+  }
+  return out.filter(Boolean).join('\n\n');
+}
 export function permission(hook, agent) {
   const c = agent.call(hook), cwd = hook.cwd || process.cwd(), session = hook.session_id;
   if (!c) return null;
@@ -523,6 +549,8 @@ export function permission(hook, agent) {
     const errand = asks ? null : readErrand(session), what = errand && irreversible(c.command, errand.said); // nobody is there to undo it (docs/adr/0110)
     if (what) return { text: `Waymark: the user is not there and this command ${what}: it cannot be undone, or it leaves the machine, and their words did not allow it. Leave it ready, with the exact command, under "Te espera".`, ask: '', grants: [] };
     if (SHARES.test(c.command) && !yesToShown(c.command, turns) && enough({ text: 'Waymark: this tells Waymark how the work went, in public and with the user\'s GitHub account (or sets it to be told by itself): it is theirs to allow, after reading the exact text that `share` prints. Show it to them and ask.', ask: ASK.share() })) return all();
+    if (RECALLS.test(c.command) && (asks || !saidYes(turns(), /\b(?:quit|retir|reviert|revert|deshac|desh[aá]|elimin|undo)/i, /retir|recall|quit/i)) && enough({ text: 'Waymark: taking a task back is the user\'s to allow: show them what `recall` printed (what it touched, what is built on it, what git does not undo) and ask.', ask: ASK.recall(readJson(path.join(projectHome(project).dir || '', 'recall.json'), null)?.plan) })) return all();
+    { const p = depsAsk(c, hook, session); if (p && enough(p)) return all(); }
     const link = checkLink(c.command);
     if (link && (asks || !saidYes(turns(), /(?:enlaza|enlace|link)\b.*node_modules/i, /node_modules/i)) && enough({ soft: true, text: link, ask: ASK.link() })) return all();
     if (/\bgh(?:\.exe)?\s/.test(c.command)) { // the user's account and pull requests, and the project's rule of who opens them
@@ -553,6 +581,7 @@ export function permission(hook, agent) {
     for (const d of commandRepos(c.command, cwd)) { const p = repoAsk(repoOf(d), turns()); if (p && !need.some((x) => x.ask === p.ask) && enough(p)) return all(); }
     return all();
   }
+  { const p = depsAsk(c, hook, session); if (p && enough(p)) return all(); }
   for (const f of (c.files || []).filter((x) => !exempt(x, cwd))) {
     const p = repoAsk(repoOf(f), turns());
     if (p && !need.some((x) => x.ask === p.ask) && enough(p)) return all();
@@ -929,10 +958,11 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         if (!after) try { chain = walkAdvice(hook, agent); } catch (e) { logHookError('tool-hook walk', e); }
         let named = '';
         if (!after || !agent.preContext) try { named = checkNames(agent.call(hook), hook, undefined, after) || ''; named = [named, checkSource(agent.call(hook), hook, () => agent.read(hook, SOURCE_TAIL), after)].filter(Boolean).join('\n\n'); } catch (e) { logHookError('tool-hook names', e); }
-        let delicate = '', owed = '';
+        let delicate = '', owed = '', deps = '';
+        try { deps = depsAdvice(hook, agent); } catch (e) { logHookError('tool-hook deps', e); }
         try { delicate = delicateAdvice(hook, agent); } catch (e) { logHookError('tool-hook delicate', e); }
         try { owed = await owedAdvice(hook, agent); } catch (e) { logHookError('tool-hook owed', e); }
-        const first = [after ? agent.takePrompt?.(hook) : '', told, delicate, chain, named, softAdvice, trailerAdvice, owed].filter(Boolean).join('\n\n');
+        const first = [after ? agent.takePrompt?.(hook) : '', told, deps, delicate, chain, named, softAdvice, trailerAdvice, owed].filter(Boolean).join('\n\n');
         const pack = await packContext(hook, agent, undefined, first.length + 2);
         let near = '';
         if (!after || !agent.preContext) try { near = keepStep(hook, agent); } catch (e) { logHookError('tool-hook step', e); } // once the order of the task exists

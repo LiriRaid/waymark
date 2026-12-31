@@ -24,6 +24,7 @@ import { sessionState, closingQuestions, inheritedRoute } from './transcript.mjs
 import { browseAsked } from './lib/browse.mjs';
 import { backText, deliveryFile, endErrand, errandIn, HOLD_TEXT, MAYBE, readErrand, startErrand, startText } from './lib/errand.mjs';
 import { tellLine } from './lib/tell.mjs';
+import { recallLine } from './lib/withdraw.mjs';
 import { GOES_ON } from './lib/step.mjs';
 import { asksWhere, leftHalf, resumeText } from './lib/resume.mjs';
 import { openPlans } from './lib/plan.mjs';
@@ -491,7 +492,7 @@ export function reminder(hook, agent) {
     if (readErrand(session)) cap = ''; // nobody is there to answer it
   } catch (e) { logHookError('rule0-hook errand', e); }
   let quota = '';
-  try { quota += tellLine(hook.prompt); } catch (e) { logHookError('rule0-hook tell', e); }
+  try { quota += recallLine(hook.prompt) + tellLine(hook.prompt); } catch (e) { logHookError('rule0-hook tell', e); }
   try { const s = shareSaid(hook.prompt), h = s && projectHome(cwd); if (h?.dir && fs.existsSync(h.memory) && setShare(h.memory, s, hook.prompt)) quota += ` The hook wrote "Orders shared: ${s}" in the project's Conventions${s === 'yes' ? '; show the user the first clean copy (W orders share "<task ID>") before it is written' : ''}.`; } catch (e) { logHookError('rule0-hook share', e); }
   try { quota += quotaLine(hook.prompt, cwd, session); } catch (e) { logHookError('rule0-hook quota', e); }
   // a version published while the session was open, or two hours after the last time it was said (docs/adr/0082, 0108): the hook tells the user, and the agent where that may not be seen

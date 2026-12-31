@@ -51,7 +51,7 @@ export function recipesOf(records, home) {
   const out = [];
   for (const turns of chains.values()) {
     const first = turns[0], end = turns.at(-1), after = next.get(end), files = [...new Set(turns.flatMap((r) => r.files || []).map((f) => relative(f, home.root)))];
-    if (!done(end) || !files.length || (after && isCorrection(after.prompt) && !done(after))) continue;
+    if (!done(end) || !files.length || turns.some((r) => r.recalled) || (after && isCorrection(after.prompt) && !done(after))) continue;
     const heard = new Set([first.prompt, first.prompts?.[0]]), said = []; // a follow-up carries the messages before it
     for (const r of turns) for (const t of r.prompts?.length ? r.prompts : [r.prompt]) if (!heard.has(t)) { heard.add(t); if (isCorrection(t)) said.push({ said: maskSecrets(clip(t, 200)), fixed: maskSecrets(fixOf(r)) }); }
     if (after && isCorrection(after.prompt)) said.push({ said: maskSecrets(clip(after.prompt, 200)), fixed: maskSecrets(fixOf(after)) });

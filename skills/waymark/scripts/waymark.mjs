@@ -17,6 +17,9 @@
 //   node waymark.mjs close <ID> --evidencia "…" --aprendido "…" --reason "…" [--result hecho] [--apply]  close afterwards a task the hook recorded with no Cierre: one
 //                                           appended record (docs/adr/0055), its note and the chain untouched; the plan without --apply
 //   node waymark.mjs suite [--again]        the project's whole suite: what failed goes first, the same code is not run twice, the slow and the unstable ones are named (docs/adr/0105)
+//   node waymark.mjs trace <T5 | commit | #12 | v1.2.0>   from an ask to its decisions, commits, pull requests, tag and version on npm, and back (docs/adr/0112)
+//   node waymark.mjs recall <T5> [--with T6] [--apply | --fix] --reason "…" | --commit | --undo   takes a task back with a commit that reverts it; with no flag, only the plan (docs/adr/0113)
+//   node waymark.mjs deps [<package>[@<version>] …]   looks at a package before it is trusted; with none, what the tasks added (docs/adr/0114)
 //   node waymark.mjs map <file…>            the pieces of a long file and their lines, to read only the ones you need (docs/adr/0102)
 //   node waymark.mjs pack <file…>           per file, the last tasks that changed it (git log + their records): ID · agent · Aprendido · commit
 //   node waymark.mjs learned [--apply]      move memory.md's learned sections (Solved problems, Gotchas, Decisions) to engram (docs/adr/0015)
@@ -77,7 +80,7 @@ const section = (text, title) => {
   return m ? m[1].split('\n').filter((l) => l.trim() && !l.trim().startsWith('<!--')) : [];
 };
 const RESUME_TOKENS = 150000, CACHE_MINUTES = 60; // above this context, a resume after the prompt cache expired re-writes it all
-export const COMMANDS = { sync: 'sync.mjs', 'mcp-fit': 'mcp-fit.mjs', 'skill-fit': 'skill-fit.mjs', migrate: 'migrate-memory.mjs', connect: 'connect-agents.mjs', 'install-hooks': 'install-hooks.mjs', testigos: 'testigos.mjs', size: 'size.mjs', learned: 'learned.mjs', cost: 'cost.mjs', report: 'report.mjs', share: 'share.mjs', issues: 'issues.mjs', precedent: 'precedent.mjs', recipes: 'recipes.mjs', sign: 'sign.mjs', scorecard: 'scorecard.mjs', 'stack-new': 'stack-new.mjs', 'adapter-new': 'adapter-new.mjs', convention: 'convention.mjs', uninstall: 'uninstall.mjs' };
+export const COMMANDS = { sync: 'sync.mjs', 'mcp-fit': 'mcp-fit.mjs', 'skill-fit': 'skill-fit.mjs', migrate: 'migrate-memory.mjs', connect: 'connect-agents.mjs', 'install-hooks': 'install-hooks.mjs', testigos: 'testigos.mjs', size: 'size.mjs', learned: 'learned.mjs', cost: 'cost.mjs', report: 'report.mjs', share: 'share.mjs', issues: 'issues.mjs', trace: 'trace.mjs', recall: 'recall.mjs', deps: 'deps.mjs', precedent: 'precedent.mjs', recipes: 'recipes.mjs', sign: 'sign.mjs', scorecard: 'scorecard.mjs', 'stack-new': 'stack-new.mjs', 'adapter-new': 'adapter-new.mjs', convention: 'convention.mjs', uninstall: 'uninstall.mjs' };
 
 export { newer };
 

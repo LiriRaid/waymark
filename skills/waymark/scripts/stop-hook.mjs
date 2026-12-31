@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { topOf, addedPaths } from './lib/git.mjs';
+import { git, topOf, addedPaths } from './lib/git.mjs';
 import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
@@ -61,6 +61,8 @@ import { healthNote } from './lib/health.mjs';
 import { norm, real, exemptPath, repoOf as nearestRepo, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { loadRisk, reviewRisk, raisedBy, editedLines } from './lib/risk.mjs';
 import { PLAN_FILE, judgementOf, judgementDue, judgementGaps } from './lib/plan.mjs';
+import { depRow, depsOfTask, isManifest, pendingOf } from './lib/deps.mjs';
+import { startLook } from './deps.mjs';
 import { askDue, asked, askText, refreshPatternsDue, setMode, shareAnswered, startPatterns, takeNews } from './share.mjs';
 import { deliveryDue, deliveryFile, deliveryGaps, finishDelivery, readErrand } from './lib/errand.mjs';
 import { canon, writeOrder, joinOrder, adoptPlans, orderFile, sharePref, setShare, shareAnswer } from './lib/order.mjs';
@@ -1833,13 +1835,21 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       try { const repos = taskRepos(ctx.taskTools, cwd, home.root, rec.id); if (repos.length) rec.repos = repos; } catch (e) { logHookError('stop-hook repos', e); } // its note goes in each
       try { if (home.dir && !home.legacy) ensureLocal(home); } catch {} // excluded from git before anything is written there
       // a clean copy never outlives its task: the ones this task made in Waymark's root are removed now and the removal is checked
-      let copiesNote = '', told = '';
+      let copiesNote = '', told = '', depsNote = '';
       try { const c = closeCopies(taskStart(records, h.session_id, claimed) || turn.startedAt || Date.now() - 6 * 3600000, cwd); if (c.removed.length || c.left.length) copiesNote = ` · copias limpias: ${c.removed.length} retirada${c.removed.length === 1 ? '' : 's'}${c.left.length ? `, ${c.left.length} sin poder retirar (${c.left.map((p) => path.basename(p)).join(', ')}: \`waymark.mjs copy --clean\`)` : ''}`; } catch (e) { logHookError('stop-hook copies', e); }
       // a long turn the agent ran alone never reached the per-prompt hook's soft cap: the user hears it at the close (once per task), before the task's start is cleared
       let capNote = '';
       try { capNote = softCapLine(h, agent, cwd, taskStartMark(h.session_id), Date.now(), undefined, lines, { user: true, level: Number(gaps?.level) || 0 }); } catch (e) { logHookError('stop-hook soft cap', e); }
+      try { // the packages it added and what was found of them (docs/adr/0114)
+        const first = ctx.commits?.length ? `${ctx.commits.at(-1)}^` : 'HEAD', show = (f) => { const top = gitRoot(path.dirname(f)), at = path.relative(real(top), real(f)).replace(/\\/g, '/'), r = git(top, ['show', `${first}:${at}`], { encoding: 'utf8' }); return r.status === 0 ? r.stdout : ''; };
+        const changed = gaps.changed.filter(isManifest).filter((f) => !path.relative(home.root, f).startsWith('..') && gitRoot(path.dirname(f))).map((f) => { let after = ''; try { after = fs.readFileSync(f, 'utf8'); } catch {} return { file: f, before: show(f), after }; });
+        for (const n of ['package.json', 'Gemfile', 'requirements.txt', 'pyproject.toml', 'Cargo.toml', 'composer.json', 'go.mod']) { const f = path.join(home.root, n); if (pendingOf(h.session_id) && !changed.length && fs.existsSync(f)) { const now = fs.readFileSync(f, 'utf8'); changed.push({ file: f, before: now, after: now }); } } // an install that failed added nothing
+        const { rows, left } = depsOfTask(h.session_id, changed, [...(ctx.taskTexts || []), h.last_assistant_message || ''].join('\n'));
+        if (rows.length) { rec.dependencies = rows; const look = rows.filter((r) => r.level !== 'good'); if (look.length) depsNote = `Paquetes añadidos: ${look.map((r) => `${r.name}${r.version ? ` ${r.version}` : ''} (${r.found})`).join(' · ')}`; }
+        if (left.length && !process.env.WAYMARK_NO_REFRESH) startLook(h.session_id);
+      } catch (e) { logHookError('stop-hook deps', e); }
       try { // the task's work order, whole: its hash goes in the record, so a change made after shows (docs/adr/0100)
-        if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const mine = openTurn(cwd, h.session_id)?.next; if (mine && mine.replace(/[a-z]$/, '') !== rec.id.replace(/[a-z]$/, '') && !records.some((r) => r.id === mine)) joinOrder(home.dir, mine, rec.id, [...(ctx.taskTexts || []), h.last_assistant_message || '']); /* a correction that opened an order of its own */ const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
+        if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const mine = openTurn(cwd, h.session_id)?.next; if (mine && mine.replace(/[a-z]$/, '') !== rec.id.replace(/[a-z]$/, '') && !records.some((r) => r.id === mine)) joinOrder(home.dir, mine, rec.id, [...(ctx.taskTexts || []), h.last_assistant_message || '']); /* a correction that opened an order of its own */ const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, deps: (rec.dependencies || []).map(depRow), result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
       } catch (e) { logHookError('stop-hook order', e); }
       try { // the patterns of how it went: worked out once a day by a process of its own, with no network unless the user said "always"
         if (shareAnswered(ctx.decisions) === 'never') setMode('never');
@@ -1902,7 +1912,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const moved = gaps.renamed ? ` · registrada como ${rec.id}: ${gaps.renamed.why === 'offer' ? `el pedido no sigue ni rehace ${gaps.renamed.from.replace(/[a-z]$/, '')}` : `${gaps.renamed.from} no toca archivos de ${gaps.renamed.from.replace(/[a-z]$/, '')}`}` : '';
       let ask = true; // a Claude session the status line watches is measured: the close never asks its %
       try { ask = !(agent.name === 'claude' && watched(h.session_id)); } catch {}
-      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, told, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
+      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, depsNote, told, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
     } catch (e) {
       logHookError('stop-hook', e);
       // a turn the hook could not judge leaves a record that says so, and the user sees it: never silence

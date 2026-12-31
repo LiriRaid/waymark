@@ -334,10 +334,17 @@ export const apart = (command, copies = []) => ['copy', 'unknown'].includes(comm
 // the change, then the check that follows it. The testigos read calls, one event each, so a check inside the call that made the change counted as
 // before it. → [the change's part, the rest] as two commands, or null when the command is not that shape.
 const INTERP_PART = /^(?:\S*[\/])?(?:python3?|py|node|deno|ruby|perl|php)(?:\.exe)?\b/i;
+const DOC_FILE = /\.(?:md|mdx|txt|rst|adoc)$/i;
 export function splitAtChange(command) {
   const c = String(command || ''), parts = shellRuns(c), script = scriptWrites(c), eph = ephemeral(c);
   let m = -1;
-  parts.forEach((p, i) => { if (changesProject(p.text, eph) || (script && INTERP_PART.test(p.text.trim()))) m = i; });
+  let doc = -1; // a document written after the last run is no change that run has to follow
+  parts.forEach((p, i) => {
+    if (!changesProject(p.text, eph) && !(script && INTERP_PART.test(p.text.trim()))) return;
+    const to = shellTargets(p.text);
+    if (to?.length && to.every((f) => DOC_FILE.test(f))) doc = i; else m = i;
+  });
+  if (m < 0) m = doc;
   if (m < 0) return null;
   const rest = parts.slice(m + 1);
   if (!rest.some((p) => p.gate || p.build || p.test)) return null;

@@ -23,7 +23,7 @@ export const saidSkip = (text) => String(text || '').replace(/\*\*|__/g, '').mat
 
 // The risk a text names, "**Riesgo:** cambia la respuesta de la API que usa el front", on a line of its own; the last one said counts. "ninguno", a bare "bajo" or "alto" and an unfilled
 // form name nothing. → the risk or ''
-const NO_RISK = /^(?:(?:ning[uú]n[oa]?|no|nada|none|n\/a)(?=\s*(?:$|[.,;:(←—-]|<-))|ning[uú]n\s+riesgo|sin\s+riesgo|no\s+(?:hay|aplica)\b|(?:muy\s+)?(?:baj[oa]|low)(?=\s*(?:$|[.,;:(←—-]|<-))|(?:medi[oa]|alt[oa]|medium|high)[\s.]*$|<|…|-+$)/iu;
+const NO_RISK = /^(?:(?:ning[uú]n[oa]?(?:\s+(?:grave|importante|real|relevante|serio|concreto))?|no|nada|none|n\/a)(?=\s*(?:$|[.,;:(←—-]|<-))|ning[uú]n\s+riesgo|sin\s+riesgo|no\s+(?:hay|aplica)\b|(?:muy\s+)?(?:baj[oa]|low)(?=\s*(?:$|[.,;:(←—-]|<-))|(?:medi[oa]|alt[oa]|medium|high)[\s.]*$|<|…|-+$)/iu;
 export function riskOf(text) {
   const said = [...String(text || '').replace(/\*\*|__/g, '').matchAll(/^[ \t]*(?:[-*>][ \t]+)?(?:Riesgo|Risk):[ \t]*(.+)$/gim)].map((m) => m[1].trim()).pop() || '';
   return NO_RISK.test(said) ? '' : said.slice(0, 160);

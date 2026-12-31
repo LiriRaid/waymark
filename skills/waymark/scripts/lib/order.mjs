@@ -44,6 +44,7 @@ function parts(text) {
 }
 const bullets = (lines) => lines.map((l) => l.match(/^[ \t]*[-*][ \t]+(.+)$/)?.[1]).filter(Boolean);
 // "- ✔ **J1** · <point> — <evidence>" and "- **J2** · <point> → <what it changes>".
+const LATER = /T\d+[a-z]\b/; // the heading of a correction (T5b): it adds to its task and does not rename it
 const pointOf = (b) => { const m = clean(b).match(/^([✔✘])?\s*(J[1-9]\d?)\s*([✔✘])?\s*(?:·|:|-)?\s*(.*)$/); if (!m) return null; const [text, evidence] = m[4].split(/\s+(?:—|--)\s+/); return { id: m[2], state: MARK[m[1] || m[3]] || 'open', text: text.trim(), ...(evidence ? { evidence: evidence.trim() } : {}) }; };
 
 // The plan of task T<n> as these texts left it: each part takes its last word, a subtask keeps the lines it was planned with. Also reads the older forms: "Subtareas: T5.1 … · ✔T5.2 …"
@@ -56,11 +57,11 @@ export function readPlan(text, n, own = false) {
   const what = (t) => fold(t.split(/\s*(?:←|<-)\s*/)[0]).replace(/[.;]$/, ''), decide = (t) => { const was = p.decisions.find((x) => x.kind === 'decided' && what(x.text) === what(t)); if (!was) p.decisions.push({ kind: 'decided', text: t }); else if (/←|<-/.test(t)) was.text = t; };
   let sub = null, mine = own, change = false; // change: the bullets right under "Qué cambió" are part of it
   for (const x of parts(text)) {
-    if (x.kind === 'line' && change && /^[-*][ \t]/.test(x.text) && !boxOf(x.text)) { p.changed += `\n${x.text.trim()}`; continue; }
+    if (x.kind === 'line' && change && /^[-*][ \t]/.test(x.text) && !boxOf(x.text) && !/^[-*][ \t]+(?:\*\*)?(?:Decid[ií]|Necesito que elijas):/.test(x.text)) { p.changed += `\n${x.text.trim()}`; continue; }
     if (x.kind !== 'line' || x.text.trim()) change = x.kind === 'field' && x.key === 'changed' && !!mine && !!x.value;
     if (x.kind === 'title') {
       const m = x.text.match(/(?:^|·\s*)(T\d+)[a-z]?\s*(?:·\s*(.+))?$/) || x.text.match(/(T\d+)[a-z]?\s*·\s*(.+)$/), about = m && Number(m[1].slice(1)) === Number(n);
-      if (/^(?:plan|cierre|t\d)/i.test(fold(x.text))) { mine = !!about; if (about && m[2]) p.title = m[2].trim(); }
+      if (/^(?:plan|cierre|t\d)/i.test(fold(x.text))) { mine = !!about; if (about && m[2] && !(p.title && LATER.test(x.text))) p.title = m[2].trim(); }
       else if (own && !p.title && !pick(SECTIONS, x.text)) { p.title = x.text; p.bare = x.text; } // a heading with no number: the title
       sub = null;
     } else if (x.kind === 'field') {
@@ -171,6 +172,8 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   const file = orderFile(dir, id), n = numberOf(id);
   if (!file) return null;
   const was = read(file), before = was ? keepLoose(readPlan(was, n, true)) : null, p = readPlan([before ? render(before) : '', ...texts, reply].filter(Boolean).join('\n\n'), n);
+  const letter = String(id).match(/T\d+([a-z])$/)?.[1];
+  if (letter && before) goOn(p, before, `T${n}${letter}`, reply);
   if (before) p.notes = before.notes; else p.notes = p.notes.filter(([k]) => /^(?:encontrado|documentaci[oó]n)$/.test(fold(k)));
   const words = prompts.map((t) => maskSecrets(String(t).replace(/<pasted_content\b[\s\S]*?(?:<\/pasted_content[^>]*>|$)/gi, '[pegado]').replace(/\s+/g, ' ').trim()).slice(0, 20000)).filter(Boolean); // whole (docs/adr/0106)
   p.messages = [...new Set([...(before?.messages || []), ...words.map((t) => `«${t}»`)])];
@@ -184,10 +187,28 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   // a task with steps left is not finished, whatever its close says
   p.result = result === 'hecho' && p.subtasks.some((s) => s.state !== 'done') ? `parcial (faltan ${p.subtasks.filter((s) => s.state !== 'done').map((s) => s.id).join(', ')})` : result ? (p.result && p.result.startsWith(result) ? p.result : result) : before?.result;
   if (!p.result) delete p.result;
+  const joined = result ? joinLetters(file, p) : [];
   const text = maskSecrets(render(p));
   if (/^hecho/i.test(p.result || '')) dropStep(dir, id);
   if (text !== was) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, text); fs.renameSync(`${file}.tmp`, file); }
+  for (const f of joined) fs.rmSync(f, { force: true });
   return { file, sha: sha(text), text };
+}
+// A correction closes in the order of its task (T5b in T5): what it changed, proved and taught goes after what was there, and said again it takes its own place.
+function goOn(p, before, name, reply) {
+  const own = readPlan(reply, Number(name.match(/\d+/)[0]));
+  if (own.changed && before.changed) p.changed = [...before.changed.split('\n').filter((l) => !l.startsWith(`- ${name}: `)), `- ${name}: ${own.changed.replace(/\n[-*][ \t]+/g, '; ')}`].join('\n');
+  for (const k of ['evidence', 'learned']) if (own[k]?.length && before[k]?.length) p[k] = [...new Set([...before[k], ...own[k]])];
+}
+// The agent may open the order of a correction with its letter: it is the one of its task. Its plan goes there as a note, and the file leaves.
+function joinLetters(file, p) {
+  const dir = path.dirname(file), stem = path.basename(file, '.md');
+  let names = []; try { names = fs.readdirSync(dir).filter((f) => f.startsWith(stem) && /^[a-z]\.md$/.test(f.slice(stem.length))); } catch {}
+  for (const f of names) {
+    const q = readPlan(read(path.join(dir, f)), numberOf(stem), true), lines = [q.goal && `Objetivo: ${q.goal}`, q.what && `Qué se hace: ${q.what}`, q.done && `Listo cuando: ${q.done}`, ...q.loose].filter(Boolean).map((l) => `- ${String(l).replace(/^[-*][ \t]+/, '')}`);
+    if (lines.length) p.notes.push([`Corrección T${numberOf(stem)}${f.slice(stem.length, -3)}${q.title ? `, ${q.title}` : ''}`, lines.join('\n')]);
+  }
+  return names.map((f) => path.join(dir, f));
 }
 // The user said the task is done: the order says so, with what was still open left as it is.
 export function confirmOrder(dir, id) {

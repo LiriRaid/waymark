@@ -369,3 +369,40 @@ test('9: a field written in one line after a list is still read by the hook and 
   assert.match(t, /^Evidencia: observada: `node --test` 10\/10$/m); assert.match(t, /^Aprendido: x ← y$/m); assert.match(t, /^Subtareas: ✔T2\.1 a/m);
   assert.equal(t.match(/^Evidencia:/gm).length, 1);
 });
+
+// ---- 2.0.25 · what the real sessions of point 16 found (2026-12-30) ----
+const FIRST = '## Cierre · 2026-12-30 · T1 · Cantidad y cupón\n**Resultado:** ✔ hecho\n**Qué cambió:** el total multiplica por la cantidad.\n- y admite un cupón\n\n**Evidencia**\n- Observado: los 6 tests pasan\n\n**Aprendido**\n- el recibo escribe el importe de la línea\n';
+const NEXT = '## Cierre · 2026-12-30 · T1b · Línea de descuento\n**Resultado:** ✔ hecho\n**Qué cambió:** la línea del descuento pone el porcentaje.\n\n**Evidencia**\n- Observado: el recibo sale con «10 %»\n\n**Aprendido**\n- el descuento lleva el signo menos\n';
+const orders = (name) => { const d = path.join(base, name); fs.mkdirSync(path.join(d, 'orders'), { recursive: true }); return d; };
+test('16: a correction after the close adds to the order of its task: the title, what changed, the proof and what was learned before it stay', () => {
+  const d = orders('follow-up');
+  writeOrder(d, { id: '2026-12-30 · T1', prompts: ['tres cosas'], reply: FIRST, result: 'hecho' });
+  const once = writeOrder(d, { id: '2026-12-30 · T1b', prompts: ['no me gusta el descuento'], reply: NEXT, result: 'hecho' }).text;
+  assert.match(once, /^# T1 · Cantidad y cupón$/m);
+  for (const t of ['el total multiplica por la cantidad.', '- y admite un cupón', '- T1b: la línea del descuento pone el porcentaje.', 'los 6 tests pasan', 'el recibo sale con «10 %»', 'el recibo escribe el importe', 'lleva el signo menos', '«no me gusta el descuento»']) assert.ok(once.includes(t), `${t}\n${once}`);
+  assert.equal(writeOrder(d, { id: '2026-12-30 · T1b', prompts: ['no me gusta el descuento'], reply: NEXT, result: 'hecho' }).text, once, 'the same close read again changes nothing');
+  const third = writeOrder(d, { id: '2026-12-30 · T1c', reply: NEXT.replace('T1b', 'T1c').replace('el porcentaje', 'el importe'), result: 'hecho' }).text;
+  assert.ok(third.includes('- T1b: la línea del descuento pone el porcentaje.') && third.includes('- T1c: la línea del descuento pone el importe.'), third);
+  // counter-example: the same task said again takes its last word, as before
+  assert.ok(!writeOrder(orders('same'), { id: '2026-12-30 · T1', reply: FIRST, texts: [FIRST.replace('multiplica', 'suma')], result: 'hecho' }).text.includes('suma'));
+});
+test('16: a decision under "Qué cambió" is a decision; a correction is not asked for the points its task already answered', async () => {
+  const p = readPlan('## Cierre · 2026-12-30 · T1 · Total\n**Qué cambió:** el total multiplica\n- y el recibo lo enseña\n- Decidí: una cantidad 0 cuenta como cero ← solo falta la que no viene\n', 1);
+  assert.equal(p.changed, 'el total multiplica\n- y el recibo lo enseña');
+  assert.deepEqual(p.decisions.map((d) => d.text), ['una cantidad 0 cuenta como cero ← solo falta la que no viene']);
+  const { askOf } = await import(`file://${SCRIPTS}/stop-hook.mjs`), ctx = { taskPrompts: ['1) a 2) b 3) c', 'no me gusta'] }, turn = { prompt: 'no me gusta' };
+  assert.equal(askOf({ id: '2026-12-30 · T1b' }, ctx, turn), 'no me gusta');
+  assert.equal(askOf({ id: '2026-12-30 · T1' }, ctx, turn), '1) a 2) b 3) c');
+});
+test('16: the order an agent opened with the number of a correction joins the one of its task, and leaves nothing open', () => {
+  const d = orders('letter'), f = path.join(d, 'orders', '2026-12-30-T1b.md');
+  writeOrder(d, { id: '2026-12-30 · T1', prompts: ['arregla el total'], reply: FIRST, result: 'hecho' });
+  fs.writeFileSync(f, '# T1b · Un producto sin cantidad cuenta como uno\n**Objetivo:** que la cantidad ausente sea 1.\n- Qué se hace: valor por defecto en `total`\n- Listo cuando: 3 sin qty da 3\n');
+  assert.equal(openOrders(d).length, 1, 'while it is being done it is open');
+  const o = writeOrder(d, { id: '2026-12-30 · T1b', reply: NEXT, result: 'hecho' });
+  assert.ok(!fs.existsSync(f));
+  assert.deepEqual(openOrders(d), []);
+  assert.match(o.text, /^# T1 · Cantidad y cupón$/m);
+  assert.ok(o.text.includes('que la cantidad ausente sea 1'), o.text);
+  assert.ok(o.text.includes('valor por defecto en `total`'), o.text);
+});

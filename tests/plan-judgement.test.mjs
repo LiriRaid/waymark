@@ -216,7 +216,7 @@ test('9: a named risk owes its judge at every level and the review at L2 and L3;
   const ok = close([route('L1'), say(`${SUBS}\n- ${RISK}\nJuicio: J1 conserva los campos`), skill('judgement'), judge(), edit()], cierre('Juicio: J1 ✔ visto en a:1\n'));
   assert.equal(step(ok, 'judgement').pass, true); assert.match(ok.observed.judgement.risk, /cambia la respuesta/);
   assert.equal(step(close([route('L2'), say(`${SUBS}\n${RISK}`), say('**Riesgo:** ninguno ← el campo no lo lee nadie'), edit()]), 'judgement').applies, false, 'the last word counts');
-  assert.match(Plan.riskOf('Riesgo: alto, borra las filas sin copia'), /borra las filas/); assert.equal(Plan.riskOf('Riesgo: bajo, lo cubren las pruebas'), '');
+  assert.match(Plan.riskOf('Riesgo: alto, borra las filas sin copia'), /borra las filas/); assert.equal(Plan.riskOf('Riesgo: bajo, lo cubren las pruebas'), ''); assert.equal(Plan.riskOf('**Riesgo:** ninguno grave ← el texto del recibo cambia, es lo pedido'), '');
   const late = close([route('L2'), call('Write', { file_path: `${DIR}/.waymark/orders/2026-12-29-T1.md`, content: '# T1 · x\n**Riesgo:** ninguno ← solo texto\n' }), say('Riesgo: cierra las sesiones abiertas'), edit()]);
   assert.match(late.observed.judgement.risk, /cierra las sesiones/, 'named in the chat after the plan was written');
   const file = `${DIR}/.waymark/orders/2026-12-29-T1.md`, write = (r) => call('Write', { file_path: file, content: `# T1 · x\n**Riesgo:** ${r}\n` }), after = (r) => step(close([route('L2'), write(r), edit('src/auth/a.ts'), say('Riesgo: cierra las sesiones abiertas\nJuicio: J1 conserva la sesión'), skill('judgement'), judge()], cierre('Juicio: J1 ✔ visto en a:1\n')), 'judgement');

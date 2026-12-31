@@ -3265,3 +3265,21 @@ test('held message (review of level 3): it is bounded at HELD_MAX_CHARS, and say
   fs.writeFileSync(path.join(home2.dir, 'next-prompt.md'), `<!-- x -->\n${'y'.repeat(HELD_MAX_CHARS)}\n`);
   assert.equal(heldPrompt(home2), 'y'.repeat(HELD_MAX_CHARS), 'at the bound: whole');
 });
+
+test('what a turn changed by the shell and committed itself is still what it changed; a commit of what was there before, or brought from elsewhere, is not (2.0.25)', async () => {
+  const { saveSnapshot, turnChanged } = await import(`file://${SCRIPTS}/provenance.mjs`);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'waymark-git-')); temps.push(repo);
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' }), names = (s) => turnChanged(s, repo).map((p) => path.basename(p)).sort();
+  git('init', '-q'); for (const f of ['a.mjs', 'b.mjs', 'c.mjs']) fs.writeFileSync(path.join(repo, f), f);
+  git('add', '.'); git('commit', '-q', '-m', 'init');
+  fs.writeFileSync(path.join(repo, 'b.mjs'), 'dirty before the prompt');
+  saveSnapshot('committed', repo);
+  fs.writeFileSync(path.join(repo, 'a.mjs'), 'changed by sed'); fs.mkdirSync(path.join(repo, 'src')); git('mv', 'c.mjs', 'src/c.mjs');
+  git('add', '-A'); git('commit', '-q', '-m', 'work');
+  assert.deepEqual(names('committed'), ['a.mjs', 'c.mjs', 'c.mjs'], 'the moved file in both places; not b.mjs, which keeps the text it had');
+  // a branch switch, or commits made another day, move HEAD and are nobody's work of this turn
+  git('switch', '-q', '-c', 'other'); fs.writeFileSync(path.join(repo, 'd.mjs'), 'x'); git('add', '-A');
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'old', '--date=2026-01-01T00:00:00Z'], { cwd: repo, env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } });
+  git('switch', '-q', '-'); saveSnapshot('moved', repo); git('merge', '-q', '--ff-only', 'other');
+  assert.deepEqual(names('moved'), []);
+});

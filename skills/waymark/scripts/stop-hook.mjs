@@ -545,7 +545,7 @@ function observeTurn(S) {
   const runsOf = (t) => (shell(t) ? runsAll(t).filter((p) => !/\.waymark([\\/]|$)/.test(String(p.cd || '').replace(/["']/g, '')) && !/\.waymark[\\/]/.test(p.text)) : []);
   const gateCmd = (t) => runsOf(t).some((p) => p.gate);
   const testCmd = (t) => runsOf(t).some((p) => p.test);
-  const output = (t) => String(result(t)?.text || t.out || '');
+  const output = (t) => String(t.said ?? (result(t)?.text || t.out || ''));
   // The exit of a shell call belongs to its last part of a kind when only '&&' follows it (a 0 exit passed it) or when it
   // is the last part (a non-0 exit is its own). → true (passed) / false (failed) / null (another part's exit: a pipe, a
   // `;`), and then a failure in its output decides.
@@ -568,7 +568,7 @@ function observeTurn(S) {
   // Config, scaffolding made by commands (`ng new`, installs) and the spec itself are not the code it tests.
   const specEditable = (t) => !denied(t) && codeEdit(t) && !SPEC.test(path.basename(fileOf(t))) && !isBarrel(t); // a barrel is no behavior: no spec fails before it
   const cases = (s) => (String(s || '').match(CASES) || []).length;
-  const shellSpecs = (t) => (shell(t) ? [...cmdOf(t).matchAll(/(?:>>?|\btee(?:\s+-a)?)\s*["']?([^\s"'<>|;&]+)/g)].map((m) => m[1]).concat(FILE_WRITES.test(cmdOf(t)) ? namedInScript(cmdOf(t)) || [] : []).filter((f) => SPEC.test(path.basename(f))) : []); // a script that edits specs names them in its strings
+  const shellSpecs = (t) => (shell(t) ? [...cmdOf(t).matchAll(/(?:>>?|\btee(?:\s+-a)?)\s*["']?([^\s"'<>|;&]+)/g)].map((m) => m[1]).concat(FILE_WRITES.test(cmdOf(t)) ? namedInScript(cmdOf(t)) || [] : [], shellRuns(cmdOf(t)).filter((p) => /^\s*(?:sed|perl)\s/.test(p.text) && changesProject(p.text)).flatMap((p) => shellTargets(p.text) || [])).filter((f) => SPEC.test(path.basename(f))) : []); // a script that edits specs names them in its strings
   const specWrites = new Map(); // spec basename → { at: first write, adds: cases added }
   let casesRemoved = 0; // cases an edit took out of a spec: a spec that only moved them adds nothing new
   allTools.forEach((t, i) => {
@@ -1292,11 +1292,26 @@ function omittedOf(S, steps) {
 // apply at the level and which block (docs/adr/0026).
 // A shell call that changes files and then runs a gate in the same command is two calls, in order: the change and the check after it (runs.mjs
 // splitAtChange). The second keeps the call's id, so its result and exit are the check's; the first has none.
-export function splitShellCalls(tools) {
+export function splitShellCalls(tools, results = {}) {
   return (tools || []).flatMap((t) => {
     const s = shell(t) ? splitAtChange(cmdOf(t)) : null;
-    return s ? [{ ...t, id: `${t.id}#change`, input: { ...t.input, command: s[0] } }, { ...t, input: { ...t.input, command: s[1] } }] : [t];
+    if (!s) return [t];
+    const said = outputByPart(results?.[t.id]?.text || t.out, ...s.map((c) => shellRuns(c).filter((p) => p.test).length));
+    return [{ ...t, id: `${t.id}#change`, input: { ...t.input, command: s[0] }, ...(said ? { out: said[0] } : {}) }, { ...t, input: { ...t.input, command: s[1] }, ...(said ? { said: said[1] } : {}) }];
   });
+}
+// The output of a command that ran its tests before its change and again after it, shared between the two: each run closes with its summary line, so the last ones are of the
+// runs after the change. What stands between both summaries may be the detail of the first failure: only what a compiler or a linter prints there is kept for the second.
+// → [before, after], or null when there is nothing to tell apart.
+const RUN_END = /^\s*(?:(?:ℹ|#) fail \d+|Tests:?\s+.*\d+ (?:passed|failed)|=+ .*\b(?:passed|failed)\b.* in [\d.]+s|\d+ examples?, \d+ failures?)/;
+const CHECK_OUT = /error TS\d+|error\[E\d+\]|Found [1-9]\d* errors?\b|✖ [1-9]\d* problems?/;
+function outputByPart(text, before, after) {
+  if (!before || !after) return null;
+  const lines = String(text || '').split(/\r?\n/), ends = lines.flatMap((l, i) => (RUN_END.test(l) ? [i] : []));
+  if (ends.length < after) return null;
+  const k = ends.length - after, first = k ? ends[k - 1] + 1 : 0;
+  const part = (l) => [...l, ...(l.some((x) => /^✖ failing tests:/.test(x)) ? ['ℹ fail 1'] : [])].join('\n'); // node's heading of the failures, when a `tail` cut its summary
+  return [part(lines.slice(0, ends[k])), part([...lines.slice(first, ends[k]).filter((l) => CHECK_OUT.test(l)), ...lines.slice(ends[k])])];
 }
 
 // The fact that says an L1 had the risk of an L2, over the whole task: its code files (a spec is proof, not risk) and the lines its calls edited in them.
@@ -1349,8 +1364,8 @@ export const saidLevel = (texts) => Number([...texts.filter((t) => !CIERRE_HEAD.
 export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.prompt], ctx = {}) {
   const sameTools = allTools === turn.tools;
   last = canon(last); // the close as the fields below read it, whatever form it was written in (lib/order.mjs)
-  turn = { ...turn, texts: turn.texts.map((t) => (CIERRE_HEAD.test(String(t)) ? canon(t) : t)), tools: splitShellCalls(turn.tools) };
-  allTools = sameTools ? turn.tools : splitShellCalls(allTools);
+  turn = { ...turn, texts: turn.texts.map((t) => (CIERRE_HEAD.test(String(t)) ? canon(t) : t)), tools: splitShellCalls(turn.tools, turn.results) };
+  allTools = sameTools ? turn.tools : splitShellCalls(allTools, turn.results);
   ctx = { ...ctx, ...(ctx.taskTools ? { taskTools: splitShellCalls(ctx.taskTools) } : {}), ...(ctx.stretchTools ? { stretchTools: splitShellCalls(ctx.stretchTools) } : {}) };
   projectRoot = ctx.cwd || '';
   const denied = (t) => !!(turn.results?.[t.id]?.error || t.error); // an edit the gate denied changed nothing: no file of the task, no task of its own
@@ -1672,6 +1687,8 @@ const OWED_NOW = {
 };
 // The order as soon as there is a plan: at the task's first change, before any check runs.
 // The points of a list of three or more that the close answers with no line. A close whose tasks are the points, all done, answers them there.
+// A correction answers its own message: what the task asked first was answered in its close.
+export const askOf = (rec, ctx, turn) => (/[a-z]$/.test(rec.id || '') ? turn.prompt : ctx.taskPrompts?.[0] || turn.prompt);
 function unsaid(prompt, reply) {
   const { items } = pointsOf(prompt);
   if (items.length < 3) return '';
@@ -1912,7 +1929,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const moved = gaps.renamed ? ` · registrada como ${rec.id}: ${gaps.renamed.why === 'offer' ? `el pedido no sigue ni rehace ${gaps.renamed.from.replace(/[a-z]$/, '')}` : `${gaps.renamed.from} no toca archivos de ${gaps.renamed.from.replace(/[a-z]$/, '')}`}` : '';
       let ask = true; // a Claude session the status line watches is measured: the close never asks its %
       try { ask = !(agent.name === 'claude' && watched(h.session_id)); } catch {}
-      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, depsNote, told, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
+      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, depsNote, told, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(askOf(rec, ctx, turn), h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
     } catch (e) {
       logHookError('stop-hook', e);
       // a turn the hook could not judge leaves a record that says so, and the user sees it: never silence

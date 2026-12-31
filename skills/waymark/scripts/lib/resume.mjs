@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openPlans } from './plan.mjs';
 import { base } from '../provenance/ids.mjs';
+import { exactPoint } from './step.mjs';
 
 const E = '(?![\\p{L}\\p{N}])', S = '(?<![\\p{L}\\p{N}])';
 const WHERE = new RegExp(`${S}(?:(?:por|en|a)?\\s*d[oó]nde\\s+(?:voy|vamos|[ií]ba(?:mos)?|(?:nos\\s+|me\\s+|te\\s+)?qued\\p{L}+|est[aá]bamos)|en\\s+qu[eé]\\s+(?:(?:nos\\s+|me\\s+)?qued\\p{L}+|vamos|voy|[ií]ba(?:mos)?|est[aá]bamos|estamos)|lo\\s+[uú]ltimo(?:\\s+que)?(?:\\s+(?:se\\s+)?(?:trabaj|hic|hiz|vimos|toc)\\p{L}*)?|qu[eé]\\s+(?:est[aá]bamos|[ií]bamos)\\s+(?:haciendo|a\\s+hacer)|qu[eé]\\s+(?:falta|queda|sigue|quedó\\s+pendiente)(?=\\s*(?:\\?|$|por\\s+hacer|pendiente|ahora))|where\\s+(?:were\\s+we|was\\s+i|am\\s+i|did\\s+we\\s+(?:leave|stop)|we\\s+left)|what(?:'s|\\s+is)\\s+left|what\\s+was\\s+the\\s+last|what\\s+were\\s+we)${E}`, 'iu');
@@ -36,11 +37,15 @@ function taskParts(rs) {
   ];
 }
 
+const workOf = (records) => (records || []).filter((r) => r.id || (r.kind === 'unevaluated' && (r.files?.length || r.plan)));
+// The turns that ended with no close after the last closed task, of other sessions.
+export const leftHalf = (records, mine = '') => { const work = workOf(records), last = work.findLastIndex((r) => r.id); return work.slice(last + 1).filter((r) => r.session !== mine); };
 // `records` oldest first (readTaskRecords), `opened` the open turns of open.json ({ next, prompt, at, agent }), `mine` this session's own. → the text, or '' with nothing to tell
 export function resumeText(home, records, { opened = [], mine = '', max = 4000, order = '' } = {}) { // order: the one the ask names, else the newest
-  const work = (records || []).filter((r) => r.id || (r.kind === 'unevaluated' && (r.files?.length || r.plan))), out = [], plans = home?.dir ? openPlans(home.dir) : [];
-  const closed = work.filter((r) => r.id), newest = closed.at(-1), after = work.slice(newest ? work.indexOf(newest) + 1 : 0).filter((r) => !r.id && r.session !== mine);
-  for (const p of (order ? plans.filter((x) => x.id === order) : plans).slice(0, 1)) { let text = ''; try { text = fs.readFileSync(p.file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim(); } catch {} if (text) out.push(`Orden de trabajo abierta (.waymark/orders/${path.basename(p.file)}, ${new Date(p.at).toLocaleDateString('sv')}):`, text.length > max * 0.5 ? `${text.slice(0, Math.round(max * 0.5))}\n… (entero en el archivo)` : text, ''); }
+  const work = workOf(records), out = [], plans = home?.dir ? openPlans(home.dir) : [];
+  const closed = work.filter((r) => r.id), newest = closed.at(-1), after = leftHalf(records, mine), first = (order && plans.find((x) => x.id === order)) || (order ? null : plans[0]);
+  if (first) { try { out.push(exactPoint(home, first, records), ''); } catch {} out.push(...list('Otras tareas sin terminar', plans.filter((x) => x !== first).slice(0, 4).map((x) => `${x.id} · ${line(x.title, 80)}${x.next ? ` — sigue ${line(x.next, 80)}` : ''}`))); }
+  for (const p of first ? [first] : []) { let text = ''; try { text = fs.readFileSync(p.file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim(); } catch {} if (text) out.push(`Orden de trabajo abierta (.waymark/orders/${path.basename(p.file)}, ${new Date(p.at).toLocaleDateString('sv')}):`, text.length > max * 0.4 ? `${text.slice(0, Math.round(max * 0.4))}\n… (entero en el archivo)` : text, ''); }
   if (after.length) out.push('Quedó a medias, sin cerrar:', ...taskParts([Object.assign({}, ...after, { prompts: [...new Set(after.map((r) => r.prompt).filter(Boolean))], files: [...new Set(after.flatMap((r) => r.files || []))] })]), '');
   if (newest) out.push('Lo último cerrado:', ...taskParts(closed.filter((r) => base(r.id) === base(newest.id))), '');
   const before = [...new Map(closed.filter((r) => base(r.id) !== base(newest?.id)).map((r) => [base(r.id), r])).values()].slice(-3).reverse();

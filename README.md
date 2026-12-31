@@ -505,6 +505,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0106 · The ask is read whole and answered point by point](docs/adr/0106-the-ask-is-read-whole-and-answered-point-by-point.md)
 - [0107 · A finished task is the recipe of the next one, and one that repeats becomes a skill](docs/adr/0107-a-finished-task-is-the-recipe-of-the-next-one.md)
 - [0108 · An idea has no name, a new version is said until it is installed, and a reinstall puts everything back](docs/adr/0108-an-idea-has-no-name-a-new-version-is-said-until-it-is-installed-and-a-reinstall-puts-everything-back.md)
+- [0109 · A cut task goes on at the exact point](docs/adr/0109-a-cut-task-goes-on-at-the-exact-point.md)
 <!-- adr-index:end -->
 
 ## Contributing back

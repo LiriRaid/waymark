@@ -14,19 +14,20 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedSaid, readTurns, readTail, sessionTools, isPrompt, promptText, asksIn } from './transcript.mjs';
 import { orderFile, readPlan } from './lib/order.mjs';
-import { riskOf } from './lib/plan.mjs';
+import { riskOf, openPlans } from './lib/plan.mjs';
 import { spokenHosts } from './lib/browse.mjs';
 import { singleRound, RUNS_EGO, eyesRefusal, requestRefs, memoryHosts } from './eyes.mjs';
 import { findSecrets, maskSecrets } from './provenance/secrets.mjs';
 import { loadKnownValues, clearKnownValues } from './lib/known.mjs';
 import { spawnSync } from 'node:child_process';
 import { changesProject, shellSkeleton, shellRuns, scriptWriteTargets } from './runs.mjs';
-import { ensureLocal, pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, handedIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
+import { markOpen, ensureLocal, pinnedCwd, taskLines, taskStart, decisionsIn, askedChoice, addRepoSnapshot, projectHome, readRecords, taskIds, handedIds, validId, taskFiles, openTurn, logHookError, PROBE_OK } from './provenance.mjs';
 import { agentFrom, parseHook, answer } from './agents/index.mjs';
-import { recordSpend } from './statusline.mjs';
+import { recordSpend, readQuota } from './statusline.mjs';
 import { norm, exemptPath, repoOf, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { prepareState } from './lib/card.mjs';
 import { projectNames, othersOf, namesIn, sourcesIn, creditAllowed, sourceNames } from './lib/names.mjs';
+import { exactPoint, GOES_ON, lineOf, noteStep, readStep } from './lib/step.mjs';
 export { confirmedRepos };
 import { inRoot } from './copy.mjs';
 import { census, groupOf, judgeMove } from './convention.mjs';
@@ -733,6 +734,37 @@ function planShown(hook, agent, after) {
   return t && hasPlan(text, t) ? `Waymark · plan de ${t}\n${text.replace(/^#+[ \t]*T\d+[ \t]*·[ \t]*/, '').replace(/\*\*/g, '').trim().slice(0, 3500)}` : '';
 }
 
+// The last real step of the task, kept as it happens (docs/adr/0109): a change with its line, or a check. Only for a task with its work order; a read is no step.
+// Near the usage limit the agent is told, once, to finish the subtask in hand. → what it is told, or ''
+const NEAR_LIMIT = 90;
+function keepStep(hook, agent) {
+  const c = agent.call(hook);
+  if (!c || (!c.files?.length && c.command === undefined)) return '';
+  const runs = c.command === undefined ? [] : shellRuns(c.command), check = runs.some((p) => p.test || p.gate || p.build), changes = c.command !== undefined && changesProject(c.command);
+  if (c.command !== undefined && !check && !changes) return '';
+  const wd = hook.cwd || process.cwd(), cwd = pinnedCwd(hook.session_id, wd, Date.now(), { write: false }), home = projectHome(cwd), o = home.dir && !home.legacy ? openTurn(cwd, hook.session_id) : null;
+  if (!o || o.choices) return '';
+  const id = o.goesOn && o.followUp ? o.followUp : o.next, order = orderFile(home.dir, id);
+  if (!order || !fs.existsSync(order)) return '';
+  const i = hook.tool_input || {}, root = `${norm(home.root)}/`, files = (c.files || (changes ? commandFiles(c.command, wd) : [])).map((f) => path.resolve(wd, f)).filter((f) => norm(f).startsWith(root) && !/\/\.waymark\//.test(norm(f)))
+    .map((f) => { const line = lineOf(f, i.old_string || i.edits?.[0]?.old_string || ''); return { file: path.relative(home.root, f).replace(/\\/g, '/'), ...(line ? { line } : {}) }; });
+  if (!files.length && !check && c.files) return '';
+  let warned, told = '';
+  if (agent.name === 'claude') try { const q = readQuota().latest, five = q?.five; if (five?.pct >= NEAR_LIMIT && five.resetsAt * 1000 > Date.now() && Date.now() - q.at < 1800000 && readStep(home.dir, id)?.warned !== five.resetsAt) { warned = five.resetsAt; told = `Waymark: the usage window is at ${Math.round(five.pct)} %. Finish the subtask in hand with its test and mark it in the order; do not open another before saying it to the user. If the session is cut, "continúa" goes on from this exact point, here or in another agent.`; } } catch {}
+  noteStep(home.dir, id, { agent: agent.name, session: hook.session_id, files, ...(changes && !c.files && !check ? { command: c.command } : {}), ...(check ? { check: c.command } : {}), ...(warned ? { warned } : {}) });
+  return told;
+}
+// The user chose which of the cut tasks goes on, in the window: the turn takes its number and the agent its exact point.
+function chosenCut(hook, agent) {
+  const cwd = pinnedCwd(hook.session_id, hook.cwd || process.cwd(), Date.now(), { write: false }), o = openTurn(cwd, hook.session_id);
+  if (!o?.choices?.length) return '';
+  const said = decisionsIn(agent.read(hook)).map((d) => String(d.chosen || '').match(/\bT(\d+)/)?.[1]).filter(Boolean).pop(), id = said && o.choices.find((x) => x.endsWith(` · T${said}`));
+  if (!id) return '';
+  const home = projectHome(cwd), order = openPlans(home.dir).find((x) => x.id === id), ids = taskIds(cwd), again = ids.known.has(id);
+  if (!order || !markOpen(cwd, hook.session_id, o.prompt, new Date(), agent.name, again ? ids.follow(id) : null, o.transcript || null, { quick: readRecords(home.log), next: again ? ids.next : id, goesOn: true })) return '';
+  return `Waymark: the user chose ${id}. Its number is this task's${again ? ` (close it as ${ids.follow(id)})` : ''}; its order is ${order.file.replace(/\\/g, '/')}. ${GOES_ON}\n${exactPoint(home, order, readRecords(home.log))}`;
+}
+
 // What a hook hands over reaches the model whole only under 10,000 characters: over it, Claude Code keeps it in a file and shows the first 2 KB (68 of 371 deliveries
 // in 30 days, docs/adr/0102). So the procedures give way: the sections nearest to the ask go in whole and the others are named with their lines.
 export const CONTEXT_CAP = 9600;
@@ -875,7 +907,10 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       if (after || agent.preContext) {
         // the per-prompt reminder an agent kept for the turn's first tool result (Cursor), then the pack
         let told = '';
+        let cut = '';
+        if (!after || !agent.preContext) try { cut = chosenCut(hook, agent); } catch (e) { logHookError('tool-hook chosen', e); }
         try { told = advice(hook, agent); } catch (e) { logHookError('tool-hook advice', e); }
+        if (cut) told = [cut, told].filter(Boolean).join('\n\n');
         let chain = '';
         if (!after) try { chain = walkAdvice(hook, agent); } catch (e) { logHookError('tool-hook walk', e); }
         let named = '';
@@ -884,7 +919,10 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         try { delicate = delicateAdvice(hook, agent); } catch (e) { logHookError('tool-hook delicate', e); }
         try { owed = await owedAdvice(hook, agent); } catch (e) { logHookError('tool-hook owed', e); }
         const first = [after ? agent.takePrompt?.(hook) : '', told, delicate, chain, named, softAdvice, trailerAdvice, owed].filter(Boolean).join('\n\n');
-        const text = [first, await packContext(hook, agent, undefined, first.length + 2)].filter(Boolean).join('\n\n');
+        const pack = await packContext(hook, agent, undefined, first.length + 2);
+        let near = '';
+        if (!after || !agent.preContext) try { near = keepStep(hook, agent); } catch (e) { logHookError('tool-hook step', e); } // once the order of the task exists
+        const text = [first, near, pack].filter(Boolean).join('\n\n');
         let shown = '';
         try { shown = planShown(hook, agent, after); } catch (e) { logHookError('tool-hook plan', e); }
         if (text || shown) { answer(agent, { ...(text ? agent.out.context(after ? 'PostToolUse' : 'PreToolUse', text) : {}), ...(shown ? agent.out.notice(shown) : {}) }); return; }

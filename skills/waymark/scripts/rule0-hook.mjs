@@ -22,7 +22,8 @@ import { quotaSaid } from './lib/notice.mjs';
 import { spawnSync } from 'node:child_process';
 import { sessionState, closingQuestions, inheritedRoute } from './transcript.mjs';
 import { browseAsked } from './lib/browse.mjs';
-import { asksWhere, resumeText } from './lib/resume.mjs';
+import { GOES_ON } from './lib/step.mjs';
+import { asksWhere, leftHalf, resumeText } from './lib/resume.mjs';
 import { openPlans } from './lib/plan.mjs';
 import { taskIds, saveSnapshot, ensureLocal, markOpen, openTurn, confirmTasks, appendRecord, refreshTasks, otherOpen, markTaskStart, taskStartMark, taskOffer, taskInProgress, pinnedCwd, pendingSteps, projectHome, workspaceSiblings, aprendidoOf, RELAY_MARK, readRecords, readTaskRecords, logHookError, PROBE_OK } from './provenance.mjs';
 import { precedentFor, keepPrecedent } from './precedent.mjs';
@@ -72,7 +73,7 @@ const END = '(?=$|[^\\p{L}\\p{N}_])';
 // object they are a new ask ("dale un margen al botón", "termina el formulario")
 export const CONTINUES = new RegExp(`^\\s*(?:(?:sigue|contin[uú]a|retoma|seguimos|reanuda|continue|resume|go on)${END}(?!\\s+(?:con|with|el|la|los|las|the|to)\\s+(?!(?:eso|esto|ello|lo|it|that|this)${END}))|(?:dale|termina|acaba|finish)(?=\\s*(?:$|[,.!;:])|\\s+(?:lo|eso|esto|ello|it|that|this)${END}|\\s+T\\d))`, 'iu');
 const STOPPED = /(?:se\s+(?:interrumpi[oó]|cort[oó])|por\s+donde\s+(?:qued|ibas|iba)|donde\s+(?:te\s+)?qued|where\s+(?:you|we)\s+left\s+off|(?:was|got)\s+(?:interrupted|cut))/iu;
-export const REDO = /(?<![\p{L}\p{N}])(?:no\s+funciona|no\s+sirve|no\s+(?:se\s+)?(?:ve|aplic[oó]|cambi[oó]|guard[oó]|carga)|no\s+(?:era|es)\s+eso|no\s+qued[oó]|sigue\s+(?:fallando|igual|sin|mal|apareciendo|saliendo)|(?:todav[ií]a|a[uú]n)\s+(?:falla|sale|aparece|no\s+(?:funciona|se\s+ve|sale|aparece|cambia))|otra\s+vez|de\s+nuevo|rehaz|deshaz|revi[eé]rte|vuelve\s+a\s+(?:hacer|intentar)|still\s+(?:fails|broken|not)|does\s*n[o']?t\s+work|not\s+working|try\s+again|redo|undo)(?![\p{L}\p{N}])/iu;
+export const REDO = /(?<![\p{L}\p{N}])(?:no\s+funciona|no\s+sirve|no\s+(?:se\s+)?(?:ve|aplic[oó]|cambi[oó]|guard[oó]|carga)|no\s+(?:era|es)\s+(?:eso|as[ií])|eso\s+no\s+(?:era|es)|no\s+qued[oó]|sigue\s+(?:fallando|igual|sin|mal|apareciendo|saliendo)|(?:todav[ií]a|a[uú]n)\s+(?:falla|sale|aparece|no\s+(?:funciona|se\s+ve|sale|aparece|cambia))|otra\s+vez|de\s+nuevo|rehaz|deshaz|revi[eé]rte|vuelve\s+a\s+(?:hacer|intentar)|still\s+(?:fails|broken|not)|does\s*n[o']?t\s+work|not\s+working|try\s+again|redo|undo)(?![\p{L}\p{N}])/iu;
 // The ask says something about what the last task produced: it does not show, it is missing, it came out wrong. Read by the shape (a negation before a verb of
 // the result, "you forgot", "came out wrong"), not by a fixed phrase: "dale un margen al botón" or "agrega el filtro" say nothing about the last result.
 export const ABOUT_RESULT = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:no|nunca|tampoco)\s+(?:(?:me|te|se|lo|la|le)\s+)*(?:ve[ns]?|veo|vi|muestra[ns]?|sale[ns]?|sali[oó]|queda[ns]?|qued[oó]|funcion[aó]|aparece[ns]?|aparec[ií]|cambi[aó]|guard[aó]|abre|abri[oó]|carg[aó]|aplic[aó]|hizo|hiciste|puso|pusiste|agregaste|a[ñn]adiste)|te\s+falt[oó]|faltaron|olvidaste|te\s+olvidaste|dejaste\s+(?:sin|de)|(?:qued[oó]|sali[oó])\s+(?:mal|raro|feo|cortado|desalineado)|(?:is|are|was|were)\s*n[o']?t\s+(?:showing|working|shown|saved|applied|visible)|you\s+(?:forgot|missed|didn'?t))(?![\p{L}\p{N}])`, 'iu');
@@ -95,19 +96,28 @@ export function subjectTask(text) {
 }
 const endsAsking = (text) => !!text && (closingQuestions(text).length > 0 || OFFER.test(text.split('\n').slice(-4).join('\n')));
 // "continúa" (or "sigue con T4") in a session that has closed nothing: the order it goes on with, the newest left open, or the one named. → its line of openPlans, or null.
-function orderToResume(cwd, session, text, named) {
-  if (!named && !CONTINUES.test(text)) return null;
+// With more than one cut and none named, the user is asked which: "T4" or "la última" answers. → { order } | { choices } | null
+const PICK = /^\s*(?:(?:la|el|con|en|por|de|sigue)\s+)*T(\d+)\s*[.!]*\s*$/iu, LAST_ONE = /^\s*(?:(?:con|por)\s+)?(?:la\s+|the\s+)?(?:[uú]ltima|m[aá]s\s+reciente|last(?:\s+one)?|latest)\s*[.!]*\s*$/iu;
+function orderToResume(cwd, session, text, said, reply) {
+  const nth = Number(text.match(/^\s*(?:(?:la|el|opci[oó]n)\s+)?([1-4])\s*[.!]*\s*$/i)?.[1]), shown = /[¿?]/.test(reply) ? [...new Set([...String(reply).matchAll(/\bT(\d+)\b/g)].map((m) => m[1]))] : [], listed = nth && shown.length > 1 ? shown[nth - 1] : null; // "2": its place in the list the agent showed
+  const named = said || text.match(PICK)?.[1] || listed, last = !named && LAST_ONE.test(text) && (shown.length > 1 || endsAsking(reply));
+  if (!named && !last && !CONTINUES.test(text)) return null;
   const home = projectHome(cwd);
-  if (!home.dir || home.legacy || (session && (lastOfSession(cwd, session)?.id || openTurn(cwd, session)))) return null; // a session with a task of its own goes on with that one
-  return openPlans(home.dir).find((o) => !named || o.id.endsWith(` · T${named}`)) || null;
+  if (!home.dir || home.legacy || (session && (lastOfSession(cwd, session)?.id || (openTurn(cwd, session) && !openTurn(cwd, session).choices)))) return null; // a session with a task of its own goes on with that one
+  const plans = openPlans(home.dir), cut = plans.filter((o) => o.next && !o.waiting);
+  if (last && plans.length < 2) return null;
+  if (!named && !last && cut.length > 1) return { choices: cut };
+  const order = named ? plans.find((o) => o.id.endsWith(` · T${named}`)) : cut[0] || plans[0];
+  return order ? { order } : null;
 }
 // The IDs this turn offers: `followUp` only when the ask continues or redoes a task (null otherwise); `reply` is the session's last reply.
 export function taskTurn(cwd, now = new Date(), { session = null, prompt = '', reply = '' } = {}) {
   const ids = taskIds(cwd, now), text = String(prompt || ''), bare = (id) => String(id || '').replace(/[a-z]$/, '');
   const n = subjectTask(text);
-  let order = null;
-  try { order = orderToResume(cwd, session, text, n); } catch (e) { logHookError('rule0-hook resume', e); }
+  let order = null, choices = null;
+  try { ({ order = null, choices = null } = orderToResume(cwd, session, text, n, reply) || {}); } catch (e) { logHookError('rule0-hook resume', e); }
   if (order) { const again = ids.known.has(order.id); return { next: again ? ids.next : order.id, followUp: again ? ids.follow(order.id) : null, goesOn: true, why: ` This ask goes on with the work order ${order.id}: its number is this task's, its subtasks keep theirs, and the Cierre has every one.` }; } // before the last task's: what was left half done is the task
+  if (choices) return { next: ids.next, followUp: null, choices: choices.map((o) => o.id), why: ` More than one task was cut before its end: ${choices.slice(0, 4).map((o, i) => `${o.id} · ${o.title}${i ? '' : ' (the last one)'}, at ${o.next}`).join('; ')}. Ask the user which one goes on, in your choice window, the last one first as recommended, with its T<n> in each option; change nothing before the answer. The hook then hands you that one.` };
   const named = n ? [...ids.known].filter((k) => bare(k).endsWith(` · T${n}`)).sort().pop() : null;
   if (named) return { next: ids.next, followUp: ids.follow(named), why: '' };
   if (!ids.followUp) return { next: ids.next, followUp: null, why: '' };
@@ -230,8 +240,10 @@ export function softCapLine(hook, agent, cwd, mark, now = Date.now(), stateFile 
 }
 // Another session of this project has a turn open: two sessions on one repo edit the same files without knowing. The line
 // names it so the agent tells the user before editing what the other may be changing.
-export function otherSessionLine(cwd, session, now = new Date()) {
-  const o = otherOpen(cwd, session, now)[0];
+// `resumed`: the cut task this session goes on with. The session that had it open and has written nothing for two minutes is the one that was cut, not another at work.
+export function otherSessionLine(cwd, session, now = new Date(), resumed = '') {
+  const still = (o) => { try { return now - fs.statSync(o.transcript).mtimeMs > 120000; } catch { return true; } };
+  const o = otherOpen(cwd, session, now).find((x) => !(resumed && String(x.next).replace(/[a-z]$/, '') === resumed && still(x)));
   return o ? ` Another session${o.agent ? ` (${o.agent})` : ''} has a turn open in this project since ${new Date(o.at).toLocaleString('sv').slice(11, 16)} ("${o.prompt}"): if it is still running, tell the user before changing files it may be changing.` : '';
 }
 // The projects next to this one (an API and its FE) are two sessions that never hear of each other: the card names them once, at the start. From then
@@ -408,7 +420,7 @@ export function reminder(hook, agent) {
   let held = null;
   try { held = brake(hook, agent, st); } catch {}
   const session = hook.session_id || 'unknown';
-  let ids = '', other = '', unclosed = false, offered, goesOn = false, keep = {}, resumed = '';
+  let ids = '', other = '', unclosed = false, offered, goesOn = false, keep = {}, resumed = '', choices = null;
   const started = taskStartMark(session); // read once: a later prompt of a task in progress has it, the task's first has none
   try {
     const t = taskTurn(cwd, new Date(), { session, prompt: agent.promptless ? '' : hook.prompt, reply: replyText(lines) });
@@ -416,10 +428,10 @@ export function reminder(hook, agent) {
     if (kept !== undefined) { t.followUp = kept; t.why = ''; } else taskOffer(session, t.followUp);
     const held = started ? openTurn(cwd, session) : null; // a later prompt of a task in progress keeps its number too, also after midnight
     if (held?.next && held.next !== t.next && !readTaskRecords(projectHome(cwd)).some((r) => r.id === held.next)) t.next = held.next;
-    goesOn = !!(t.goesOn || held?.goesOn); if (t.goesOn) resumed = (t.followUp || t.next).replace(/[a-z]$/, ''); keep = { next: t.next, goesOn };
+    goesOn = !!(t.goesOn || held?.goesOn); if (t.goesOn) resumed = (t.followUp || t.next).replace(/[a-z]$/, ''); choices = goesOn ? null : t.choices || held?.choices || null; keep = { next: t.next, goesOn, choices };
     offered = t.followUp; ids = ` ID: ${goesOn && !t.followUp ? '' : 'new '}${t.next}${t.followUp ? `; follow-up ${t.followUp}` : ''}.${t.why}`;
   } catch {}
-  try { other = otherSessionLine(cwd, session); } catch {}
+  try { other = otherSessionLine(cwd, session, new Date(), resumed); } catch {}
   try { other += siblingsLine(cwd, session); } catch (e) { logHookError('rule0-hook siblings', e); }
   try { // this session's last turn never closed (interrupted, or a background agent still running): its open entry is newer than anything the session recorded
     const open = openTurn(cwd, session), home = projectHome(cwd);
@@ -437,9 +449,11 @@ export function reminder(hook, agent) {
       left = leftLine(kept, hook.session_id);
       keepPrecedent(hook.session_id, p);
       if (p) prec = ` ${p.text}`;
-      if (kept && (asksWhere(hook.prompt) || goesOn)) { // "where was I?": the whole answer goes in, so no response is spent looking for it (docs/adr/0088)
+      // "continúa" as the first words of a session, with nothing left: said, so no work is invented
+      if (kept && !goesOn && !choices && !replyText(lines) && CONTINUES.test(String(hook.prompt || '')) && !openPlans(home.dir).length && !leftHalf(kept, session).length && !otherOpen(cwd, session).length) where = ` Nothing is left half done in this project: say it to the user in one line${kept.findLast((r) => r.id) ? `, with the last task closed (${kept.findLast((r) => r.id).id})` : ''}, and ask what they want; start no work of your own.`;
+      if (kept && !choices && (asksWhere(hook.prompt) || goesOn)) { // "where was I?": the whole answer goes in, so no response is spent looking for it (docs/adr/0088)
         const text = resumeText(home, kept, { opened: otherOpen(cwd, session), mine: session, order: resumed });
-        if (text) where = goesOn ? `\nThe work order this ask goes on with. Start at its first open subtask; read only the code you will change, never explore again.\n${text}` : `\nWhat the last work left (the project's records and its plan). Answer from this, whole and in the user's language: the ask, the plan, its tasks and subtasks with their state, the decisions, the context and the next step; check only the git state against it, never explore again.\n${text}`;
+        if (text) where = goesOn ? `\nThe work order this ask goes on with. ${GOES_ON}\n${text}` : `\nWhat the last work left (the project's records and its plan). Answer from this, whole and in the user's language: first the exact point where it stopped, as it is given below, then the ask, the plan, its tasks and subtasks with their state, the decisions, the context and the next step; check only the git state against it, never explore again.\n${text}`;
       }
     }
   } catch {}

@@ -139,6 +139,9 @@ export function canon(reply) {
 
 // ---------- the document ----------
 export const orderFile = (dir, id) => { const m = String(id).match(/^(\d{4}-\d{2}-\d{2}) · (T\d+)/); return m ? path.join(dir, 'orders', `${m[1]}-${m[2]}.md`) : null; };
+// The last step of the task beside its order (lib/step.mjs); it leaves when the task is finished.
+export const stepFile = (dir, id) => orderFile(dir, id)?.replace(/\.md$/, '.step.json') || '';
+const dropStep = (dir, id) => { try { fs.rmSync(stepFile(dir, id), { force: true }); } catch {} };
 const numberOf = (id) => Number(String(id).match(/T(\d+)/)?.[1] || 0);
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const sha = (t) => crypto.createHash('sha256').update(t.replace(/\n\*\*Receta\*\*\n(?:- [^\n]*\n)*/, '')).digest('hex'); // the recipe is the hook's, added after the close: it is no change of the order
@@ -174,13 +177,14 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   if (!p.asked && words.length) p.asked = `«${words[0].slice(0, 300)}»`;
   if (!was && !p.title && !p.asked && !words.length && !p.subtasks.length) return null; // nothing was said yet
   if (!p.title) p.title = (words[0] || '').split(/[.\n](?:\s|$)|:?\s+\d+[.)]\s/)[0].slice(0, 80);
-  if (by) p.by = by;
+  if (by) p.by = !before?.by || before.by.split(' → ').at(-1) === by ? before?.by || by : `${before.by} → ${by}`; // who did each part, in order
   if (files.length) p.files = [...new Set([...(before?.files || []), ...files.map((f) => String(f).replace(/\\/g, '/'))])].slice(0, 80);
   if (commits.length) p.commits = [...new Set([...(before?.commits || []), ...commits.map((c) => `\`${String(c).slice(0, 10)}\``)])];
   // a task with steps left is not finished, whatever its close says
   p.result = result === 'hecho' && p.subtasks.some((s) => s.state !== 'done') ? `parcial (faltan ${p.subtasks.filter((s) => s.state !== 'done').map((s) => s.id).join(', ')})` : result ? (p.result && p.result.startsWith(result) ? p.result : result) : before?.result;
   if (!p.result) delete p.result;
   const text = maskSecrets(render(p));
+  if (/^hecho/i.test(p.result || '')) dropStep(dir, id);
   if (text !== was) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, text); fs.renameSync(`${file}.tmp`, file); }
   return { file, sha: sha(text), text };
 }
@@ -189,8 +193,27 @@ export function confirmOrder(dir, id) {
   const file = orderFile(dir, id), was = file && read(file);
   if (!was) return;
   const p = keepLoose(readPlan(was, numberOf(id), true));
-  p.result = 'hecho (confirmado por ti)';
+  p.result = 'hecho (confirmado por ti)'; dropStep(dir, id);
   try { fs.writeFileSync(file, render(p)); } catch {}
+}
+// A correction opened its own order and closed as the follow-up of its task: one task, one order. Its subtasks take the next free numbers there, as added ones; its decisions,
+// files and words go with them. `texts`: what the agent said, for the state of its subtasks. → true when there was one to join
+export function joinOrder(dir, from, to, texts = []) {
+  const a = orderFile(dir, from), b = orderFile(dir, to), n = numberOf(from), m = numberOf(to), was = a && read(a);
+  if (!was || !b || a === b) return false;
+  const old = keepLoose(readPlan(was, n, true)), q = readPlan([render(old), ...texts].join('\n\n'), n), p = keepLoose(readPlan(read(b), m, true));
+  let k = Math.max(0, ...p.subtasks.map((s) => Number(s.id.split('.')[1])));
+  const ids = new Map(q.subtasks.map((s) => [s.id, `T${m}.${++k}`]));
+  p.subtasks.push(...q.subtasks.map((s) => ({ ...s, id: ids.get(s.id), added: true, ...(s.after ? { after: ids.get(s.after) || s.after } : {}) })));
+  if (!p.title) p.title = q.title;
+  if (!q.subtasks.length && (q.goal || q.what)) old.notes.push(['Corrección', `- ${[q.title, q.goal || q.what].filter(Boolean).join(': ')}`]);
+  p.decisions.push(...q.decisions.filter((d) => !p.decisions.some((x) => x.text === d.text)));
+  p.notes.push(...old.notes);
+  p.files = [...new Set([...(p.files || []), ...(old.files || [])])];
+  p.messages = [...new Set([...(p.messages || []), ...(/^«/.test(old.asked || '') ? [old.asked] : []), ...(old.messages || [])])];
+  try { fs.writeFileSync(`${b}.tmp`, render(p)); fs.renameSync(`${b}.tmp`, b); fs.rmSync(a); } catch { return false; }
+  dropStep(dir, from);
+  return true;
 }
 // What serves to repeat a task the user gave as good (docs/adr/0107), written once in its order and again only when it changed.
 export function keepRecipe(dir, id, lines) {

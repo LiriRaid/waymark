@@ -40,9 +40,13 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **An idea from another repository, without its name (ADR 0108).** When you ask your agent to look at a repository, it writes the idea your project's way and tells you in the chat what it read; the source is not named in code, documents, commits or pull requests unless you say so. Waymark reads the commit and names the line. To copy code as it is, the agent stops, says the license, and you decide.
 - **A new version is said until you update (ADR 0108).** At the start of each session and every two hours of an open one, in the terminal, VS Code and the desktop app; in the terminal, also in the status line. It never waits for the network.
 - **`waymark reinstall` (ADR 0108).** Cleans what Waymark wrote and leaves it anew: your rules stay where they were, what your tasks taught is kept, each project of the Kiro IDE gets its files again, what you hid stays hidden, and only the agents that had Waymark get it.
+- **A cut task goes on at the exact point (ADR 0109).** Waymark writes the last real step (the file, its line, the last check) as it happens, so the usage limit or a closed window loses nothing. "¿Por dónde voy?" answers with it: what is done, where it stopped, what is half done, what that subtask lacked, what comes after and what is already decided. "Continúa" goes on from there with the same number, in another session or in another agent, and the order says who did each part. With more than one cut you are asked which; with none you are told so. Near the limit your agent finishes the subtask in hand and opens no other.
 - **An agent you do not use is put aside once (ADR 0108):** `waymark connect --ignore <agent>`; `--use` brings it back.
 
 **Fixes**
+- A correction in the same session opened an order of its own (T2), closed as the follow-up of its task (T1b), and left the first one open for ever. They are one order now.
+- "No era así" after a close was not read as speaking of that task.
+- The session that was cut was told as another one at work to whoever took its task up.
 - `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.
 - A search for the words `git commit` was taken for a commit and asked for its trailer.
 - A suite run in the background, or by the project's own script (`gate-tests.mjs`, `run-tests.sh`), was not seen.

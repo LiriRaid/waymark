@@ -57,7 +57,9 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - A task whose changes were made by the shell and committed in the same turn was recorded with no files, so its tests, its checks and its review were not judged.
 - The test, its failure, the change and its pass in one shell command were read as one failed run.
 - A test whose first run came after a change made by the shell was recorded as seen failing.
+- A `node` script that changed the code and `node --test` after it, in one command, were read as if nothing had been checked.
 - `waymark prepare` stopped with an error when a test had been removed and not committed yet.
+- The test of a new piece that also uses another piece was told as a second test of that other one.
 - A correction after the close (T1b) replaced the title of its task's order, what had changed, the proof and what was learned. It adds to them now, and an order opened with the letter joins the one of its task instead of staying open.
 - A correction was asked for the points its task had already answered, a decision written under "Qué cambió" was not kept as one, and "Riesgo: ninguno grave" was read as a risk.
 - A correction in the same session opened an order of its own (T2), closed as the follow-up of its task (T1b), and left the first one open for ever. They are one order now.

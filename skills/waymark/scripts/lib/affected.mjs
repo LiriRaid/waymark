@@ -96,7 +96,8 @@ export function sharedWhy(g, changed) {
 export function secondSpec(g, added) {
   const fresh = new Set(added.map(norm)), out = [];
   for (const file of added.filter((f) => TEST_FILE.test(f))) {
-    const pieces = g.files.filter((f) => !TEST_FILE.test(f) && users(g, f).some((u) => norm(u) === norm(file)) && path.dirname(f) === path.dirname(file));
+    const beside = g.files.filter((f) => !TEST_FILE.test(f) && users(g, f).some((u) => norm(u) === norm(file)) && path.dirname(f) === path.dirname(file)), own = beside.filter((f) => pieceName(f) === pieceName(file));
+    const pieces = own.length ? own : beside; // a test with the name of its piece is of that one, whatever else it imports
     const had = testsOf(g, pieces).find((t) => !fresh.has(norm(t)));
     if (had && pieceName(file) !== pieceName(had)) out.push({ file, had });
   }

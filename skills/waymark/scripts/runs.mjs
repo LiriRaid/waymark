@@ -340,7 +340,7 @@ export function splitAtChange(command) {
   let m = -1;
   let doc = -1; // a document written after the last run is no change that run has to follow
   parts.forEach((p, i) => {
-    if (!changesProject(p.text, eph) && !(script && INTERP_PART.test(p.text.trim()))) return;
+    if (!changesProject(p.text, eph) && !(script && !p.test && !p.gate && !p.build && INTERP_PART.test(p.text.trim()))) return; // `node --test` is run by the interpreter the script used, and changes nothing
     const to = shellTargets(p.text);
     if (to?.length && to.every((f) => DOC_FILE.test(f))) doc = i; else m = i;
   });

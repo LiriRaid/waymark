@@ -66,6 +66,8 @@ test('26: a new test file for a piece that already had one is seen; for a new pi
   assert.deepEqual(secondSpec(importGraph(d), [twin]).map((x) => [path.basename(x.file), path.basename(x.had)]), [['money-total.spec.ts', 'money.spec.ts']]);
   const fresh = [add('src/app/shared/fee.ts', 'export const f = 1;'), add('src/app/shared/fee.spec.ts', "import { f } from './fee';")];
   assert.deepEqual(secondSpec(importGraph(d), fresh), []);
+  const tax = [add('src/app/shared/tax.ts', 'export const t = 1;'), add('src/app/shared/tax.spec.ts', "import { t } from './tax';\nimport { money } from './money';")];
+  assert.deepEqual(secondSpec(importGraph(d), tax), [], 'the test of its own piece may use another that has its own');
 });
 
 test('26: a repository with no git, or no test at all, answers with nothing and never fails', () => {

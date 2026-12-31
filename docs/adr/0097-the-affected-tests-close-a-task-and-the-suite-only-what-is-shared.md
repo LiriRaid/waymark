@@ -26,4 +26,10 @@ The suite was owed by an L2 of more than five files or on a critical path. The n
 - A closing with code reads the graph: about half a second more, none for styles and documents.
 - An alias is read from the root `tsconfig`; other aliases are found only by name.
 
+## What it gave
+
+Real sessions (Claude Code, Sonnet), a small, a medium and a large task over a function that the API and the web share, whose change broke a report two imports away. All three saw it before closing, and the whole suite passes on what they left on disk. A task of two things, taken as small, ran by hand four of the six affected test files, and the close named the two left; with the affected tests in the short path, it ran them all. A second change of the same function wrote no new test file. The affected tests took 0.25 s; the whole suite, 2.8 s with its files at once and 16 s one by one.
+
+In a repository with the five kinds of bad test put there on purpose and three good ones that look bad, the cleaning took out or rewrote the five and kept the good ones: of twelve functions broken one at a time, their own tests noticed six before and twelve after.
+
 Specs: `tests/affected.test.mjs`, `tests/scans.test.mjs`.

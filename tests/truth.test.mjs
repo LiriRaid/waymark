@@ -503,6 +503,11 @@ test('one command holds the test, its red, the change and its green: the red is 
   assert.equal(oneCommand(ONE, `${NODE_RED}\n✖ failing tests:\n✖ otra (1ms)`).tests.failed.length, 1, 'its summary was cut, its failure was not');
   assert.equal(oneCommand(ONE, `${NODE_RED}\nsrc/a.ts(1,2): error TS2322: x\n${NODE_GREEN}`).tests.failed.length, 1, 'a type error between the two runs is of nobody known: it stays');
 });
+test('a node script that changes the code and `node --test` after it, in one command, are a change and its check', () => {
+  const o = oneCommand("node - <<'EOF'\nconst fs = require('fs');\nfs.writeFileSync('src/orders.service.mjs', 'x');\nEOF\nnode --test src/orders.service.test.mjs 2>&1 | grep -E 'ℹ (pass|fail)'; for f in src/orders.service.mjs; do node --check $f; done; git diff --stat", 'ℹ pass 9\nℹ fail 0');
+  assert.equal(o.gate?.ok, true); assert.equal(o.tests.failed.length, 0);
+  assert.equal(splitAtChange("node --test a.test.mjs; node -e \"require('fs').writeFileSync('src/a.mjs','x')\""), null, 'counter-example: the tests ran first');
+});
 test('a test written first and seen only in green, because the shell changed the code before its first run, was not seen failing', () => {
   const SPEC_NEW = "import { test } from 'node:test';\ntest('multiplica', () => {});\n", green = 'ℹ pass 1\nℹ fail 0';
   const go = (...calls) => judge([...opening(1), ...run('Write', { file_path: TESTED, content: SPEC_NEW }), ...calls.flatMap(([c, out, error]) => sh(c, { out, error }))], { ...inRepo, gitChanged: [FILE, TESTED] }).observed.tests;

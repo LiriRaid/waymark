@@ -47,6 +47,7 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **An agent you do not use is put aside once (ADR 0108):** `waymark connect --ignore <agent>`; `--use` brings it back.
 
 **Fixes**
+- On Windows, the notes that go up in the background opened a terminal window for each program they started, and some stayed open.
 - `waymark report` stopped with an error on real records: it read the testigos in the form of the older ones.
 - A correction in the same session opened an order of its own (T2), closed as the follow-up of its task (T1b), and left the first one open for ever. They are one order now.
 - "No era así" after a close was not read as speaking of that task.

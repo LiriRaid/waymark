@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './lib/fs.mjs';
+import { hideWindows } from './lib/hidden.mjs';
 import { git } from './lib/git.mjs';
 import { waymarkHome as HOME, norm } from './lib/paths.mjs';
 import { gitError } from './provenance/chain.mjs';
@@ -90,7 +91,7 @@ export function remoteAnchors(cwd, remote = defaultRemote(cwd)) {
   } finally { git(cwd, ['update-ref', '-d', tmp]); }
 }
 
-if (process.argv[2] === '--push' && process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
+if (process.argv[2] === '--push' && process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) { hideWindows();
   const [cwd, slug, remote] = process.argv.slice(3), r = autoPushNotes(cwd, slug, remote);
   const all = { ...readJson(pushFile(), {}), [norm(cwd)]: { state: r.state, output: gitError(r.output || ''), at: Date.now() } };
   try { fs.mkdirSync(HOME(), { recursive: true }); fs.writeFileSync(pushFile(), JSON.stringify(all)); } catch {}

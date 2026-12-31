@@ -69,6 +69,13 @@ test('13: the close does not wait for the network: the notes go up on their own 
   await until(() => R.lastPush(d)?.at > next.at);
 });
 
+test('2.0.25: work left in the background opens no window: every program it starts is hidden, and both processes of their own ask for it', () => {
+  const f = path.join(home, 'hidden.mjs'), lib = `file://${SCRIPTS}/lib/hidden.mjs`;
+  fs.writeFileSync(f, `import cp, { spawnSync, execFileSync, spawn } from 'node:child_process';\nconst seen = []; for (const k of ['spawnSync', 'execFileSync', 'spawn']) cp[k] = (...a) => { seen.push([k, a.at(-1)]); };\nconst { hideWindows } = await import(${JSON.stringify(lib)}); hideWindows();\nspawnSync('git', ['x'], { cwd: 'a' }); execFileSync('git', ['x']); spawn('git'); spawnSync('git', { cwd: 'b' }); console.log(JSON.stringify(seen));\n`);
+  assert.deepEqual(JSON.parse(spawnSync(process.execPath, [f], { encoding: 'utf8' }).stdout), [['spawnSync', { cwd: 'a', windowsHide: true }], ['execFileSync', { windowsHide: true }], ['spawn', { windowsHide: true }], ['spawnSync', { cwd: 'b', windowsHide: true }]]);
+  for (const [file, starts] of [['notes-remote.mjs', /=== '--push'[^\n]*\{\s*hideWindows\(\)/], ['share.mjs', /cmd === 'refresh'\) \{\s*hideWindows\(\)/]]) assert.match(fs.readFileSync(path.join(SCRIPTS, file), 'utf8'), starts, file);
+});
+
 test('13: a hook that takes too long leaves where its time went; a quick one leaves nothing', async () => {
   const stub = path.join(home, 'stub-hook.mjs'), slow = path.join(home, 'slow.log');
   fs.writeFileSync(path.join(home, 'grande.json'), '{}');

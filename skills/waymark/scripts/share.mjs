@@ -19,6 +19,7 @@ import { INSTALLED } from './lib/latest.mjs';
 import { projectNames, namesIn } from './lib/names.mjs';
 import { findSecrets } from './provenance/secrets.mjs';
 import { waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
+import { hideWindows } from './lib/hidden.mjs';
 import { readJson, writeJson } from './lib/fs.mjs';
 export { tellLine } from './lib/tell.mjs';
 
@@ -189,7 +190,7 @@ export async function main(argv = process.argv.slice(2), say = console.log) {
   if (cmd === 'never' || cmd === 'later' || cmd === 'off' || cmd === 'always') { setMode(cmd === 'later' || cmd === 'off' ? 'ask' : cmd); if (cmd === 'later') asked(); say({ never: 'share: it will not be asked again (`share later` brings it back).', later: 'share: not now; it may be asked again in a week.', off: 'share: nothing is sent by itself any more.', always: 'share: the same text is sent once a week by itself, and each time you are told; `share off` stops it. A project that must not: "- Share patterns: no" in its Conventions.' }[cmd]); return 0; }
   if (cmd === 'status') { const s = readShare(); say(`share: ${s.mode || 'ask'}${s.issue ? ` · your issue: https://github.com/${REPO()}/issues/${s.issue}` : ' · nothing sent'}${s.sentAt ? ` · last sent ${new Date(s.sentAt).toLocaleString('sv').slice(0, 16)}` : ''}`); return 0; }
   const roots = [...new Set([process.cwd(), ...namedProjects()])];
-  if (cmd === 'refresh') {
+  if (cmd === 'refresh') { hideWindows(); // it runs by itself, with no console
     const pattern = buildPatterns(roots); writeJson(patternsFile(), { at: Date.now(), pattern });
     const s = readShare(), here = projectHome(process.cwd());
     if (s.mode === 'always' && pattern.rows.length && !refuses(here) && Date.now() - (s.sentAt || 0) >= WEEK && digest(pattern) !== s.sent) { const r = sendPattern('[pattern] How the work went', patternText(pattern)); keepShare(r.ok ? { issue: r.number, sentAt: Date.now(), sent: digest(pattern), news: r.url } : { failed: r.why }); }

@@ -467,6 +467,7 @@ const ASK = {
   secret: () => 'Waymark · La memoria que se va a guardar contiene un valor secreto. Lo normal es rechazarla y que el agente guarde solo dónde está. ¿La guardas así?',
   link: () => 'Waymark · Se va a crear un enlace a un node_modules: el gestor de paquetes de la copia podría borrar los módulos del repositorio a través de él. ¿Lo permites?',
   account: () => 'Waymark · Se va a cambiar la cuenta activa de gh; los comandos siguientes usarán otra cuenta. ¿Lo permites?',
+  share: () => 'Waymark · Se va a contar a Waymark cómo te ha ido, con tu cuenta de GitHub y a la vista de todos (es público). Lee antes el texto que te enseñó tu agente: sale ese y nada más. ¿Lo permites?',
   pr: () => 'Waymark · Se va a abrir, actualizar o mezclar un pull request. ¿Lo permites?',
   push: () => 'Waymark · Se va a publicar fuera de este equipo (git push o gh release). ¿Lo permites?',
   host: (host) => `Waymark · El agente quiere abrir ${host} en tu navegador, con tu sesión. Si aceptas, vale para ese sitio en esta sesión.`,
@@ -484,6 +485,15 @@ const saidYes = (lines, order, about) => lines.filter(isPrompt).some((d) => Stri
 // What of this call only the user can allow → { text, ask, grants } or null. A yes runs the whole call, so the prompt names every permission in it, never only the
 // first; an agent that asks in its choice window hears them one at a time, since its call is judged again. text: for an agent that must ask in its choice window; ask: for the user, in
 // the agent's own prompt; grants: what a yes keeps.
+const SHARES = /\b(?:waymark(?:\.mjs)?["']?\s+share|share\.mjs["']?)\b[^\n;&|]*(?:--send\b|\salways\b)/i;
+// The user has just said yes to that text: the reply before their yes shows it (its title at least), and `share` sends only the text its code belongs to.
+function yesToShown(command, turns) {
+  if (!/--send\b/.test(command) || /\salways\b/i.test(command)) return false;
+  const lines = turns(), at = lines.findLastIndex(isPrompt), yes = at >= 0 && promptText(lines[at]);
+  if (!yes || !/^\s*(?:s[ií]|yes|ok(?:ay)?|vale|dale|claro|adelante|env[ií]al[oae]s?|m[aá]ndal[oae]s?|send\s+it)(?:[\s,.;!]+(?:s[ií]|por\s+favor|please|dale|env[ií]al[oae]s?|m[aá]ndal[oae]s?|as[ií]|tal\s+cual|send\s+it|as\s+is))*[\s.!]*$/iu.test(yes)) return false;
+  const before = lines.slice(0, at), from = before.findLastIndex(isPrompt);
+  return before.slice(from + 1).some((d) => d.type === 'assistant' && !d.isSidechain && [].concat(d.message?.content || []).some((x) => x.type === 'text' && /\[(?:pattern|bug|idea|question)\] \S/.test(x.text)));
+}
 export function permission(hook, agent) {
   const c = agent.call(hook), cwd = hook.cwd || process.cwd(), session = hook.session_id;
   if (!c) return null;
@@ -512,6 +522,7 @@ export function permission(hook, agent) {
   if (c.command !== undefined) {
     const errand = asks ? null : readErrand(session), what = errand && irreversible(c.command, errand.said); // nobody is there to undo it (docs/adr/0110)
     if (what) return { text: `Waymark: the user is not there and this command ${what}: it cannot be undone, or it leaves the machine, and their words did not allow it. Leave it ready, with the exact command, under "Te espera".`, ask: '', grants: [] };
+    if (SHARES.test(c.command) && !yesToShown(c.command, turns) && enough({ text: 'Waymark: this tells Waymark how the work went, in public and with the user\'s GitHub account (or sets it to be told by itself): it is theirs to allow, after reading the exact text that `share` prints. Show it to them and ask.', ask: ASK.share() })) return all();
     const link = checkLink(c.command);
     if (link && (asks || !saidYes(turns(), /(?:enlaza|enlace|link)\b.*node_modules/i, /node_modules/i)) && enough({ soft: true, text: link, ask: ASK.link() })) return all();
     if (/\bgh(?:\.exe)?\s/.test(c.command)) { // the user's account and pull requests, and the project's rule of who opens them

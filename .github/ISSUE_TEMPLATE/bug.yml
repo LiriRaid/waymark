@@ -1,0 +1,42 @@
+name: Something went wrong
+description: Waymark did what it should not, or did not do what it should.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In your own words, in any language. Issues are public: write no code, no logs, no paths and no names of your project or company. Your agent can write it for you: say "repórtalo a Waymark" or "report it to Waymark".
+  - type: input
+    id: version
+    attributes:
+      label: Waymark version
+      placeholder: "2.0.25 (waymark version)"
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and model
+      placeholder: Claude Code · Sonnet 5.6
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: What happened, and what you expected
+      description: The hook, department or testigo, if you know it. How to see it again, if you know how.
+    validations:
+      required: true
+  - type: input
+    id: often
+    attributes:
+      label: How often
+      placeholder: 4 of my last 10 medium tasks
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you send
+      options:
+        - label: It holds no code, prompts, logs or paths, and no names of projects, companies or people.
+          required: true

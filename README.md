@@ -87,9 +87,11 @@ None of this is a compliance claim.
 
 ## Share what you learn: the pattern, not the case
 
-Waymark learns on your machine: each task you close teaches your own install, and nothing leaves it unless you send it (`docs/adr/0042`). To know whether it works beyond one machine, it needs **patterns** from people who use it: what happened, with which agent, version and level, and how often, said so that anyone could reuse it without knowing your project. Your **case** (code, prompts, paths, client names) stays with you. Share a pattern with the *Pattern report* issue form; send a change as a pull request against `develop`, which the author reviews and signs. How, with examples of a pattern and a case: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+**Tell us how it went, never what you built.** `waymark share` turns your own records into a table of ranges (agent, model, level, corrections, minutes, tokens), with five tasks or more behind each row, and shows you the exact text; it is sent to a public issue only with your yes (`docs/adr/0111`). For a fault, an idea or a question, tell your agent "repórtalo a Waymark".
 
-`node "<skills-dir>/waymark/scripts/waymark.mjs" report [<project path> …] [--out <file>]` writes that summary for you to read before you share anything: counts and shapes only (the level, the kinds of check that failed, the outcome, buckets of time and tokens, the stack family, the agent and the model family), never a prompt, a path, a file name, code, a project name or an address, and Waymark never sends it. `scorecard --projects [<project path> …]` pools the last tasks of the projects you name, so the real-use numbers (how many closed parcial, which agents closed them) are read from use and not from the repository alone.
+Waymark learns on your machine: each task you close teaches your own install, and nothing leaves it unless you send it (`docs/adr/0042`). To know whether it works beyond one machine, it needs **patterns** from people who use it: what happened, with which agent, version and level, and how often, said so that anyone could reuse it without knowing your project. Your **case** (code, prompts, paths, client names) stays with you. Share a pattern with `waymark share` or the issue form *How it went*; send a change as a pull request against `develop`, which the author reviews and signs. How, with examples of a pattern and a case: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+`node "<skills-dir>/waymark/scripts/waymark.mjs" report [<project path> …] [--out <file>]` writes that summary for you to read before you share anything: counts and shapes only (the level, the kinds of check that failed, the outcome, buckets of time and tokens, the stack family, the agent and the model family), never a prompt, a path, a file name, code, a project name or an address. `scorecard --projects [<project path> …]` pools the last tasks of the projects you name, so the real-use numbers (how many closed parcial, which agents closed them) are read from use and not from the repository alone.
 
 Every task recorded so far ran on Claude Code, which is why check 9.9 (tasks closed by at least two different agents) is the one red that stays; the other adapters are judged by the conformance list, and a report from Codex, Cursor, Gemini CLI or any other agent is worth the most.
 
@@ -508,6 +510,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0108 · An idea has no name, a new version is said until it is installed, and a reinstall puts everything back](docs/adr/0108-an-idea-has-no-name-a-new-version-is-said-until-it-is-installed-and-a-reinstall-puts-everything-back.md)
 - [0109 · A cut task goes on at the exact point](docs/adr/0109-a-cut-task-goes-on-at-the-exact-point.md)
 - [0110 · The work goes on while the user is away](docs/adr/0110-the-work-goes-on-while-the-user-is-away.md)
+- [0111 · People tell how it went, never what they built, and only with their yes](docs/adr/0111-people-tell-how-it-went-and-only-with-their-yes.md)
 <!-- adr-index:end -->
 
 ## Contributing back

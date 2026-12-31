@@ -1,0 +1,28 @@
+name: A question
+description: How something works, or whether it can be done.
+title: "[question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In your own words, in any language. Issues are public: write no code, no logs, no paths and no names of your project or company. Your agent can write it for you: say "repórtalo a Waymark" or "report it to Waymark".
+  - type: textarea
+    id: report
+    attributes:
+      label: Your question
+      description: 
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Waymark version
+      placeholder: "2.0.25 (waymark version)"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you send
+      options:
+        - label: It holds no code, prompts, logs or paths, and no names of projects, companies or people.
+          required: true

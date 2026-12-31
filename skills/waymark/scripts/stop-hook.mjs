@@ -61,6 +61,7 @@ import { healthNote } from './lib/health.mjs';
 import { norm, real, exemptPath, repoOf as nearestRepo, nameIn, repoNamedIn, confirmedRepos, waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { loadRisk, reviewRisk, raisedBy, editedLines } from './lib/risk.mjs';
 import { PLAN_FILE, judgementOf, judgementDue, judgementGaps } from './lib/plan.mjs';
+import { askDue, asked, askText, refreshPatternsDue, setMode, shareAnswered, startPatterns, takeNews } from './share.mjs';
 import { deliveryDue, deliveryFile, deliveryGaps, finishDelivery, readErrand } from './lib/errand.mjs';
 import { canon, writeOrder, joinOrder, adoptPlans, orderFile, sharePref, setShare, shareAnswer } from './lib/order.mjs';
 import { closeNotice, NEW_SESSION } from './lib/notice.mjs';
@@ -1699,6 +1700,8 @@ export function owedNow(h, agent, running = '') {
   const away = readErrand(h.session_id), share = Number(gaps.level) >= 2 && !away && !shareAnswer(ctx.decisions) ? sharePref(home.memory) : 'no';
   if (items.length && share === null) items.push({ id: 'share', text: 'one question, only this once in the project, in your choice window: "¿Comparto las órdenes de trabajo con el proyecto?" · "No, solo en mi máquina (Recomendado)" · "Sí, en este proyecto" · "Solo esta tarea" (what it is: a clean copy in docs/ of what was asked, done, decided and proven; on a yes: `W orders share "<task ID>"` shows it, `--write` writes it, and it goes in the commit of the task)' });
   if (deliveryDue(away, gaps.level)) try { const f = deliveryFile(home.dir, handedIds(cwd, h.session_id).next), lacks = deliveryGaps(f); if (lacks.length) items.push({ id: 'delivery', text: `the delivery for the user who is away, ${path.relative(home.root, f).replace(/\\/g, '/')}: ${lacks.length > 6 ? 'not written yet (form: waymark/templates/delivery.template.md)' : `it lacks ${lacks.map((x) => `"${x}"`).join(', ')}`}` }); } catch (e) { logHookError('stop-hook delivery', e); }
+  // how the work went, told to Waymark only if the user wants (docs/adr/0111): once a week at most, with something new, and never while they are away
+  if (items.length && Number(gaps.level) >= 2 && !away && !shareAnswered(ctx.decisions) && !items.some((x) => x.id === 'share')) try { if (askDue(home)) { asked(); items.push({ id: 'patterns', text: askText() }); } } catch (e) { logHookError('stop-hook patterns', e); }
   if (share === 'yes') items.push({ id: 'copy', text: 'the copy of its work order for the project: `W orders share "<task ID>" --write`, in the commit of the task' });
   return { level: gaps.level, since: start, items };
 }
@@ -1830,7 +1833,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       try { const repos = taskRepos(ctx.taskTools, cwd, home.root, rec.id); if (repos.length) rec.repos = repos; } catch (e) { logHookError('stop-hook repos', e); } // its note goes in each
       try { if (home.dir && !home.legacy) ensureLocal(home); } catch {} // excluded from git before anything is written there
       // a clean copy never outlives its task: the ones this task made in Waymark's root are removed now and the removal is checked
-      let copiesNote = '';
+      let copiesNote = '', told = '';
       try { const c = closeCopies(taskStart(records, h.session_id, claimed) || turn.startedAt || Date.now() - 6 * 3600000, cwd); if (c.removed.length || c.left.length) copiesNote = ` · copias limpias: ${c.removed.length} retirada${c.removed.length === 1 ? '' : 's'}${c.left.length ? `, ${c.left.length} sin poder retirar (${c.left.map((p) => path.basename(p)).join(', ')}: \`waymark.mjs copy --clean\`)` : ''}`; } catch (e) { logHookError('stop-hook copies', e); }
       // a long turn the agent ran alone never reached the per-prompt hook's soft cap: the user hears it at the close (once per task), before the task's start is cleared
       let capNote = '';
@@ -1838,6 +1841,11 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       try { // the task's work order, whole: its hash goes in the record, so a change made after shows (docs/adr/0100)
         if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const mine = openTurn(cwd, h.session_id)?.next; if (mine && mine.replace(/[a-z]$/, '') !== rec.id.replace(/[a-z]$/, '') && !records.some((r) => r.id === mine)) joinOrder(home.dir, mine, rec.id, [...(ctx.taskTexts || []), h.last_assistant_message || '']); /* a correction that opened an order of its own */ const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
       } catch (e) { logHookError('stop-hook order', e); }
+      try { // the patterns of how it went: worked out once a day by a process of its own, with no network unless the user said "always"
+        if (shareAnswered(ctx.decisions) === 'never') setMode('never');
+        if (!process.env.WAYMARK_NO_REFRESH && refreshPatternsDue()) startPatterns();
+        const news = takeNews(); if (news) told = `Enviado a Waymark, como pediste: ${news} (para apagarlo: «no envíes más a Waymark»)`;
+      } catch (e) { logHookError('stop-hook patterns', e); }
       let delivered = '';
       try { // the errand of a user who was not there: how long it took, the windows nobody could answer, and its delivery (docs/adr/0110)
         const e = readErrand(h.session_id);
@@ -1894,7 +1902,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
       const moved = gaps.renamed ? ` · registrada como ${rec.id}: ${gaps.renamed.why === 'offer' ? `el pedido no sigue ni rehace ${gaps.renamed.from.replace(/[a-z]$/, '')}` : `${gaps.renamed.from} no toca archivos de ${gaps.renamed.from.replace(/[a-z]$/, '')}`}` : '';
       let ask = true; // a Claude session the status line watches is measured: the close never asks its %
       try { ask = !(agent.name === 'claude' && watched(h.session_id)); } catch {}
-      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
+      answer(agent, agent.out.notice(closeNotice(rec, evaluation, { context, ask, extras: [delivered, told, notesStop, moved, gaps.external ? `Turno cortado por ${gaps.external.cause}: ningún testigo evaluado` : '', unsaid(ctx.taskPrompts?.[0] || turn.prompt, h.last_assistant_message), relay, pushed, nativeMemoryNote(nativeMemoryWrites(turn.tools)), copiesNote, capNote, health] })));
     } catch (e) {
       logHookError('stop-hook', e);
       // a turn the hook could not judge leaves a record that says so, and the user sees it: never silence

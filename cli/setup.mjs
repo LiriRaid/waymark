@@ -175,7 +175,8 @@ export async function apply(p, { src = SRC, say = () => {}, now = new Date() } =
 // Kiro works in gets its files again. A skill this version no longer has goes to the backup.
 export async function reinstall({ say = () => {}, now = new Date(), pick = null } = {}) {
   const dest = installedSkills(), U = await lib(SRC, 'uninstall.mjs'), K = await lib(SRC, 'kiro-workspace.mjs'), scripts = path.join(dest, 'waymark', 'scripts');
-  const steps = U.planUninstall().filter((s) => !s.rules && !s.run), had = [...new Set(steps.map((s) => s.agent))].filter((a) => a !== 'kiro-workspace');
+  const named = (s) => !pick || pick.includes(s.agent) || (s.agent === 'kiro-workspace' && pick.includes('kiro')); // an agent nobody named keeps what it has
+  const steps = U.planUninstall().filter((s) => !s.rules && !s.run && named(s)), had = [...new Set(steps.map((s) => s.agent))].filter((a) => a !== 'kiro-workspace');
   const p = await plan({ pick: pick || (had.length ? had : null) });
   if (p.blocked || p.unknown.length) return { ok: false, blocked: p.blocked || 'agents', backup: null, failed: [] };
   const kiro = K.workspaces().filter((r) => { try { return K.planWorkspace(r, { scripts }).files.some((f) => f.state !== 'add'); } catch { return false; } });
@@ -189,6 +190,9 @@ export async function reinstall({ say = () => {}, now = new Date(), pick = null 
   for (const root of kiro) try { K.applyWorkspace(K.planWorkspace(root, { scripts })); say(`Kiro: ${path.basename(root)}`, true); } catch (e) { say(`Kiro: ${root}`, false); r.failed.push({ step: `Kiro: ${root}`, out: e.message }); }
   return { ...r, ok: !r.failed.length };
 }
+
+// What the program runs: over another version, as `waymark update` does, what that one left is cleaned first; over the same one, only when asked (`waymark reinstall`).
+export const install = (p, { clean = false, pick = null, ...told } = {}) => (clean || (p.from && p.from !== p.to) ? reinstall({ ...told, pick: clean ? pick : p.agents.map((a) => a.key) }) : apply(p, told));
 
 // Takes Waymark out: its hooks and blocks (uninstall.mjs backs each file up), then its skills and Claude Code's links to them. ~/.waymark stays.
 export function remove({ now = new Date() } = {}) {

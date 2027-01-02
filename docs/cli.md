@@ -14,8 +14,8 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | Command | What it does |
 |---|---|
 | `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them. From `pnpm dlx` or `npx` it also leaves the global command |
-| `waymark update` | Gets the latest published version and installs it over yours, the global command included |
-| `waymark reinstall` | Cleans what Waymark wrote and installs the same version again. Your rules, learned lines, hidden skills and Kiro projects stay as they were |
+| `waymark update` | Does it all: gets the latest published version, cleans what yours left and installs the new one in every agent, the global command included. Your rules, learned lines, memory and sessions stay as they were |
+| `waymark reinstall` | The same clean install of the version you already have, when something is damaged. Your rules, learned lines, hidden skills and Kiro projects stay as they were |
 | `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
 | `waymark resume` | Where the work of this project stands: the exact point of a task that was cut (file, line, what is half done), the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
 | `waymark orders` | The work orders with something left. `share "<task ID>"` shows the clean copy of one for your project, `--write` writes it |

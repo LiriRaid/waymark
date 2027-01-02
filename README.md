@@ -156,7 +156,7 @@ It works the same on Windows, macOS and Linux, with Node 18 or newer ([what chan
 After that, from any terminal:
 
 ```bash
-waymark update       # the latest version, in every agent and in the global command
+waymark update       # the latest version, clean, in every agent and in the global command
 waymark doctor       # checks the install
 waymark uninstall    # takes it out; your memory stays
 waymark tasks        # and every other Waymark command
@@ -192,7 +192,7 @@ Run the same command over it: no need to uninstall first. It replaces the old sk
 | | Up to 2.0.22 | From 2.0.23 |
 |---|---|---|
 | Install | ask an agent to follow `INSTALL.md` | one command, for every agent at once |
-| Update | a reinstall made by the agent, step by step | `waymark update`; `waymark reinstall` cleans and leaves the same version anew |
+| Update | a reinstall made by the agent, step by step | `waymark update` cleans the old version and leaves the new one; `waymark reinstall` does the same with the one you have |
 | New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others; from 2.0.25, again every two hours until you update |
 | A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
 | Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |

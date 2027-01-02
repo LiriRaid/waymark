@@ -67,7 +67,7 @@ A software supply chain tracks how an artifact was built: its inputs, the steps 
 
 How good is it, in numbers: `node "<skills-dir>/waymark/scripts/waymark.mjs" scorecard` (from this repository's root) scores Waymark against 13 weighted criteria, from the provenance and tamper evidence of the chain to token cost, agnosticism, reuse of earlier evidence and tasks done as asked. Every check is a file, a pattern, a command's exit or a number measured from the records; what is not built scores 0 and names the plan point that adds it, and the total is never rounded up. The weights, checks and thresholds are locked by a hash in [`docs/adr/0028-scorecard.md`](docs/adr/0028-scorecard.md), so the target cannot move without a new decision record.
 
-Where it stands for the 2.0.25 build (2027-01-01, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 5.1, 8.9, 9.9, 11.1, 11.2, 13.1 and 13.6). The total is never rounded up.
+Where it stands for the 2.0.26 build (2027-01-02, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 5.1, 8.9, 9.9, 11.1, 11.2, 13.1 and 13.6); the 2.0.25 build measured 97.6 % with its first tasks. The total is never rounded up.
 
 What it is not: an SBOM or a dependency audit. A package a task adds is looked at once (`waymark deps`), and the rest is `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
 

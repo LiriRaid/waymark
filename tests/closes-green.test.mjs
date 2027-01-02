@@ -181,3 +181,63 @@ test('8: the procedures of a department are handed again to the first task after
     put(); run('startup'); assert.deepEqual(kept().kept, ['dept-qa']); run('compact'); assert.deepEqual([kept().kept, kept().procs], [[], ['dept-qa']], 'the task in progress did have them'); put(); run('clear'); assert.deepEqual(kept().kept, []);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+// ---- 2.0.26 · points 4 and 5 (docs/adr/0118): no close is lost, and a mark is only for what the task did not do ----
+const { routedLevel, sessionState } = await import(`file://${SCRIPTS}/transcript.mjs`);
+const { closeNotice } = await import(`file://${SCRIPTS}/lib/notice.mjs`);
+const TITLED = `## Cierre · ${day} · T1 · Reinstalación limpia\n**Resultado:** ✔ hecho\n**Qué cambió:** x.\n**Evidencia**\n- Observado: la salida del comando.\n- Tests: no (sin cambios de código)\n\n**Aprendido**\n- a ← b`;
+
+test('2.0.26 · 4: a routing line that opens the reply dressed in backticks, bold or a quote routes the task as the bare one', () => {
+  const line = 'Waymark → L1 · dept-devex · skills: ninguna';
+  for (const dressed of [`\`${line}\``, `**${line}**`, `> ${line}`, `_${line}_`, `**\`${line}\`**`]) {
+    assert.equal(routedLevel([`${dressed}\n\nPrimero compruebo cómo está.`], []), 1, dressed);
+    const d = repo(), { rec } = stop(d, [prompt('reinstala la versión nueva'), say(`${dressed}\n\nPrimero compruebo cómo está.`), sh('waymark reinstall --yes')], TITLED);
+    assert.equal(rec?.level, 1, `recorded: ${dressed}`);
+  }
+  assert.equal(routedLevel(['`Waymark → Q · dept-devex · skills: ninguna`\n\nSí.'], []), 'Q');
+  const said = { type: 'assistant', message: { content: [{ type: 'text', text: `\`${line}\`\n\nHola` }] } };
+  assert.equal(sessionState([prompt('x'), said]).openedWithWaymark, true, 'the reminder of the next prompt is the short one');
+});
+test('2.0.26 · 4: counter-example — a dressed line quoted inside the text, as an example, routes nothing', () => {
+  assert.equal(routedLevel(['El hook no leyó esto:\n\n`Waymark → L2 · dept-backend · skills: ninguna`'], []), 0);
+  assert.equal(routedLevel(['Waymark → Q · dept-devex · skills: ninguna\n\nFallaba con:\n> Waymark → L3 · dept-data'], []), 'Q');
+});
+test('2.0.26 · 4: a close with its number and no routing line is recorded; in a question it is not, and it is said', () => {
+  const d = repo();
+  assert.equal(stop(d, [prompt('reinstala la versión nueva'), sh('waymark reinstall --yes')], TITLED).rec?.level, 1);
+  const q = repo(), asked = stop(q, [prompt('¿está instalada?'), say('Waymark → Q · dept-devex · skills: ninguna'), sh('waymark --version')], TITLED);
+  assert.equal(asked.rec, undefined); assert.match(asked.out.systemMessage || '', /pregunta \(Q\)/);
+  const none = repo();
+  assert.equal(stop(none, [prompt('¿está instalada?'), sh('waymark --version')], 'Sí, la 2.0.25.').rec, undefined, 'counter-example: a reply with no close is no task');
+});
+
+test('2.0.26 · 5: a change is seen on any line of the command, and beside a write in Waymark\'s own memory', () => {
+  for (const c of ['node x.mjs\nsed -i "s/a/b/" src/orders.mjs', 'echo 1\r\nmv a.md b.md', "cat > .waymark/orders/T1.md <<'E'\n# T1\nE\ncat > docs/plan.md <<'E'\nb\nE", 'cp src/a.mjs src/b.mjs && cat .waymark/memory.md', 'grep -c x ~/.claude/projects/p/s.jsonl; sed -i s/a/b/ src/orders.mjs', "node - <<'E'\nconst fs = require('fs'); let s = fs.readFileSync('src/orders.mjs', 'utf8'); s = s.replace('a', '.waymark'); fs.writeFileSync('src/orders.mjs', s);\nE"]) assert.equal(changesProject(c), true, c);
+  for (const c of ["cat > .waymark/orders/T1.md <<'E'\nrm src/a.mjs\nE", 'cd .waymark && sed -i s/a/b/ memory.md', 'sed -i s/a/b/ ~/.claude/projects/p/memory/MEMORY.md', "python - <<'E'\nopen('.waymark/memory.md','w').write('x')\nE", "git commit -m 'uno\nrm dos'", 'git add a.md \\\n  rm.md', 'node x.mjs\ngrep -n rm src/orders.mjs', 'for d in "$TEMP"/wm-*; do\nrm -rf "$d"\ndone', 'S="C:/Users/u/AppData/Local/Temp/s"; R=$S/bt\nrm -rf "$R/x"', "cd .waymark && node - <<'E'\nrequire('fs').writeFileSync('memory.md', 'x');\nE"]) assert.equal(changesProject(c), false, `counter-example: ${c}`);
+});
+test('2.0.26 · 5: the order and the project written in one command hand the procedures over before it runs', () => {
+  const d = repo(), out = tool(d, open(1, { dept: 'dept-devex' }).flat(), 'Bash', { command: `cat > .waymark/orders/${day}-T1.md <<'E'\n# T1 · x\nE\ncat > notas.md <<'E'\nb\nE` });
+  assert.match(out.additionalContext || '', /procedures of dept-devex/);
+});
+// a script nobody can read from the command changes the file while it runs: only the snapshot of the prompt shows it
+const byScript = (lines) => {
+  const d = repo(), s = `s${++n}`;
+  run('rule0-hook.mjs', d, lines.slice(0, 1), { hook_event_name: 'UserPromptSubmit', prompt: 'actualiza las notas' }, s);
+  fs.writeFileSync(path.join(d, 'notas.md'), 'b\n');
+  return stop(d, lines, TITLED, s);
+};
+test('2.0.26 · 5: what a script changed out of the hook\'s sight is not the task\'s fault: no mark, and it is written down', () => {
+  const { rec, steps } = byScript([...open(1, { dept: 'dept-devex', text: 'actualiza las notas' }), sh('node /opt/tools/edit.mjs')]);
+  assert.ok(rec.files.some((f) => /notas\.md$/.test(f)), 'the change is the task\'s');
+  assert.notEqual(steps.Enrutar, 'exception'); assert.notEqual(steps.Enrutar, false);
+  assert.ok(!(rec.unresolved || []).some((u) => /procedures\.md/.test(u)), JSON.stringify(rec.unresolved));
+  assert.ok(rec.findings.some((f) => /procedures\.md/.test(f)), JSON.stringify(rec.findings));
+});
+test('2.0.26 · 5: counter-example — a task that loaded no department still says so, and each mark names what is missing', () => {
+  const { steps, out } = byScript([prompt('actualiza las notas'), say('Waymark → L1 · dept-devex · skills: ninguna'), sh('node /opt/tools/edit.mjs')]);
+  assert.ok(steps.Enrutar === 'exception' || steps.Enrutar === false, JSON.stringify(steps));
+  assert.match(out.systemMessage, /no se cargó el departamento/);
+  const notice = (cause) => closeNotice({ id: `${day} · T1`, outcome: { result: 'hecho' }, causes: { Enrutar: cause } }, { steps: { Enrutar: 'exception' } }, { ask: false });
+  assert.match(notice('dept-qa/procedures.md never read (a search with no match does not count)'), /no se leyeron los procedimientos/);
+  assert.match(notice('no owner department was invoked: invoke the owner dept-* skill (its SKILL.md) first'), /no se cargó el departamento/);
+});

@@ -371,7 +371,7 @@ export function sessionState(lines) {
     const text = (d.message?.content || []).find((x) => x.type === 'text' && x.text.trim())?.text;
     if (turn && text && turn.first === null) { turn.first = text.trim(); opener = turn.first; }
   }
-  return { context, lastAt, openedWithWaymark: !!opener && opener.startsWith('Waymark →') };
+  return { context, lastAt, openedWithWaymark: !!opener && plainRoute(opener).startsWith('Waymark →') };
 }
 
 // Level declared in the turn's routing line ("Waymark → L2 · …"): 0 when there is none, 'Q' for questions. The LAST
@@ -383,7 +383,9 @@ export function sessionState(lines) {
 // "Waymark → L0|Q" (the template's "L<n>|Q" with L0 kept) is a question.
 // The department may come without its prefix ("· frontend"): only the eleven department names count as one.
 const ROUTE = /^[ \t]*Waymark →\s*(L([0-3])(?:\s*(?:\||or)\s*Q)?|Q)\b(?:\s*·\s*((?:dept-)?(?:architecture|backend|data|devex|devops|frontend|product|qa|review|security|ux-ui))\b(?!-))?/gm;
-const routes = (texts) => [...texts.join('\n').matchAll(ROUTE)];
+// A reply may open with the line dressed in backticks, bold or a quote, as the rules show it: it is read without them. Only where the text opens: quoted further down it is an example.
+export const plainRoute = (text) => String(text || '').replace(/^\s*(?:>[ \t]*)?[`*_]*(?=Waymark →)/, '');
+const routes = (texts) => [...texts.map(plainRoute).join('\n').matchAll(ROUTE)];
 const isQ = (m) => m[1] === 'Q' || /^L0\s*(?:\||or)\s*Q$/.test(m[1]);
 const reroute = (tools = []) => {
   const r = tools.map((t) => ({ ...t, input: toolInput(t) })).filter((t) => t.name === 'Skill' && /^dept-/.test(String(t.input.skill || '')) && /^\s*(L[0-3])\b/i.test(String(t.input.args || '')));

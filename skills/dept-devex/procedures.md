@@ -34,9 +34,9 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 3. Add or fix its entry in `skill-map.json`, run sync, confirm the status reads `installed` / `configured`.
 
 ### Generate a project skill
-1. Trigger: a procedure counted twice in project memory (*Repeated procedures*), or the user asks.
-2. Copy `../waymark/templates/project-skill.template.md` (`skill-creator` for wording): description = the user's real phrases; procedure = real paths and verified gates.
-3. Ask before writing `<project>/.agents/skills/<slug>-<topic>/SKILL.md`, its `name` equal to the folder. That is the only real copy, in every agent's folder: Codex, OpenCode and Gemini CLI read it, and the session hook links it into `.claude/skills` for Claude Code. Never write a project skill into an agent's own folder (`.claude/skills`, `.opencode/skills`, `.gemini/skills`). Both folders stay out of git (docs/adr/0017).
+1. A kind of task that repeats comes already written (docs/adr/0107): show `W recipes draft <name>`; on the user's yes, `W recipes create <name>`, then step 4.
+2. The user asks for one: copy `../waymark/templates/project-skill.template.md`: description = the user's real phrases; procedure = real paths and verified gates.
+3. Ask before writing `<project>/.agents/skills/<slug>-<topic>/SKILL.md`, its `name` equal to the folder: the only real copy, which every agent reads and the session hook links into `.claude/skills`. Never write it into an agent's own folder. Both stay out of git (docs/adr/0017).
 4. Register it in project memory → *Project skills*, run sync (it appears under `## Project skills`).
 
 ### Private layer maintenance
@@ -72,7 +72,7 @@ Trigger: `W check` reports `agents: … no Waymark adapter` (an agent in `agents
 ### Documentation of a task
 1. Search README, `docs/`, CHANGELOG and comments for each file, command, option and exported name the task touches.
 2. Something new: extend the page that covers it; a new page only when none does, of one Diátaxis type, linked from the README.
-3. Something changed: correct every line that is no longer true. Something gone: delete the text, the page and the links that describe it.
+3. Something changed: correct every line that is no longer true. Something gone: delete the text, the page and the links that name it. Same commit.
 4. History stays: a released CHANGELOG entry or an accepted ADR is never edited or deleted; another ADR supersedes it.
 5. An ADR is for a large or structural decision (L3, `dept-architecture`); any other change, only its documentation. Use the project's doc language.
 6. Nothing → `Documentación: nada ← <why>` in the plan or the Cierre.

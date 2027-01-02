@@ -25,7 +25,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 ### Dependency audit
 1. Run the stack's audit command (stack profile → *Commands*).
 2. Block on critical/high with a known fix: upgrade or patch. No-fix findings: document exposure and mitigation.
-3. New dependency: check maintenance, adoption, license, install scripts. Never approve install/build scripts without reading them.
+3. New dependency: does the project already have something that does it? Then `W deps <name>` before choosing: it exists, it imitates no other, known faults, license, age, install scripts; say why it was chosen (`Decidí: <package> ← <why>`). Never approve install/build scripts without reading them.
 4. Commit lockfiles; pin versions per the stack convention.
 
 ### Threat model (L3, or new external surface)

@@ -3,7 +3,7 @@
   "agents": [
     {
       "key": "claude", "surface": "CLI, desktop app and IDE extensions: one settings.json (hooks tried live)", "name": "Claude Code", "primary": true, "dir": "~/.claude", "env": "CLAUDE_CONFIG_DIR", "instructions": "CLAUDE.md", "skills": "~/.claude/skills",
-      "hooks": { "file": "settings.json", "override": "WAYMARK_CLAUDE_SETTINGS", "format": "nested", "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|mcp__engram__mem_save|mcp__engram__mem_update" },
+      "hooks": { "file": "settings.json", "override": "WAYMARK_CLAUDE_SETTINGS", "format": "nested", "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|AskUserQuestion|mcp__engram__mem_save|mcp__engram__mem_update", "trims": true },
       "adapter": "claude", "docs": "https://code.claude.com/docs/en/hooks", "checked": "2026-10-12"
     },
     {

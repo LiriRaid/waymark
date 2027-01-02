@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { systemLine } from './lib/system.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SKILLS = path.resolve(HERE, '..', '..');
 const spanish = (env = process.env) => /^es/i.test(env.WAYMARK_LANG || env.LC_ALL || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale);
@@ -58,6 +59,7 @@ export async function doctor({ cwd = process.cwd(), full = false, say = console.
   say(missing.length ? `✘ ${t(`${missing.length} archivo(s) no coinciden con la versión publicada: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? '…' : ''}`, `${missing.length} file(s) differ from the published version: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? '…' : ''}`)}\n    → waymark install`
     : `✔ ${t(`Archivos: ${r.checked} completos`, `Files: ${r.checked} complete`)}`);
   say(sig === 'signed' ? `✔ ${t('Firma válida', 'Signature valid')}` : sig === 'unchecked' ? `• ${t('Firma sin comprobar: falta ssh-keygen en este equipo', 'Signature not checked: ssh-keygen is missing here')}` : `✘ ${t('La firma no es válida', 'The signature is not valid')} (${sig})\n    → waymark install`);
+  say(`• ${systemLine(es)}`);
   say(t('  Revisando los hooks, tus agentes y este proyecto…', '  Looking at the hooks, your agents and this project…'));
   const items = await check(cwd), lines = items.map((i) => plain(i, es));
   const show = (l) => `${l.text}${l.command ? `\n    → ${l.command}` : ''}`;

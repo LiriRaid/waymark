@@ -15,7 +15,8 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'waymark-share-t-'));
 after(() => fs.rmSync(home, { recursive: true, force: true }));
 process.env.WAYMARK_HOME = home;
 const Q = await import(`file://${SCRIPTS}/statusline.mjs`);
-const { evaluate, summaryLine } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const { evaluate, closeNotice } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const notice = (id, ev, context = 0, o = {}) => closeNotice({ id, outcome: {} }, ev, { context, ...o });
 const { planStatusLine } = await import(`file://${SCRIPTS}/install-hooks.mjs`);
 
 const RESET = 1800000000;
@@ -60,7 +61,7 @@ test('a task shared with another session: the close says its own part, prorated 
   const gaps = { steps: [{ label: 'Decision', applies: true, pass: true }] };
   const ev = evaluate(gaps, { total: 1000000 }, 'claude-share-1', Q.measure('c', t0 + 5000));
   assert.deepEqual([ev.quotaPct, ev.quotaBy, ev.quotaOwn], [8, 'measured:shared', 6]);
-  assert.match(summaryLine('x', ev), /≈ 8% de la cuota \(medido, con otra sesión activa; esta sesión ≈ 6%, prorrateado por costo\)/);
+  assert.match(notice('x', ev), /el 8 % de tu ventana de 5 h \(medido, con otra sesión activa; esta, cerca del 6 %\)/);
   assert.equal(evaluate(gaps, { total: 1 }, 'm', { pct: 3, shared: false }).quotaOwn, undefined, 'alone: the measure is its own');
 });
 

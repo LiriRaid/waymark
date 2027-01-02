@@ -104,10 +104,10 @@ function listNotes(cwd, ref) {
   return out;
 }
 
-// Appends one JSON line to HEAD's note under `ref`. A repo with no commit yet has nothing to hold it. → true when written.
+// Appends one JSON line (or several, given a list) to HEAD's note under `ref`. A repo with no commit yet has nothing to hold it. → true when written.
 function appendLine(cwd, ref, entry) {
   if (!headSha(cwd)) return false;
-  const add = (ident = []) => git(cwd, [...ident, 'notes', `--ref=${ref}`, 'append', '-F', '-', 'HEAD'], { input: JSON.stringify(entry), encoding: 'utf8' });
+  const add = (ident = []) => git(cwd, [...ident, 'notes', `--ref=${ref}`, 'append', '-F', '-', 'HEAD'], { input: [entry].flat().map((e) => JSON.stringify(e)).join('\n'), encoding: 'utf8' });
   const r = add();
   if (r.status === 0) return true;
   return /identity|who you are|empty ident/i.test(r.stderr || '') && add(['-c', 'user.name=waymark', '-c', 'user.email=waymark@localhost']).status === 0;

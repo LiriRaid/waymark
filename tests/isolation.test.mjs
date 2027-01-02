@@ -19,7 +19,7 @@ test('isolation: the home is a sandbox and nothing of the session\'s environment
   assert.notEqual(path.resolve(os.homedir()), path.resolve(REAL_HOME), 'os.homedir() is not the real home');
   assert.equal(path.resolve(os.homedir()), path.resolve(SANDBOX));
   assert.ok(path.resolve(process.env.WAYMARK_HOME).startsWith(path.resolve(SANDBOX)), 'WAYMARK_HOME lives in the sandbox');
-  const left = Object.keys(process.env).filter((k) => /^(CLAUDE|CODEX_|GEMINI_|CURSOR_|COPILOT_|XDG_)/i.test(k) || (/^WAYMARK_/.test(k) && !/^WAYMARK_(HOME|TEST_|NO_REFRESH$)/.test(k)));
+  const left = Object.keys(process.env).filter((k) => /^(CLAUDE|CODEX_|GEMINI_|CURSOR_|COPILOT_|XDG_)/i.test(k) || (/^WAYMARK_/.test(k) && !/^WAYMARK_(HOME|TEST_|NO_REFRESH$|SIGNING_KEY$)/.test(k)));
   assert.deepEqual(left, [], 'no variable of the session that runs the tests');
 });
 
@@ -53,6 +53,6 @@ test('first prompt: Waymark\'s own ignore lines are written before the snapshot,
   const session = `s-first-${Math.random()}`;
   spawnSync(process.execPath, [path.join(SCRIPTS, 'rule0-hook.mjs')], { input: JSON.stringify({ cwd: repo, session_id: session, prompt: 'hola' }), env: process.env, encoding: 'utf8' });
   assert.ok(/\.waymark/.test(fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8')), 'the ignore lines are there');
-  assert.equal(fs.existsSync(path.join(repo, '.gitignore')), false, 'and no .gitignore was written into the repo');
+  assert.match(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), /^\.waymark\/$/m, '2.0.25: with its line in the .gitignore');
   assert.deepEqual(P.turnChanged(session, repo), [], 'and are not the turn\'s change');
 });

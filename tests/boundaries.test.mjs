@@ -18,7 +18,7 @@ process.env.WAYMARK_AGENTS_HOME = home;
 const temps = [home];
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 const P = await import(`file://${SCRIPTS}/provenance.mjs`);
-const { outcome, ownedSteps, confirmAsk } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const { outcome, ownedSteps, closeNotice } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
 const { taskLine, YES } = await import(`file://${SCRIPTS}/rule0-hook.mjs`);
 
 const gitT = (repo, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
@@ -50,17 +50,17 @@ const closed = (dir, session, { result = 'hecho', file = 'src/a.mjs', extra = {}
 };
 const ask = (dir, session, text, reply = 'Listo. Cierre arriba.') => hookRun('rule0-hook.mjs', { hook_event_name: 'UserPromptSubmit', prompt: text, cwd: dir, session_id: session, transcript_path: transcript(dir, reply) });
 
-// ---- 2e · the user's "sí" closes the task and the model never reads it ----
+// ---- 2e · the user's "sí" closes the task; the message still reaches the model (2.0.25), which answers it in one line ----
 for (const [kind, file] of [['logic', 'src/orders.service.mjs'], ['CSS/HTML', 'src/app.css']]) {
-  test(`2e: ${kind} — a bare "sí" after a hecho confirms the task, blocks the prompt and starts no task; the question is asked at the close`, async () => {
+  test(`2e: ${kind} — a bare "sí" after a hecho confirms the task, is never stopped and starts no task; the question is asked at the close`, async () => {
     const dir = tmpRepo(), session = `s-yes-${kind}`;
     closed(dir, session, { file });
-    assert.match(confirmAsk({ outcome: { result: 'hecho' } }), /¿Se completó lo que pediste\?/);
+    assert.match(closeNotice({ outcome: { result: 'hecho' } }, {}), /¿Quedó como lo pediste\?/);
     const r = await ask(dir, session, 'sí');
-    assert.match(r.out, /"decision":"block"[^}]*2026-10-25 · T1 confirmada como hecha/, 'the prompt is stopped before the model');
+    assert.doesNotMatch(r.out, /"decision":"block"/); assert.match(r.out, /confirmed 2026-10-25 · T1 as done[^"]*Answer in one line/);
     assert.deepEqual(P.readRecords(P.projectHome(dir).log).filter((x) => x.kind === 'confirm').map((x) => x.confirmed), [['2026-10-25 · T1']], 'the confirmation is chained');
     assert.ok(!fs.existsSync(path.join(dir, '.waymark', 'open.json')), 'no task was started by it');
-    assert.equal(confirmAsk({ outcome: { result: 'parcial' } }), '', 'counter-example: only a hecho asks');
+    assert.doesNotMatch(closeNotice({ outcome: { result: 'parcial' } }, {}), /pediste/, 'counter-example: only a hecho asks');
     const again = await ask(dir, session, 'sí');
     assert.ok(!/confirmada como hecha/.test(again.out), 'counter-example: a second "sí" confirms nothing, it is an ordinary message');
   });
@@ -205,7 +205,7 @@ test('2e: logic — "sí T1, T2" confirms both tasks of the session; a number th
   const dir = tmpRepo(), s = 's-ids';
   closedAs(dir, s, '2026-10-26 · T1'); closedAs(dir, s, '2026-10-26 · T2', 'src/app.css');
   const r = await ask(dir, s, 'sí T1, T2');
-  assert.match(r.out, /confirmadas? como hechas?/);
+  assert.match(r.out, /confirmed [^"]*T1, [^"]*T2 as done/);
   assert.deepEqual(confirmed(dir).sort(), ['2026-10-26 · T1', '2026-10-26 · T2']);
   const other = tmpRepo();
   closedAs(other, s, '2026-10-26 · T1');
@@ -238,10 +238,8 @@ test('2e: a step the user says is theirs ("los PR los abro yo", "yo despliego") 
   assert.equal(ownedOffer('despliega tú a producción', '# P\n', day), '', 'counter-example: the agent is asked to do it');
 });
 
-test('10d: a hecho that left testigos unresolved says so in the line the user reads, with how many and what they are; a clean hecho does not', () => {
-  const open = confirmAsk({ outcome: { result: 'hecho' }, unresolved: ['L2+ with code: run the build once now, after the last change', 'a spec that adds cases never ran before the code it tests'] });
-  assert.match(open, /con 2 testigos abiertos/, 'the count');
-  assert.match(open, /run the build once now/, 'the first one by name');
-  assert.doesNotMatch(confirmAsk({ outcome: { result: 'hecho' }, unresolved: [] }), /abiertos/, 'counter-example: nothing left, nothing said');
-  assert.match(confirmAsk({ outcome: { result: 'hecho' }, unresolved: ['x'] }), /con 1 testigo abierto:/, 'singular');
+test('10d: a hecho that left something says it first, with how many and what they are; a clean one does not', () => {
+  const said = (steps, causes) => closeNotice({ id: 'x · T1', outcome: { result: 'hecho' }, causes }, { steps });
+  assert.match(said({ Build: 'exception', Tests: 'exception' }, { Build: 'run the build once now, after the last change, in the repo that has none: web (or write Build: no)', Tests: 'a spec that adds cases (a.spec.ts) never ran' }), /con 2 cosas por completar\n⚠ Falta: la prueba[^\n]*\(a\.spec\.ts\)\n⚠ Falta: compilar[^\n]*\(web\)/);
+  assert.match(said({ Build: true }), /· completa\n/); assert.match(said({ Build: 'exception' }), /con 1 cosa por completar/);
 });

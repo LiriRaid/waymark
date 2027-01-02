@@ -15,7 +15,7 @@ const extra = (kind, i) => (kind === 'shell' ? { command: i.command, files: [] }
 
 export default {
   key: 'amp', name: 'Amp',
-  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: true, brake: true, choice: false },
+  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: true, choice: false },
   events: { reply: false, pre: ['shell', 'edit', 'read', 'skill'], post: ['shell', 'edit', 'read', 'skill'] }, // the journal needs every tool and its result
   argv: () => ['--agent', 'amp'],
   payload(ev, a) {

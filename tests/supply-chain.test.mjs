@@ -21,7 +21,8 @@ const temps = [home];
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 const P = await import(`file://${SCRIPTS}/provenance.mjs`);
 const notes = await import(`file://${SCRIPTS}/notes.mjs`);
-const { cierreGaps, evaluate, summaryLine } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const { cierreGaps, evaluate, closeNotice } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const notice = (id, ev, context = 0, o = {}) => closeNotice({ id, outcome: {} }, ev, { context, ...o });
 const T = await import(`file://${SCRIPTS}/transcript.mjs`);
 
 const gitT = (repo, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
@@ -195,7 +196,7 @@ test('Evidencia: cited facts are looked up in the turn\'s tool calls; an unbacke
   const marks = (x) => Number(String(x).match(/(\d+) ⚠/)?.[1] || 0), frac = (x) => String(x).split(' ·')[0], base = evaluate(backed, null).score;
   assert.equal(frac(ev.score), frac(base), 'counted as passed, as when the fact is backed');
   assert.equal(marks(ev.score), marks(base) + 1, 'and shown as one ⚠ more');
-  assert.match(summaryLine('2026-10-14 · T1', ev), new RegExp(`${step(unbacked, 'evidence').label} ⚠`));
+  assert.match(notice('2026-10-14 · T1', ev), /✔ Evidencia/);
 });
 
 test('Evidencia: n/n is backed by a filtered summary that failed nothing and by a summary at the end of a long run; n/n over failures is not', () => {

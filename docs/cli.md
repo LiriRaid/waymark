@@ -15,9 +15,19 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 |---|---|
 | `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them. From `pnpm dlx` or `npx` it also leaves the global command |
 | `waymark update` | Gets the latest published version and installs it over yours, the global command included |
+| `waymark reinstall` | Cleans what Waymark wrote and installs the same version again. Your rules, learned lines, hidden skills and Kiro projects stay as they were |
 | `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
-| `waymark resume` | Where the work of this project stands: the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
-| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have |
+| `waymark resume` | Where the work of this project stands: the exact point of a task that was cut (file, line, what is half done), the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
+| `waymark orders` | The work orders with something left. `share "<task ID>"` shows the clean copy of one for your project, `--write` writes it |
+| `waymark trace <T5, commit, #12, v1.2.0>` | From a task to its decisions, commits, pull requests, tag and version on npm, and back to the asks behind any of them. `--offline` asks nothing outside |
+| `waymark recall <T5>` | What taking a task back would do; nothing changes. `--apply --reason "<why>"` takes it out of the files, `--with T6` another one too, `--fix` when something is built on it; then `--commit`, or `--undo` |
+| `waymark deps <package>[@<version>]` | Whether a package exists, imitates another, its known faults, license and age. `--eco PyPI` for another registry; with no name, the ones your tasks added |
+| `waymark share` | The exact text of how the work went, in ranges, to tell Waymark; it is sent only with the code it prints. `bug`, `idea` or `question` with `--text <file>` for something of your own; `--without model` (or `system`, `plan`…) takes a part out; `never`, `later`, `always`, `off`, `status` |
+| `waymark errand` | Whether the open session is working while you are away. `on` and `off` start and end it; your agent runs them when your words need it |
+| `waymark prepare` | Once per project: finds its typecheck, lint, tests and build, runs each and writes in its memory what works, how long it takes and what already fails. `--no-run` only writes them |
+| `waymark affected [<file>…]` | The tests of what changed and of what uses it, and whether the whole suite is due |
+| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits (30000) |
+| `waymark thumbnail on` | The image you paste in Claude Code, drawn above the prompt before you send it. Only on Windows (Windows Terminal). `off` takes it out; with nothing, says which |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |
 | any other | Goes to the install as it is: `waymark tasks`, `waymark check`, `waymark cost`, `waymark evaluate --all`… |
@@ -30,6 +40,20 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `--yes` | Does not ask. Without a terminal to ask in, nothing is written unless you pass it |
 
 It speaks Spanish or English, as your system does (`WAYMARK_LANG=en` chooses).
+
+## On each system
+
+The commands, the hooks and the records are the same on Windows, macOS and Linux, and the CI proves the three. What changes:
+
+| | Windows | macOS | Ubuntu and other Linux | Ubuntu inside Windows (WSL) |
+|---|---|---|---|---|
+| Where the agent's hooks find Node | the `PATH` | the `PATH`; an app opened from the Dock takes it from your shell's profile | the `PATH` | the `PATH` of Ubuntu: install Node there, Windows's is another one |
+| Node kept for the hooks when the active one is old | nvm-windows, or the one that installed Waymark | nvm, or Homebrew's | nvm, or Homebrew's | as in Linux |
+| `waymark look` | Chrome, Edge or Chromium | the ones in `Applications` | Chrome, Edge or Chromium, the snap too | the ones of Ubuntu |
+| The image pasted in Claude Code | `waymark thumbnail on`: the image in Windows Terminal, blocks of colour in others | Claude Code's own, in the terminals that draw images | Claude Code's own, in the terminals that draw images: seen in Kitty | as in Linux |
+| `ssh-keygen`, which checks the signature | comes with Windows and with Git | comes with macOS | the package `openssh-client` | as in Linux |
+
+Waymark installed in Windows and in its Ubuntu are two installs, each with its own memory of the user.
 
 ## What it touches, and what it does not
 

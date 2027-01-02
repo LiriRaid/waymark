@@ -6,7 +6,7 @@ const toolInput = (kind, input) => (kind === 'shell' ? { command: input.command 
 
 export default {
   key: 'claude', name: 'Claude Code',
-  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: true, brake: true, choice: true },
+  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: true, choice: true },
   events: { reply: false, pre: ['shell', 'edit', 'read'], post: [] }, // the matcher names Bash, Edit, Write and Read: a Skill or a question is no pre-tool event
   argv: () => [],
   payload(ev, a) {

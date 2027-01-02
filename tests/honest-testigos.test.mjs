@@ -49,7 +49,7 @@ test('a gate that passed after the last change is ✔; one that failed is ✘; n
   assert.notEqual(failed.out.decision, 'block');
   const none = stop(base());
   assert.equal(none.rec.evaluation.steps.Verificar, 'exception', 'not run: ⚠, the proof was not finished');
-  assert.match(none.out.systemMessage, /Verificar ⚠/);
+  assert.match(none.out.systemMessage, /⚠ Falta: pasar los tipos o el lint/);
   assert.notEqual(none.out.decision, 'block');
   assert.ok(none.rec.unresolved.some((m) => /no typecheck, lint or build ran/.test(m)), 'and what was missing stays in the record');
 });

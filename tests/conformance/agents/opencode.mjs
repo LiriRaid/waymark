@@ -6,7 +6,7 @@ const TOOL = { shell: 'bash', edit: 'edit', read: 'read' };
 
 export default {
   key: 'opencode', name: 'OpenCode',
-  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: false, brake: true, choice: true },
+  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: false, choice: true },
   events: { reply: false, pre: ['shell', 'edit'], post: ['edit'] }, // the plugin judges bash, edit, write and apply_patch before; hands the pack after an edit
   argv: () => ['--agent', 'opencode'],
   payload(ev, a) {

@@ -67,13 +67,13 @@ test('Recordar por shell: the files a shell command names get their pack before 
   assert.equal(await packContext({ tool_name: 'Bash', tool_input: { command: 'ls src' }, cwd: repo, session_id: 's-pack' }, claude, file), null, 'a command that changes nothing gets no pack');
 });
 
-test('Recordar tardío: a pack run after the first change no longer blocks; it is recorded late', () => {
+test('Recordar: a pack run after the first change counts, and one the hook could not hand is written down, never held against the task (2.0.25)', () => {
   const late = judge([...opening(), ...run('Edit', { file_path: FILE }), ...sh('node "/s/waymark.mjs" pack src/orders.service.mjs'), ...sh('node --check src/orders.service.mjs')]);
   assert.ok(!late.missing.some((m) => /project memory/.test(m)), late.missing.join(' | '));
-  assert.equal(step(late, 'memory').pass, false);
-  assert.ok(late.findings.some((f) => /after the task's first change/.test(f)));
+  assert.equal(step(late, 'memory').pass, true);
   const never = judge([...opening(), ...run('Edit', { file_path: FILE }), ...sh('node --check src/orders.service.mjs')]);
-  assert.ok(never.missing.some((m) => /project memory/.test(m)), 'no pack at all still blocks');
+  assert.equal(step(never, 'memory').applies, false); assert.ok(!never.missing.some((m) => /project memory/.test(m)));
+  assert.ok(never.findings.some((m) => /handed no project memory/.test(m)));
 });
 
 test('task start: the per-prompt mark starts the task (first task of a session too); a close or a Q clears it', () => {
@@ -214,9 +214,9 @@ test('procedures at the department load: a Skill dept-* call (or a read of its S
   assert.match(load || '', /Waymark procedures of dept-frontend/);
   assert.deepEqual([[...procDelivered('s-load', 0, file)].sort(), [...procLate('s-load', 0, file)]], [['dept-frontend', 'dept-qa'], ['dept-frontend']]);
   assert.equal(await packContext({ ...at('s-load'), tool_name: 'Skill', tool_input: { skill: 'dept-frontend' } }, claude, file), null, 'once per task and department');
-  // logic: loaded before any change, nothing goes in at the load (a turn that changes nothing is handed nothing); the first edit hands it, in time
+  // logic: loaded before any change, no procedures go in at the load (a turn that changes nothing is handed none); the first edit hands it, in time
   const file2 = path.join(home, 'packed-load2.json');
-  assert.equal(await packContext({ ...at('s-load2'), tool_name: 'Skill', tool_input: { skill: 'waymark:dept-backend', args: 'L2' } }, claude, file2), null, 'counter-example: no change yet');
+  const early = await packContext({ ...at('s-load2'), tool_name: 'Skill', tool_input: { skill: 'waymark:dept-backend', args: 'L2' } }, claude, file2); assert.match(early, /\.waymark\/orders\//); assert.doesNotMatch(early, /Waymark procedures/, 'counter-example: no change yet, so only the form of the plan');
   assert.match(await packContext({ ...at('s-load2'), tool_name: 'Edit', tool_input: { file_path: path.join(repo, 'src', 'c.mjs') } }, claude, file2) || '', /Waymark procedures of dept-qa/, 'the first edit hands as before');
   assert.match(await packContext({ ...at('s-load2'), tool_name: 'Skill', tool_input: { skill: 'waymark:dept-backend' } }, claude, file2) || '', /Waymark procedures of dept-backend/, 'the plugin form of the name');
   // another agent loads a skill by reading its SKILL.md, by a read tool or a shell command (after a change)

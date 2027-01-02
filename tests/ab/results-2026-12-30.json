@@ -1,0 +1,249 @@
+{
+ "schema": "waymark.ab/v1",
+ "model": "sonnet",
+ "at": "2026-12-30T20:08:10.163Z",
+ "repeats": 2,
+ "instructionsAppended": false,
+ "runs": [
+  {
+   "task": "logic-discount",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 10,
+    "cacheWrite": 21594,
+    "cacheRead": 229348,
+    "output": 2474
+   },
+   "costUsd": 0.13407080000000002,
+   "turns": 10,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8448,
+    "cacheRead": 118700,
+    "output": 911
+   },
+   "costUsd": 0.054784,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8210,
+    "cacheRead": 118709,
+    "output": 735
+   },
+   "costUsd": 0.0520729,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-discount",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 20110,
+    "cacheRead": 178409,
+    "output": 1498
+   },
+   "costUsd": 0.1132769,
+   "turns": 7,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 20999,
+    "cacheRead": 178684,
+    "output": 2429
+   },
+   "costUsd": 0.1261704,
+   "turns": 9,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8041,
+    "cacheRead": 118577,
+    "output": 744
+   },
+   "costUsd": 0.0514737,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 8049,
+    "cacheRead": 118574,
+    "output": 897
+   },
+   "costUsd": 0.053035399999999996,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "logic-slug",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 20701,
+    "cacheRead": 178890,
+    "output": 2531
+   },
+   "costUsd": 0.126019,
+   "turns": 8,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 12,
+    "cacheWrite": 21413,
+    "cacheRead": 226301,
+    "output": 1945
+   },
+   "costUsd": 0.12775609999999998,
+   "turns": 10,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 8076,
+    "cacheRead": 160886,
+    "output": 813
+   },
+   "costUsd": 0.0565386,
+   "turns": 4,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 8,
+    "cacheWrite": 8304,
+    "cacheRead": 160995,
+    "output": 983
+   },
+   "costUsd": 0.0591615,
+   "turns": 5,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "css-button",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 10,
+    "cacheWrite": 20097,
+    "cacheRead": 228208,
+    "output": 1774
+   },
+   "costUsd": 0.1209688,
+   "turns": 9,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 1,
+   "arm": "with",
+   "usage": {
+    "input": 10,
+    "cacheWrite": 19712,
+    "cacheRead": 227209,
+    "output": 1448
+   },
+   "costUsd": 0.1160689,
+   "turns": 8,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 1,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 7685,
+    "cacheRead": 118495,
+    "output": 409
+   },
+   "costUsd": 0.046691500000000004,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 2,
+   "arm": "without",
+   "usage": {
+    "input": 6,
+    "cacheWrite": 7680,
+    "cacheRead": 118490,
+    "output": 367
+   },
+   "costUsd": 0.046251,
+   "turns": 3,
+   "subtype": "success",
+   "done": true
+  },
+  {
+   "task": "html-form",
+   "repeat": 2,
+   "arm": "with",
+   "usage": {
+    "input": 10,
+    "cacheWrite": 20380,
+    "cacheRead": 228316,
+    "output": 1789
+   },
+   "costUsd": 0.1222616,
+   "turns": 8,
+   "subtype": "success",
+   "done": true
+  }
+ ]
+}

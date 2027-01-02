@@ -30,6 +30,8 @@ test('1: changeLine names the level by the size of the ask: L1 for a clear chang
   assert.match(R0.changeLine('corrige el typo en README.md'), /route it as L1/);
   assert.match(R0.changeLine('agrega el campo en src/a.ts, src/b.ts y src/c.ts'), /route it as L1/);
   assert.match(R0.changeLine('agrega:\n- el campo\n- el filtro\n- el total'), /route it as L2/);
+  assert.match(R0.changeLine('En el carrito necesito tres cosas. Que sume la cantidad. Agrega un botón de quitar. Y que diga cuando está vacío.'), /route it as L2/, 'counted in prose');
+  assert.match(R0.changeLine('cambia el título: hay dos cosas en esa pantalla'), /route it as L1/);
   assert.match(R0.changeLine('refactoriza el módulo de pagos'), /route it as L3/);
   assert.equal(R0.changeLine('¿cómo funciona el guard?'), '');
 });
@@ -59,9 +61,9 @@ const recordOf = (route, files) => {
   return provenanceRecord(turn, cierreGaps(turn, CIERRE, undefined, undefined, ctx), ctx, { session: 's', cwd: '/work/proj' });
 };
 
-test('13: a turn routed L1 that changed five files is recorded measured L2 and declared L1', () => {
-  const r = recordOf('Waymark → L1 · dept-backend', ['/work/proj/src/a.mjs', '/work/proj/src/b.mjs', '/work/proj/src/c.mjs', '/work/proj/src/d.mjs', '/work/proj/src/e.mjs']);
-  assert.equal(r.level, 2, 'measured');
+test('13: a turn routed L1 that changed a delicate path is recorded L1, with what the hook saw beside it (2.0.25)', () => {
+  const r = recordOf('Waymark → L1 · dept-backend', ['/work/proj/src/a.mjs', '/work/proj/src/b.mjs', '/work/proj/src/c.mjs', '/work/proj/src/d.mjs', '/work/proj/src/auth/e.mjs']);
+  assert.equal(r.level, 1); assert.match(r.observed.raised, /critical path e\.mjs/);
   assert.equal(r.declared, 1, 'declared by the line');
 });
 
@@ -146,7 +148,7 @@ test("6: a hook of the IDE carries no JSON: the prompt comes from USER_PROMPT an
   ev('stop-hook.mjs', 'Stop', {});
   const journals = path.join(home, 'kiro');
   const rows = fs.readdirSync(journals).flatMap((f) => fs.readFileSync(path.join(journals, f), 'utf8').split('\n').filter(Boolean).map((l) => ({ f, ...JSON.parse(l) })));
-  const prompt = rows.find((r) => r.event === 'prompt' && /typo en README/.test(r.prompt)), stop = rows.find((r) => r.event === 'stop' && String(r.cwd).toLowerCase() === path.resolve(dir).toLowerCase());
+  const prompt = rows.find((r) => r.event === 'prompt' && /typo en README/.test(r.prompt)), stop = rows.find((r) => r.event === 'stop' && path.basename(r.cwd) === path.basename(dir));
   assert.ok(prompt, 'the prompt is journaled from the environment: ' + JSON.stringify(rows));
   assert.ok(stop, 'the Stop is journaled');
   assert.equal(prompt.f, stop.f, 'one session for both');

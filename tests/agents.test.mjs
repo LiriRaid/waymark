@@ -94,7 +94,7 @@ test('temp folders: the OS temp dir (TMPDIR on macOS) is exempt from the decisio
   const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
   Object.assign(process.env, { TEMP: fake, TMP: fake, TMPDIR: fake });
   try {
-    const lines = [{ type: 'user', uuid: 'tp1', message: { role: 'user', content: 'cambia el servicio' } }, { type: 'assistant', message: { content: [{ type: 'text', text: 'Waymark → L1 · dept-backend' }] } }];
+    const lines = [{ type: 'user', uuid: 'tp1', message: { role: 'user', content: 'cambia el servicio' } }, { type: 'assistant', message: { content: [{ type: 'text', text: 'Waymark → L2 · dept-backend' }] } }];
     const state = path.join(home, 'gate-tmp.json');
     assert.equal(checkDecision(path.join(fake, 'scratch.mjs'), lines, 'tmp1', state), null, 'a file in the OS temp dir needs no decision');
     assert.ok(checkDecision(path.join(os.homedir(), 'proyecto', 'src', 'a.mjs'), lines, 'tmp1', state, path.join(os.homedir(), 'proyecto')), 'a project file still does');
@@ -177,8 +177,8 @@ test('cursor adapter: the hooks\' journal becomes core lines (prompt, routing, s
   assert.ok(lines.some((l) => l.message?.content?.some?.((c) => c.type === 'tool_result' && c.is_error)), 'postToolUseFailure is an error result');
   assert.equal(lines.filter((l) => l.type === 'user' && typeof l.message?.content === 'string').length, 2, 'two prompts');
   assert.deepEqual([cu.call({ tool_name: 'Shell', tool_input: { command: 'ls' } }), cu.call({ tool_name: 'Write', tool_input: { file_path: 'a.ts' } }), cu.call({ tool_name: 'Read', tool_input: { file_path: 'a.ts' } })], [{ command: 'ls' }, { files: ['a.ts'] }, null]);
-  assert.deepEqual([cu.out.context('SessionStart', 'x'), cu.out.deny('r'), cu.out.block('r'), cu.out.blockPrompt('r')],
-    [{ additional_context: 'x' }, { permission: 'deny', user_message: 'r', agent_message: 'r' }, { followup_message: 'r' }, { continue: false, user_message: 'r' }]);
+  assert.deepEqual([cu.out.context('SessionStart', 'x'), cu.out.deny('r'), cu.out.block('r')],
+    [{ additional_context: 'x' }, { permission: 'deny', user_message: 'r', agent_message: 'r' }, { followup_message: 'r' }]);
   assert.equal(cu.input(cur('stop', { loop_count: 1 })).stop_hook_active, true, 'loop_count > 0: Waymark already blocked once');
   assert.equal(cu.sessions('/w').length, 1, 'the journal of that workspace');
   feed('preToolUse', { tool_name: 'Shell', tool_input: { command: 'npm run long' }, tool_use_id: 't4', cwd: '/w' });

@@ -37,7 +37,6 @@ export const out = {
   context: (event, text) => ({ additional_context: text }),
   deny: (reason) => ({ permission: 'deny', user_message: reason, agent_message: reason }),
   block: (reason) => ({ followup_message: reason }), // stop: Cursor sends it as the user's next message
-  blockPrompt: (reason) => ({ continue: false, user_message: reason }), // beforeSubmitPrompt: the prompt never reaches the model
   notice: () => ({}), // stop shows nothing to the user
   pass: (event) => (event === 'UserPromptSubmit' ? { continue: true } : {}), // no decision: the tool or prompt goes on
 };

@@ -1,6 +1,6 @@
 // Every task record, from the log and from what only git holds (notes, waymark-log lines, trailer commits).
 import { readNotes, readAnchors, readLogLines, noteTips, headSha, headLog, NOTES_REF } from '../notes.mjs';
-import { ID } from './ids.mjs';
+import { ID, base } from './ids.mjs';
 import { maskSecrets } from './secrets.mjs';
 import { projectHome } from './project.mjs';
 import { appendRecord, closeKey, gitNote, lineKey, readLog, readRecords, recordName } from './chain.mjs';
@@ -88,6 +88,11 @@ const withLateCloses = (list) => {
   });
 };
 
+// A task taken back keeps its record, marked `recalled` (docs/adr/0113): from the {kind: 'recall'} record.
+const withRecalls = (list) => {
+  const back = new Map(list.filter((r) => r.kind === 'recall' && r.task).map((r) => [r.task, r]));
+  return back.size ? list.map((r) => { const c = r.id && !r.kind && back.get(base(r.id)); return c && !(Date.parse(r.at) > Date.parse(c.at)) ? { ...r, recalled: { at: c.at, by: c.by || null, commit: c.commit, reason: c.reason } } : r; }) : list;
+};
 export function readTaskRecords(home) {
   const tips = noteTips(home.root); // one read of the three refs: their tips asked once
   const records = readRecords(home.log), notes = readNotes(home.root, null, NOTES_REF, tips);
@@ -100,7 +105,7 @@ export function readTaskRecords(home) {
     return n ? { ...r, ...n, prev: r.prev, hash: r.hash } : r;
   });
   const only = gitOnly(home.root, records, notes, tips);
-  return withLateCloses(only.length ? byDate([...merged, ...only]) : merged);
+  return withRecalls(withLateCloses(only.length ? byDate([...merged, ...only]) : merged));
 }
 
 // `waymark.mjs close`: closes afterwards a task that has no Cierre, with the three fields the user gives (never made up here) and the reason.

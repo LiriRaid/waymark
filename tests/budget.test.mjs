@@ -2,7 +2,6 @@
 // or a memory-only turn is no task, and "apply the findings" is the user's own decision. Synthetic copies of the patterns: a logic case,
 // a CSS/HTML case and the counter-example for each. Run: node --test tests/budget.test.mjs
 import './helpers/isolate.mjs'; // first: no test touches the real home or inherits the session's environment
-process.env.WAYMARK_BRAKE_MODE = 'block'; // the cases here are the brake that stops a prompt (opt-in now); the default advice is tests/brake-advice.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -85,37 +84,28 @@ test('2g: a project sets its own numbers in memory.md', () => {
 });
 
 // ---- 2g · the context brake advises mid-task and holds between tasks ----
-const asAgent = { out: { blockPrompt: (reason) => ({ block: reason }) } };
+const asAgent = { out: {} };
 const braked = (dir, session, context, { midTask = false } = {}) => {
   const state = path.join(dir, `brake-${session}.json`);
   if (midTask) P.markTaskStart(session);
   else P.clearTaskStart(session);
   return brake({ session_id: session, cwd: dir, prompt: 'sigue con el siguiente paso' }, asAgent, { context, lastAt: Date.now() }, state);
 };
-test('2g: logic — a task in progress past 500k is told to offer a new session, once, and its message is never held; between tasks the brake holds it', () => {
+test('2g: logic — a task in progress past 500k is told to offer a new session, once, and its message is never held; between tasks it is told that one is cheaper', () => {
   const dir = tmpRepo();
   const mid = braked(dir, 's-mid', 600000, { midTask: true });
   assert.ok(!mid.block && /Offer the user, in your choice window, to close this task and continue in a new session/.test(mid.line), 'advises, never blocks');
   assert.equal(braked(dir, 's-mid', 600000, { midTask: true }), null, 'once per step');
   assert.equal(braked(dir, 's-mid-2', 400000, { midTask: true }), null, 'counter-example: under 500k mid-task nothing is said');
-  assert.match(braked(dir, 's-between', 400000).block.block, /holds ~400k tokens/, 'between tasks it holds the message, as before');
+  assert.match(braked(dir, 's-between', 400000).line, /holds ~400k tokens/, 'between tasks it is told');
 });
 test('2g: CSS/HTML — a task that closed parcial no longer switches the brake off', () => {
   const dir = tmpRepo();
   P.appendRecord(dir, { id: '2026-10-25 · T1', agent: 'claude', at: at(), session: 's-parcial', cwd: dir, files: ['src/app.css'], cierre: '## Cierre · 2026-10-25 · T1\nResultado: parcial (falta el ancho)\nAprendido: x ← y', outcome: { result: 'parcial' } });
-  assert.match(braked(dir, 's-parcial', 450000).block.block, /holds ~450k tokens/, 'closed parcial = between tasks: the brake holds');
+  assert.match(braked(dir, 's-parcial', 450000).line, /holds ~450k tokens/, 'closed parcial = between tasks: told too');
   const own = tmpRepo();
   assert.equal(braked(own, 's-free', 100000), null, 'counter-example: a small session is never braked');
 });
-test('2g: a prompt the brake holds starts no task and leaves no open turn', async () => {
-  const dir = tmpRepo(), file = path.join(dir, 't.jsonl');
-  fs.writeFileSync(file, [prompt('hola'), { type: 'assistant', timestamp: at(), message: { model: 'm', usage: { input_tokens: 400000 }, content: [{ type: 'text', text: 'Waymark → Q · dept-qa' }] } }].map((l) => JSON.stringify(l)).join('\n') + '\n');
-  const r = await hookRun('rule0-hook.mjs', { hook_event_name: 'UserPromptSubmit', prompt: 'ahora cambia el color', cwd: dir, session_id: 's-held', transcript_path: file }, { WAYMARK_BRAKE_TOKENS: '300000' });
-  assert.match(r.out, /"decision":"block"/, 'the prompt was held');
-  assert.ok(!fs.existsSync(path.join(dir, '.waymark', 'open.json')), 'no open turn for a prompt the model never saw');
-  assert.equal(P.taskStartMark('s-held'), 0, 'no task start either');
-});
-
 // ---- 2g · a courtesy or a memory-only turn is no task ----
 const turnOf = (promptText, ...tools) => currentTurn([prompt(promptText), say('Waymark → L1 · dept-devex'), ...tools.flat()]);
 const outside = (t) => cierreGaps(t, CIERRE, undefined, undefined, { ids: P.taskIds('/nowhere'), decisions: [], outside: true });

@@ -7,7 +7,7 @@ description: "Review. FIRST to judge code or a plan: \"revisa mi código\", \"ha
 
 ## Quick ref
 **Mission:** One place that decides how deeply something is judged, runs it once, and leaves no finding without an answer.
-**Rules:** one review per task, at its end, over its whole change · the depth comes from the risk, said in one line · a finding with no evidence falls · every finding is answered: applied or left, with its `file:line` and why
+**Rules:** one review per task, at its end, over its whole change · the depth comes from a risk that can be named, never from the size or the level · a finding with no evidence falls · every finding is answered: applied or left, with its `file:line` and why
 **Skills by default:** `code-review` · `judgement` (deep code, a plan, a hard decision) · `security-review` (through `dept-security`)
 **DoD:** the depth and its reason said, every finding answered, the gates run again after the last fix.
 
@@ -40,7 +40,7 @@ In `procedures.md` (same folder), one section per task:
 - Quality score (L3 or explicit request only)
 
 ## Rules
-- Say the depth and its reason in one line: `Revisión: normal ← 7 archivos` · `Revisión: profunda ← toca permisos`.
+- Say the depth and its reason in one line: `Revisión: ninguna ← lo prueban sus tests` · `Revisión: normal ← cambia la respuesta que usa el front`.
 - Never run two reviews of the same change: the deep one contains the normal one.
 - Never review mid-task, nor per step: a partial change gives findings the next step answers.
 - Look for the cause, not the symptom: read the callers of what changed before calling something a bug.
@@ -51,8 +51,8 @@ In `procedures.md` (same folder), one section per task:
 ## Tools
 | Capability | Skill / MCP / Agent | When | Level |
 |---|---|---|---|
-| review.diff | `code-review`; an agent without it: `W review <files>` | The task's one review, at its end | L2 |
-| review.judge | `judgement` | Deep code review, a plan, a decision with no clearly better option | L2 |
+| review.diff | `code-review`; an agent without it: `W review <files>` | The task's one review, at its end, when it has a risk that can be named | L2 |
+| review.judge | `judgement` | A plan with a named risk, a decision with several reasonable options, a deep code review | L1 |
 | review.security | `security-review` (through `dept-security`) | The change touches auth, input, secrets or dependencies | L2 |
 | review.simplify | `simplify` | After a green L3, behavior-preserving | L3 |
 | search.codebase | Grep/Glob/Read in the session | The callers of what changed | L1 |

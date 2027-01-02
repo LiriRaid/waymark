@@ -223,14 +223,14 @@ const withOldBlocks = (extra = {}) => {
   return d;
 };
 
-test('check lists Waymark\'s lines in a versioned .gitignore, and localize moves them to .git/info/exclude leaving the project\'s own lines', async () => {
+test('check lists what an old Waymark wrote in a versioned .gitignore, except .waymark/, which belongs there (2.0.25), and localize moves it to .git/info/exclude', async () => {
   const { footprint, localize, ignoreLines } = await import(`file://${SCRIPTS}/waymark.mjs`);
   const d = withOldBlocks();
-  assert.match(footprint(d), /^repo: Waymark wrote 2 ignore blocks \(\.waymark\/ \.agents\/\) into this project's versioned \.gitignore/);
-  assert.deepEqual(localize(d), { moved: ['.waymark/', '.agents/'], plan: true });
+  assert.match(footprint(d), /^repo: Waymark wrote 1 ignore block \(\.agents\/\) into this project's versioned \.gitignore/);
+  assert.deepEqual(localize(d), { moved: ['.agents/'], plan: true });
   assert.match(fs.readFileSync(path.join(d, '.gitignore'), 'utf8'), /\.waymark\//, 'the plan writes nothing');
-  assert.deepEqual(localize(d, { apply: true }).moved, ['.waymark/', '.agents/']);
-  assert.equal(fs.readFileSync(path.join(d, '.gitignore'), 'utf8'), 'dist/\nnode_modules/\n', 'the project\'s own lines stay');
+  assert.deepEqual(localize(d, { apply: true }).moved, ['.agents/']);
+  assert.equal(fs.readFileSync(path.join(d, '.gitignore'), 'utf8'), 'dist/\nnode_modules/\n# Waymark: project memory, local only\n.waymark/\n', 'the project\'s own lines and .waymark/ stay');
   assert.match(fs.readFileSync(path.join(d, '.git', 'info', 'exclude'), 'utf8'), /^\.waymark\/$/m);
   assert.equal(footprint(d), '', 'nothing left to move');
   assert.equal(ignoreLines(d), null);
@@ -285,7 +285,7 @@ test('the notes refspec in .git/config is named with the command that takes it o
   assert.doesNotMatch(footprint(d), /refspec/, 'counter-example: no refspec, no sentence');
 });
 
-test('counter-example: a .gitignore with only the project\'s own lines, and a folder with no Waymark memory, have nothing to move; a .gitignore only Waymark wrote and git never tracked is removed', async () => {
+test('counter-example: a .gitignore with only the project\'s own lines, and a folder with no Waymark memory, have nothing to move; a .gitignore only Waymark wrote keeps just the line of its memory', async () => {
   const { footprint, localize } = await import(`file://${SCRIPTS}/waymark.mjs`);
   const clean = repo([{ date: '2024-01-01T10:00:00Z', files: { '.gitignore': 'dist/\n', 'src/a.html': '<a></a>' } }]);
   fs.mkdirSync(path.join(clean, '.waymark')); fs.writeFileSync(path.join(clean, '.waymark', 'memory.md'), '# P\n');
@@ -294,9 +294,9 @@ test('counter-example: a .gitignore with only the project\'s own lines, and a fo
   assert.equal(fs.readFileSync(path.join(clean, '.gitignore'), 'utf8'), 'dist/\n');
   const mine = repo([{ date: '2024-01-01T10:00:00Z', files: { 'src/a.css': 'a {}' } }]);
   fs.mkdirSync(path.join(mine, '.waymark')); fs.writeFileSync(path.join(mine, '.waymark', 'memory.md'), '# P\n');
-  fs.writeFileSync(path.join(mine, '.gitignore'), '# Waymark: project memory, local only\n.waymark/\n');
+  fs.writeFileSync(path.join(mine, '.gitignore'), '# project skills, every agent, local only\n.agents/\n');
   assert.equal(localize(mine, { apply: true }).moved.length, 1);
-  assert.equal(fs.existsSync(path.join(mine, '.gitignore')), false, 'a file only Waymark wrote goes with its lines');
+  assert.equal(fs.readFileSync(path.join(mine, '.gitignore'), 'utf8'), '# Waymark: project memory, local only\n.waymark/\n', 'what it wrote goes; the line of its memory is the one that belongs there');
 });
 
 test('the command: waymark.mjs convention <repo> --move shared features prints the verdict a structural-change window shows', () => {

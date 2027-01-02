@@ -3,7 +3,7 @@
 Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the task needs.
 
 ### Git: commit (only when the user asks)
-1. `git status` and `git diff`; never stage unrelated files, build output or secrets.
+1. `git status` and `git diff`; never stage unrelated files, build output or secrets. A change goes with its tests and documentation in the same commit, also in the commits you suggest; a commit of only tests or docs is for a change of only those.
 2. On the default branch with a non-trivial change: create a branch `<type>/<short-kebab-description>` first.
 3. Conventional Commit: `<type>(<scope>): <imperative summary ≤ 72 chars>`, blank line, body with the why. Types: `feat` `fix` `refactor` `perf` `test` `docs` `build` `ci` `chore` `revert`. Breaking: `!` plus `BREAKING CHANGE:` footer.
 4. Add the trailer `Waymark-Task: <task ID>` (the ID the per-prompt hook offered; it links the commit to the task's record) and the attribution lines the session requires, if any.
@@ -17,6 +17,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 5. The account is the user's: never `gh auth switch|login|logout|refresh|setup-git` (the hook denies them), and never open or merge a PR the request does not ask for. Read the active account with `git config user.email` and `gh auth status` when you need to know whose it is; never write an account or an address in the project, its memory or Waymark.
 
 ### Git: destructive operations
+0. A whole task of Waymark's ("quita lo que hiciste en la T5"): `W recall T5`, never by hand.
 1. `reset --hard`, `clean -f`, `push --force`, branch deletion, history rewrite: confirm with the user and state what will be lost.
 2. Prefer `--force-with-lease` on feature branches. Never force-push the default branch.
 

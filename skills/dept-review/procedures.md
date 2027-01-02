@@ -5,12 +5,12 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 ### Choose the depth
 | Depth | When | What runs |
 |---|---|---|
-| None | a small, plain change: the hook records `riesgo bajo` | nothing: the related tests are the check, and the evidence of its points J |
-| Normal | L3, more than 4 files or 100 lines, or a sensitive path (`waymark/routine.json` → `risk`) | one `code-review` |
-| Deep | the user asks ("juicio", "a fondo", "dos jueces"), or the change touches migrations, auth and permissions, payments or CI (`risk.critical`) | `judgement`, mode *code* |
-| Plan | before the first code change: an L2 with a plan (one judge); an L3, a critical path or a decision with no clearly better option (two) | `judgement`, mode *plan* |
+| None | no risk can be named, whatever the size or the level: the hook records `riesgo bajo` | nothing: the tests are the check; text, docs and styles with no effect on behavior are read again |
+| Plan | before the first code change: a risk the plan names, or a decision with several reasonable options | `judgement`, mode *plan* (how many judges: its table) |
+| Normal | L2 or L3, at the end: the plan names a risk, or the change touches a sensitive path (`waymark/routine.json` → `risk`) | one `code-review` |
+| Deep | the user asks ("juicio", "a fondo", "dos jueces"), or an L3 whose risk appeared while building | `judgement`, mode *code* |
 
-A size alone never makes it deep: a second judge costs a whole agent, and pays where a mistake is hard to undo. Say the depth and its reason in one line before starting.
+An L1 with a named risk has its judge before the code and no review after it: read it again and answer the points J. Say the depth and the risk in one line before starting.
 
 ### Normal code review
 1. Wait for the end of the task: the code and its tests done, the related tests green.
@@ -27,14 +27,14 @@ A size alone never makes it deep: a second judge costs a whole agent, and pays w
 ### Judge a plan or a decision
 1. Load `judgement` and follow its mode *plan*.
 2. The verdict is the corrected plan and its points J1 … J7, never the sum of both; the review at the end answers them.
-3. Skipped (the user says so, or one way to do it) → `Juicio: omitido (<why>)`. What is left for the user goes in the choice window, once, with the recommended option.
+3. Skipped (the user says so, with a risk named) → `Juicio: omitido (<why>)`. What is left for the user goes in the choice window, once, with the recommended option.
 
 ### Answer and fix the findings
 1. Verify each one in the code: reproduce it, or read the path that leads to it and its callers. A finding nobody can show falls, and is listed as left with that reason.
 2. Fix those with a clear fix, the smallest change each. One that changes behavior nobody asked for goes to the user.
 3. A bug fixed gets the test that would have caught it, seen red first.
 4. List every one, none dropped: `Decidí: <applied | left> <file:line> ← <why>`.
-5. Run the related tests and the gate again. Look again only at what the fixes touched. After two rounds with something still open, stop and give it to the user as it is.
+5. Run the related tests and the gate again. Look again at only what the fixes changed and what uses it, never at the whole change. After two rounds with something still open, stop and give it to the user as it is.
 
 ### Quality score (L3 or explicit request only)
 Define the unit (module, feature, context). Score each area 1–10 against the project's own profiles. For every area < 8 give a fix with `path:line`. ≥ 8 everywhere = healthy · 6–7 = log and schedule · < 6 = fix before merge.

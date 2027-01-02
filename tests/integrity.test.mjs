@@ -18,7 +18,8 @@ process.env.WAYMARK_AGENTS_HOME = home;
 const temps = [home];
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 const { taskIds, shellRuns, appendRecord, readLog, projectHome, writeTaskLine, logHookError } = await import(`file://${SCRIPTS}/provenance.mjs`);
-const { cierreGaps, evaluate, summaryLine, turnCommitsAll } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const { cierreGaps, evaluate, closeNotice, turnCommitsAll } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const notice = (id, ev, context = 0, o = {}) => closeNotice({ id, outcome: {} }, ev, { context, ...o });
 const { secretSources, secretHits } = await import(`file://${SCRIPTS}/testigos.mjs`);
 const { missingTrailer } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
 const { currentTurn, sessionTools } = await import(`file://${SCRIPTS}/transcript.mjs`);
@@ -104,7 +105,7 @@ test('exceptions: "no comprobado", "Tests: no", "Build: no", "Secretos: no" pass
   assert.deepEqual([ev.steps.Verificar, ev.steps.Previos], ['exception', 'exception'], 'the gate and the pre-existing failure, both declared');
   assert.equal(ev.exceptions, 2);
   assert.ok(!ev.score.startsWith(`${Object.keys(ev.steps).length}/`), 'an exception is not a ✔ in the score');
-  assert.match(summaryLine('x', ev), /Verificar ⚠/);
+  assert.match(notice('x', ev), /⚠ [^\n]*Tipos y lint|⚠ Falta: pasar los tipos/);
   const build = judge([...opening(2), ...edit(), ...sh('node --check src/orders.service.mjs'), ...run('Skill', { skill: 'code-review' })], '\nBuild: no (el proyecto no tiene build)', { blocked: true });
   assert.match(step(build, 'build').exception, /^Build: no/);
 });

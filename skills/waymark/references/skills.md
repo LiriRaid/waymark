@@ -49,4 +49,4 @@ Steps:
 
 ## 4. Project skills from repetition
 
-When project memory → *Repeated procedures* counts the same procedure twice, generate a project skill with section 3 (project row), using the phrases the user used both times.
+A kind of task that repeats is written for you: `W recipes draft <name>`, then `W recipes create <name>` on the user's yes (docs/adr/0107).

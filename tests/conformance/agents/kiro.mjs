@@ -9,7 +9,7 @@ const input = (kind, i) => (kind === 'shell' ? { command: i.command } : kind ===
 
 export default {
   key: 'kiro', name: 'Kiro',
-  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: false, brake: false, choice: false },
+  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: false, choice: false },
   events: { reply: false, pre: ['shell', 'edit', 'read', 'skill'], post: ['shell', 'edit', 'read', 'skill'] }, // no matcher: every tool is journaled
   argv: (ev) => ['--agent', 'kiro', '--event', NAME[ev]],
   payload(ev, a) {

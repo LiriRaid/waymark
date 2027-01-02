@@ -54,6 +54,19 @@ A repo is legacy when its framework is under its legacy major (Angular before 14
 - **Conventions are the repo's.** The patterns of its version are how it is written: follow them; the department rules for current versions apply to new code only where the repo already does.
 - **What the testigos accept here.** A temp config a command makes and removes (`tsconfig.spec.tmp.json`) is no change. A build run in the background counts once its output shows success (read it before closing); a build that takes minutes may instead be declared `Build: no (<time>)`, and `Tests: no (<why>)` likewise. A styles-only change owes no full build. When the tests were already failing, write `| test (full) | broken at HEAD (<why>) | <date> |` in Quality gates: a failing test run is then the baseline's, with no clean copy to prove it.
 
+## When the project cannot give a proof (any stack)
+`W prepare` writes once, in memory.md → Quality gates, what the project has: its commands, their time, what already fails (`baseline`) and a test to copy (`test model`). Each step of the routine then has its equivalent; none is skipped in silence.
+
+| The project… | The step is done with |
+|---|---|
+| has tests that work | its test, red before the code |
+| has them, broken | **one** that starts: the one of the change. Mending the rest is proposed apart |
+| has none | the smallest check its version allows, with nothing installed: a script that fails before the change and passes after it, run with the same command |
+| cannot run anything here | the exact steps by hand, in `Tests: no (<what was seen before, what is seen after>)`, with the screenshot or the output |
+| has no build, no types | `none (<why>)` in its row: that proof does not appear |
+
+Use what the project already has, in **its** version: its syntax and advice come from that version's documentation or the installed code. Never upgrade the framework, change the test tool or install anything without the user's yes. Setting up tests where there are none is an improvement: propose it once, with what it costs.
+
 ## Conventions by department
 Only what is specific to working in an unknown stack. General rules live in the `dept-*` department skills.
 
@@ -65,7 +78,7 @@ Only what is specific to working in an unknown stack. General rules live in the 
 
 ### Testing
 - Find the test command and a nearby existing test; mirror its style, fixtures, and naming. Run the narrowest relevant test first, then the full suite if time allows.
-- Every bug fix gets a regression test where a test harness exists. If the project has no tests, state that and verify manually (run the app, exercise the path).
+- Every bug fix gets a regression test where a test harness exists. If the project has no tests, use the equivalent above.
 - Never declare "done" on the basis of code reading alone; run something and report what ran.
 
 ### Data & state

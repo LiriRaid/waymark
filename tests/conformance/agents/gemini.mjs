@@ -8,7 +8,7 @@ const EVENT = { start: 'SessionStart', prompt: 'BeforeAgent', pre: 'BeforeTool',
 
 export default {
   key: 'gemini', name: 'Gemini CLI',
-  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: false, brake: true, choice: true },
+  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'post', readGuard: false, choice: true },
   events: { reply: false, pre: ['shell', 'edit'], post: ['shell', 'edit'] }, // the matcher is run_shell_command|write_file|replace; AfterTool is registered
   argv: () => ['--agent', 'gemini'],
   payload(ev, a) {

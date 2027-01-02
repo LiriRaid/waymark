@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectHome, readTaskRecords } from './provenance.mjs';
 import { parseLines } from './transcript.mjs';
+import { correctionsBy } from './lib/ask.mjs';
 import { writtenBy, BUILD_START } from './lib/version.mjs';
 
 const CURRENT = (() => { try { return fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'VERSION'), 'utf8').trim(); } catch { return null; } })();
@@ -134,7 +135,9 @@ export async function fixedContext(cwd) {
 
 export async function report(cwd, { transcripts = true } = {}) {
   const tasks = tasksOf(cwd);
-  return { schema: SCHEMA, weights: WEIGHTS, tasks: tasks.length, fixed: await fixedContext(cwd), groups: groups(tasks), ...(transcripts ? { sessions: resumeReport(tasks) } : {}) };
+  const home = projectHome(cwd), records = home.dir ? readTaskRecords(home).filter((r) => r.id && !r.kind) : [], versions = [...new Set(records.map((r) => r.inputs?.waymark || 'unknown'))].sort();
+  const corrections = versions.map((v) => ({ version: v, ...correctionsBy(records.filter((r) => (r.inputs?.waymark || 'unknown') === v)) }));
+  return { schema: SCHEMA, weights: WEIGHTS, tasks: tasks.length, corrections, fixed: await fixedContext(cwd), groups: groups(tasks), ...(transcripts ? { sessions: resumeReport(tasks) } : {}) };
 }
 
 const pct = (x) => (x === null || x === undefined ? '—' : `${round(x * 100, 1)} %`);
@@ -148,6 +151,7 @@ export function render(r) {
     const s = g.shares;
     out.push(`${g.version} · ${g.model} · L${g.level} · ${g.tasks} · ${k(g.tokensMean)} (${k(g.tokensMedian)}) · ${g.responsesMean ?? '—'} · ${s ? `${pct(s.byUnits.routine)} / ${pct(s.byUnits.work)} / ${pct(s.byUnits.reply)} (${pct(s.byTokens.routine)} routine)` : 'no links'} · ${pct(g.subagentShare)} · ${g.windowPct ? `${g.windowPct.mean} % (${g.windowPct.tasks} measured)` : '—'} · ${g.backed ? `${g.backed.backed}/${g.backed.cited}` : '—'}`);
   }
+  if (r.corrections?.length) out.push('', 'corrections of the user · version · tasks · corrections · per task · tasks with none', ...r.corrections.map((c) => `${c.version} · ${c.tasks} · ${c.corrections} · ${round(c.corrections / (c.tasks || 1), 2)} · ${pct(c.clean / (c.tasks || 1))}`));
   out.push('', 'Q and L0 write no evaluation: their tokens are not recorded here. Cost units weigh each token by its published price ratio (cache read 0.1, cache write 1.25, output 5).');
   return out.join('\n');
 }

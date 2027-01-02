@@ -1,5 +1,5 @@
 // Waymark 2.0.20 · point 17(b), decision 5 (the user's choice A, 2026-10-29): the context brake never stops a prompt. Past its size or after an idle stretch it advises, once per
-// step, and saves the job's state in .waymark/ first, so a prompt with screenshots is never rejected. WAYMARK_BRAKE_MODE=block keeps the old stop for whoever wants it.
+// step, and saves the job's state in .waymark/ first, so a prompt with screenshots is never rejected. No switch stops a prompt.
 // Synthetic copy of the real pattern (ADR 0042). Run: node --test tests/brake-advice.test.mjs
 import './helpers/isolate.mjs'; // first: no test touches the real home or inherits the session's environment
 import { test, after } from 'node:test';
@@ -62,8 +62,8 @@ test('17b: the idle brake advises too, with its reason; a task in progress hears
   P.clearTaskStart('s4');
 });
 
-test('17b: WAYMARK_BRAKE_MODE=block keeps the old stop for whoever asks for it', () => {
+test('17b: no switch stops a prompt any more (2.0.25)', () => {
   const d = repo(), state = path.join(home, 'brake-d.json');
   process.env.WAYMARK_BRAKE_MODE = 'block';
-  try { assert.equal(brake(hook(d, 's5'), claude, { context: 300000 }, state).block.decision, 'block'); } finally { delete process.env.WAYMARK_BRAKE_MODE; }
+  try { const told = brake(hook(d, 's5'), claude, { context: 300000 }, state); assert.equal(told.block, undefined); assert.match(told.line, /Context: /); } finally { delete process.env.WAYMARK_BRAKE_MODE; }
 });

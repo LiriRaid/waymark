@@ -281,7 +281,7 @@ export const CASES = {
     const a = await import(`file://${SCRIPTS}/agents/${w.agent.key}.mjs`), caps = w.agent.caps;
     assert.equal(a.name, w.agent.key);
     assert.equal(caps.reply, !a.lacks.includes('cierre'), 'a reply that no hook carries is a lack the adapter declares');
-    assert.equal(caps.brake, !!a.out.blockPrompt, 'a prompt brake exists only where the agent lets a hook stop a prompt');
+    assert.equal(a.out.blockPrompt, undefined, 'no adapter stops a prompt (docs/adr/0095)');
     assert.equal(caps.packAt === 'pre', !!a.preContext, 'the pack goes before the tool only where a pre-tool hook can add context');
     assert.equal(caps.prompt === false, !!a.promptless, 'an agent whose hooks do not carry the ask says so (both task IDs are offered)');
     for (const f of ['context', 'deny', 'block', 'notice']) assert.equal(typeof a.out[f], 'function', `out.${f}`);

@@ -13,7 +13,7 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 8. Implement every state: loading, empty, error, success, disabled; plus hover, focus, active for interactive elements.
 9. Add accessibility semantics: native elements first, labels, focus order, keyboard handling (`dept-ux-ui` rules).
 10. SSR/SSG enabled → verify server render and hydration without errors; guard browser-only APIs.
-11. Verify the criteria with specs and the build, then the eyes (`browser-verify`, ego first: a measurement or a real click after the last change, automatic at L2/L3 and at L1 CSS/HTML with no spec); `run` only when the user asks.
+11. Verify the criteria with specs and the build, then the eyes (`browser-verify`, ego first: a measurement or a real click after the last change) and `run`, only when the user asks.
 12. Run the Exit protocol gates (commands from project memory).
 
 ### Bug fix (L1/L2)

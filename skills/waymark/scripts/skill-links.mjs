@@ -111,6 +111,9 @@ export function trackedProjectSkills(root) {
 // Project skills: <root>/.agents/skills, linked from <root>/.claude/skills where Claude Code is installed; a skill
 // versioned in git there stays as it is.
 export function linkProjectSkills(root, { claude = hasClaude(), backup = backupRoot(path.basename(root)) } = {}) {
+  // a skills folder that is itself a link belongs somewhere else (a shared folder, another repository): moving what it holds would empty that place
+  const home = realOf(root), inside = (p) => { const r = realOf(p); return !r || (home && (r === path.join(home, path.relative(root, p)))); };
+  if (![path.dirname(path.join(root, CLAUDE)), path.join(root, CLAUDE), path.dirname(path.join(root, SHARED)), path.join(root, SHARED)].every(inside)) return [];
   return linkSkills(path.join(root, SHARED), path.join(root, CLAUDE), { claude, backup, keep: new Set(trackedProjectSkills(root)) });
 }
 

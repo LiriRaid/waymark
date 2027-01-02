@@ -49,6 +49,13 @@ export function taskIds(cwd, now = new Date(), records = knownRecords(cwd)) {
   return { next: `${day} · T${n + 1}`, last, followUp: last ? follow(last) : null, known, committed, follow };
 }
 
+// The IDs a turn is judged against: the next one, unless this task was handed an earlier one (open.json): one that crosses midnight, or that goes on with an order left open, keeps its number.
+export function handedIds(cwd, session) {
+  const ids = taskIds(cwd);
+  try { const handed = openTurn(cwd, session)?.next; if (handed && handed !== ids.next && !ids.known.has(handed)) return { ...ids, next: handed }; } catch {}
+  return ids;
+}
+
 // The plan's steps in an L3 Aprendido ("✔1 · ▶2 · 3"): a step not ticked is still ahead.
 export const pendingSteps = (aprendido) => {
   // a plan is the part before the arrow made only of step marks joined by "·": "✔1 · ▶2 · 3". Anything else in it ("✔2 specs · 14 ← cause") is a sentence, not a plan.

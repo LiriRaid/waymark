@@ -137,7 +137,17 @@ export function markPaused(session) {
 // Files the turn changed, by any tool: the session's repo and every other repo snapshotted during the turn.
 export function turnChanged(session, cwd) {
   const entry = readSnaps()[session || 'unknown'];
-  const out = snapshotDiff(entry?.snap || null, gitSnapshot(cwd));
-  for (const snap of Object.values(entry?.others || {})) out.push(...snapshotDiff(snap, gitSnapshot(snap.root)));
+  const out = [], since = (snap, dir) => { const now = gitSnapshot(dir); out.push(...snapshotDiff(snap, now), ...committed(snap, now, entry.at)); };
+  if (entry?.snap) since(entry.snap, cwd);
+  for (const snap of Object.values(entry?.others || {})) since(snap, snap.root);
   return [...new Set(out)];
+}
+// What the turn changed and committed itself is clean again at its end: the files of the commits made since the snapshot, but the ones that kept the text they had before it
+// (a commit of earlier work). A branch switch or a pull brings commits of another time. One git process, and only when HEAD moved.
+function committed(before, after, at) {
+  if (!before?.head || !after?.head || before.head === after.head || before.root !== after.root) return [];
+  const r = spawnSync('git', ['-c', 'core.quotePath=false', 'log', '--no-merges', '--no-renames', '--format=%x00%ct', '--name-only', `${before.head}..${after.head}`], { cwd: after.root, encoding: 'utf8', timeout: 5000, maxBuffer: 8 * 1024 * 1024 });
+  if (r.status !== 0) return [];
+  const files = r.stdout.split('\0').slice(1).flatMap((c) => { const [when, ...names] = c.split('\n').filter(Boolean); return Number(when) >= Math.floor(at / 1000) ? names : []; });
+  return [...new Set(files)].map((f) => path.join(after.root, f)).filter((p) => { const h = before.files[p]; return !h || (h === 'deleted' ? fs.existsSync(p) : !same(p, h)); });
 }

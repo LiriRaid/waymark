@@ -11,10 +11,12 @@
 // check is older than a week (at most once a week). It never blocks. Remove it from the agent's settings to disable it.
 import fs from 'node:fs';
 import { readStdin } from './lib/stdin.mjs';
+import { forgetKept } from './lib/packed.mjs';
+import { forgetOutputs } from './lib/outputs.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { projectHome, readTaskRecords, readRecords, aprendidoOf, workspaceSiblings, expireOpen, refreshTasks, rebuildFromGit, readRelay, RELAY_MARK, logHookError, gitError, PROBE_OK } from './provenance.mjs';
+import { excludeLocal, projectHome, readTaskRecords, readRecords, aprendidoOf, workspaceSiblings, expireOpen, refreshTasks, rebuildFromGit, readRelay, RELAY_MARK, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { repairNotes, noteLateCommits, hasFetchSpec, mergeNotes, ensureFetchSpec, hasRemote, fetchNotes, defaultRemote } from './notes.mjs';
 import { learnedLines } from './engram.mjs';
 import { census, fillMemory } from './convention.mjs';
@@ -62,7 +64,7 @@ const wIn = (text) => (text.includes(` W = ${W_CMD}`) ? 'W' : W_CMD);
 // The lines added after the card's cap, built here so size.mjs measures the same text.
 export const EXTRA = {
   held: (msg) => `\nHeld message (stopped by the context brake; the user's request, start with it): ${msg}`,
-  pointer: (last, w = W_CMD) => `\nWaymark check (last run: ${last}): before the task, run ${w} check — read-only: update, skills, MCP fit, migration, agents, frameworks, session size — and offer with your choice window only what it reports as pending; nothing pending → do not mention it.`,
+  pointer: (last, w = W_CMD) => `\nWaymark check (last run: ${last}): do not run it now. When the task is done, say in one line that you can check Waymark (update, skills, MCP, agents) if they want; on a yes run ${w} check, read-only, and offer only what it reports as pending.`,
   agents: (names, w = W_CMD) => `\nNew agents on this machine (said once): ${names.join(', ')}. Before the task, run ${w} check and offer in your choice window what it reports for them.`,
   proposals: (texts, w = W_CMD) => `\nProposals (said once; offer each in your choice window, write it only after the user's yes; ${w} check lists them): ${texts.join('; ')}`,
 };
@@ -84,7 +86,7 @@ export function digest(cwd, agentName = 'claude') {
   const where = home.memory.replace(/\\/g, '/');
   const best = { text: read(home.memory) };
   if (!best.text) {
-    out.push(`Project memory: none for ${cwd}. Create ${where} now with the Minimal bootstrap (waymark/references/project-detection.md) before the first edit${home.dir ? '; the end-of-turn hook keeps .waymark/ out of git' : ''}.`);
+    out.push(`Project memory: none for ${cwd}. It goes in ${where}: the hook makes it at the first change, so do not write it nor look for it${home.dir ? '. It also adds the line .waymark/ to .gitignore as the folder is made: it is Waymark\'s, goes with the first commit and is no finding to report' : ''}.`);
     return out.join('\n');
   }
   // the template's Architecture placeholder becomes what the repo itself shows (docs/adr/0043), never over a line somebody wrote
@@ -131,7 +133,7 @@ export function digest(cwd, agentName = 'claude') {
   // listed, not asked: `W check` asks which already work, so the first reply of a session is the user's task
   if (open.length) out.push(`Open tasks (▶): ${openList(open)} (W check asks the user which already work).`);
   const [plan] = home.legacy ? [] : openPlans(home.dir);
-  if (plan) out.push(`Open plan: ${planLine(plan)} (read it before exploring; go on from ▶).`);
+  if (plan) out.push(`Open work order: ${planLine(plan)} (read it before exploring; go on from ▶).`);
   // the card's line is bounded: the head clipped, the Aprendido's tail kept (its next step and the plan's ✔1 · ▶2 are there), the whole in the file
   if (relay) {
     const [head, ...rest] = relay.split(/\n+/), tail = [...rest.join(' · ')]; // by code point: a cut never splits an emoji
@@ -146,7 +148,7 @@ export function digest(cwd, agentName = 'claude') {
   const line = stackLine(home.root, { direct });
   if (line) out.push(`Repo (read now): ${line}`);
   const gates = section('\n' + best.text, 'Quality gates').filter((l) => l.startsWith('|') && !/^\|\s*(Gate|---)/.test(l))
-    .map((l) => l.split('|').slice(1, 3).map((s) => s.replace(/`/g, '').trim())).filter(([g, c]) => g && c && !rowProblem(c, home.root)).map(([g, c]) => `${g}: ${translate(gateCell(c), stack, { root: home.root, direct })}`);
+    .map((l) => l.split('|').slice(1, 3).map((s) => s.replace(/`/g, '').trim())).filter(([g, c]) => g && c && g !== 'prepared' && !rowProblem(c, home.root)).map(([g, c]) => `${g}: ${translate(gateCell(c), stack, { root: home.root, direct })}`);
   if (gates.length) out.push('Gates: ' + gates.join(' · '));
   try { const inc = incidentsLine(incidents(all), 'W'); if (inc) out.push(inc); } catch {}
   // the learned layer (docs/adr/0015): what any agent learned here, newest first; the end-of-turn hook writes it
@@ -169,7 +171,7 @@ export function digest(cwd, agentName = 'claude') {
 }
 
 export const HELD_MAX_CHARS = 20000; // a held message longer than this is a pasted document, not a request: it is bounded
-// The message the context brake kept in .waymark/next-prompt.md, if under a day old; the file is removed once read.
+// The message the context brake of 2.0.24 or older kept in .waymark/next-prompt.md, if under a day old; the file is removed once read. No version holds a message any more.
 export function heldPrompt(home, now = Date.now()) {
   const file = path.join(home.dir, 'next-prompt.md');
   let text = '';
@@ -225,6 +227,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     tagLatency(h, h.cwd);
     if (h.waymark_probe) { process.stdout.write(PROBE_OK); return; }
     cwd = h.cwd || cwd; sessionId = h.session_id || null;
+    if (/^(?:compact|clear)$/.test(h.source || '')) try { forgetKept(sessionId); forgetOutputs(sessionId); } catch (e) { logHookError('session-hook kept', e); } // the procedures handed before are no longer in the conversation: the next task gets them again
     let text = '', held = '';
     // the remote's records a fetch brought (the refspec of `waymark.mjs notes setup`) join the local notes before the card
     // a repo with Waymark memory gets the refspec on its own, once (no network; the next fetch brings the records); one
@@ -260,6 +263,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         held = home.dir && !home.legacy ? heldPrompt(home) : ''; // the context brake's message (docs/adr/0016), once
         // a project skill lives once in .agents/skills (every agent); Claude Code gets a link in .claude/skills
         const linked = home.dir && !home.legacy ? linkProjectSkills(home.root) : [];
+        if (linked.length) excludeLocal(home.root); // the folder it just made is local, also before .waymark/ exists
         if (linked.length) text += `\nProject skills (one copy in .agents/skills, linked for Claude Code): ${linked.join('; ')}`;
       } catch (e) { logHookError('session-hook', e); }
     } catch (e) { logHookError('session-hook', e); text = ''; }
@@ -286,7 +290,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     // an agent with no instructions file of its own (Cursor): the Rule 0 block comes first, never cut by the cap
     try { if (agent.ruleInCard && !guest) text = instructionsBlock() + (text ? '\n\n' + text : ''); } catch {}
     let tell = '';
-    try { if (agent.tells) tell = updateNotice(sessionId); } catch {} // said to the user by the hook, where the agent shows it
+    try { const notice = updateNotice(sessionId); if (agent.tells) tell = notice; } catch {} // said to the user by the hook, where the agent shows it
     if (text) answer(agent, { ...agent.out.context('SessionStart', text), ...(tell ? agent.out.notice(tell) : {}) });
   };
   readStdin((text) => { input = text; emit(); }, { idle: 1500 });

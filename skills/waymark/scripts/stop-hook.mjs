@@ -27,6 +27,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, topOf, addedPaths } from './lib/git.mjs';
 import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, imagesIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState, plainRoute } from './transcript.mjs';
+import { forCommit } from './lib/unversioned.mjs';
+import { appNotice } from './provenance/title.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
 import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
@@ -1247,8 +1249,9 @@ function composeSteps(S) {
   const launched = (S.turn?.tools || []).filter((t) => t.name === 'Agent' || t.name === 'Task');
   const judged = [...(S.turn?.tools || []), ...(ctx.stretchTools || [])].some((t) => t.name === 'Skill' && /(?:^|:)judgement$/.test(String(t.input?.skill || ''))); // the skill that asks for its two agents is their permission (docs/adr/0081)
   if (launched.length && !ctx.subagents && !judged) findings.push(`a sub-agent was launched (${launched.length}) and the user wrote no "Subagents: yes" line (memory.md Conventions or preferences.md): the model works alone by default (recorded, not blocked)`);
-  if (changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !ctx.commits?.length && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
-  const loose = changed.length && !taskOpen(reply) && !ctx.commits?.length ? outsideCommits(changed, commitsSuggested(reply)) : [];
+  const due = changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !ctx.commits?.length ? (ctx.forCommit ? ctx.forCommit(changed, S.full) : changed) : []; // what the user keeps out of git is not asked for
+  if (due.length && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
+  const loose = outsideCommits(due, commitsSuggested(reply));
   if (loose.length) findings.push(`${loose.length} changed file(s) in no suggested commit (${loose.slice(0, 5).map((f) => path.basename(f)).join(', ')}): add them to the commit of their function, or give them their own (recorded, not blocked)`);
   for (const c of bangShell(reply, ctx.shell)) findings.push(`a command handed with "!" is written for the other shell (this session's is ${ctx.shell}): "${c}"`);
   if (observed.eyes?.offHost) findings.push(`an eyes call opened a page that is not local nor the design link the user wrote (${observed.eyes.offHost}): it does not count as the look of the change`);
@@ -1571,7 +1574,7 @@ export function provenanceRecord(turn, gaps, ctx, meta = {}) {
 export function questionRecord(turn, meta = {}) {
   // `meta.unrouted`: the agent wrote no routing line at all and the turn changed nothing and acted on nothing: it is a question all the same (2 of 7 left no record)
   const routed = routedLevel(turn.texts, turn.tools);
-  if (!turn.found || (routed !== 'Q' && !(meta.unrouted && !routed))) return null;
+  if (!turn.found || appNotice(turn.prompt) || (routed !== 'Q' && !(meta.unrouted && !routed))) return null;
   // the agent's last message as the hook was given it: the transcript can lag the reply by a moment, and the answer is what the record keeps
   const texts = meta.last && turn.texts[turn.texts.length - 1] !== meta.last ? [...turn.texts, meta.last] : turn.texts;
   const tail = String(texts[texts.length - 1] || '').replace(/\*\*|__/g, '').trimEnd().split('\n').slice(-3).join('\n');
@@ -1623,7 +1626,7 @@ export function cutCierre(rec, changed, stopped) {
 // quick: with no git process (the pre-tool hook runs while the agent waits): what changed is read from the calls alone, and the commits are not asked.
 function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quick = false }) {
   const stretch = taskLines(lines, { since: taskStart(records, h.session_id) }), task = taskLines(lines, { since: taskStart(records, h.session_id, claimed) });
-  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : handedIds(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
+  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : handedIds(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), forCommit: (files, text) => forCommit(home, files, text), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
   try { const o = openTurn(cwd, h.session_id); if (o && 'followUp' in o) ctx.offered = o.followUp || null; ctx.goesOn = !!o?.goesOn; } catch {} // the follow-up the per-prompt hook offered this ask
   ctx.commits = quick ? [] : commitsFor(cwd, claimed);
   if (!quick) try { ctx.trailered = turnCommits(turn.tools, cwd, claimed, ctx.ids, turn.startedAt || 0); } catch {} // another repo, an earlier task's ID

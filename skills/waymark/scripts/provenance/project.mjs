@@ -156,6 +156,7 @@ Any agent (Claude Code, Codex, Cursor, a new session) resumes the work from this
 - \`provenance.jsonl\`: one line per closed task, chained (each holds the hash of the previous one). A task with a commit keeps its whole record (the request, the user's decisions, files, gates, evidence, the automatic evaluation) as a git note on that commit (\`git notes --ref=waymark show <commit>\`, \`waymark.mjs tasks\`) and a stub here; one without a commit keeps it here.
 - \`open.json\`: turns that started and have not ended (one per session); shown in tasks.md under *Started, not closed*.
 - \`history.md\` (when present): *Work in progress* lines moved out of memory.md whole (older closed lines, or over 200 characters), never deleted. Read it only for the past.
+- \`out-of-git.json\` (when present): the files and folders a close said stay out of git, so no commit is asked for them.
 
 Kept out of git by its line in the project's \`.gitignore\` (added once, when this folder was made) and in \`.git/info/exclude\` (this clone).
 `;

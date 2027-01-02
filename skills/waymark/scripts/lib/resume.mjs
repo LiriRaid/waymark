@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openPlans } from './plan.mjs';
 import { base } from '../provenance/ids.mjs';
+import { titleOf } from '../provenance/title.mjs';
 import { exactPoint } from './step.mjs';
 
 const E = '(?![\\p{L}\\p{N}])', S = '(?<![\\p{L}\\p{N}])';
@@ -49,8 +50,8 @@ export function resumeText(home, records, { opened = [], mine = '', max = 4000, 
   if (after.length) out.push('Quedó a medias, sin cerrar:', ...taskParts([Object.assign({}, ...after, { prompts: [...new Set(after.map((r) => r.prompt).filter(Boolean))], files: [...new Set(after.flatMap((r) => r.files || []))] })]), '');
   if (newest) out.push('Lo último cerrado:', ...taskParts(closed.filter((r) => base(r.id) === base(newest.id))), '');
   const before = [...new Map(closed.filter((r) => base(r.id) !== base(newest?.id)).map((r) => [base(r.id), r])).values()].slice(-3).reverse();
-  out.push(...list('Antes', before.map((r) => `${r.id} · ${line(field(r.cierre, 'Resultado') || r.outcome?.result || '?', 60)} · ${line(r.prompt, 110)}`)));
-  out.push(...list('Turnos abiertos en otra sesión', opened.slice(0, 2).map((o) => `${o.next}${o.agent ? ` (${o.agent})` : ''}: ${line(o.prompt, 110)}`)));
+  out.push(...list('Antes', before.map((r) => `${r.id} · ${line(field(r.cierre, 'Resultado') || r.outcome?.result || '?', 60)} · ${line(titleOf(r), 110)}`)));
+  out.push(...list('Turnos abiertos en otra sesión', opened.slice(0, 2).map((o) => `${o.next}${o.agent ? ` (${o.agent})` : ''}: ${line(titleOf(o), 110)}`)));
   const text = out.join('\n').trim();
   return text.length > max ? `${text.slice(0, max - 60).replace(/\n[^\n]*$/, '')}\n… (entero: W resume, W tasks "<ID>")` : text;
 }

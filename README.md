@@ -526,6 +526,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0116 · The pasted image is seen before it is sent](docs/adr/0116-the-pasted-image-is-seen-before-it-is-sent.md)
 - [0117 · The same on Windows, macOS and Ubuntu](docs/adr/0117-the-same-on-windows-macos-and-ubuntu.md)
 - [0118 · No close is lost, and a mark is what the task did not do](docs/adr/0118-no-close-is-lost-and-a-mark-is-what-the-task-did-not-do.md)
+- [0119 · What is shown as pending is pending, and a task is named by what it did](docs/adr/0119-what-is-shown-as-pending-is-pending.md)
 <!-- adr-index:end -->
 
 ## Contributing back

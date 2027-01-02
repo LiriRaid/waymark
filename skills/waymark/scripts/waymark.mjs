@@ -72,6 +72,7 @@ import { waymarkHome as HOME, norm } from './lib/paths.mjs';
 import { makeCopy, removeCopy, orphans, cleanOrphans, copyRoot } from './copy.mjs';
 import { eyesLine, egoOffPath } from './eyes.mjs';
 import { read, readJson } from './lib/fs.mjs';
+import { titleOf } from './provenance/title.mjs';
 import { skillNames, skillsChanged } from './lib/skills-seen.mjs';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
@@ -529,7 +530,7 @@ export function tasks(cwd = process.cwd(), id = null) {
   const home = projectHome(cwd), records = readTaskRecords(home).filter((r) => r.id), plans = home.dir ? openPlans(home.dir).map((p) => `▶ ${p.id} · open work order: ${planLine(p)}`) : [];
   if (id) { const r = records.filter((x) => x.id === id).pop(); return r ? JSON.stringify(r, null, 2) : `no record for ${id}`; }
   const cell = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-  return [...plans, ...records.reverse().map((r) => [r.id, r.agent || '?', cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1]) || '?', r.evaluation?.score || '—', cell(r.prompt).slice(0, 80)]
+  return [...plans, ...records.reverse().map((r) => [r.id, r.agent || '?', cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1]) || '?', r.evaluation?.score || '—', cell(titleOf(r)).slice(0, 80)]
     .join(' · ') + (r.noteMissing ? ' · (note missing)' : ''))].join('\n') || 'no task recorded yet';
 }
 

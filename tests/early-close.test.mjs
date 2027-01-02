@@ -121,7 +121,7 @@ test('the stop hook leaves a sign-in-only gap unblocked and keeps the task open;
     c.stdin.end(JSON.stringify({ transcript_path: transcript, cwd: dir, session_id: 's-login', last_assistant_message: last, stop_hook_active: false }));
   });
   // the other testigos of this bare fixture still block; the sign-in gap is in the same block, asking to pause and not for a Cierre
-  assert.match(out, /the ego space shows the app\'s sign-in page|the ego space shows the app's sign-in page/, 'the gap reaches the agent as an ask-and-wait: ' + out.slice(0, 200));
+  assert.match(out, /la app pide iniciar sesión; inicia sesión en esa pestaña y avisa/, 'the gap reaches the agent as an ask-and-wait: ' + out.slice(0, 200));
   const { signInOnly } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
   assert.equal(signInOnly(["the ego space shows the app's sign-in page (no session in it)"]), true, 'alone, it is no block: the task stays open with a notice');
   assert.equal(signInOnly(["the ego space shows the app's sign-in page", 'run the build once']), false, 'with anything the agent can do, the block stands');

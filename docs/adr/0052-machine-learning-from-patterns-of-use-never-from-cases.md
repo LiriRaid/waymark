@@ -1,6 +1,6 @@
 # 0052 · Machine learning: patterns of use, never cases (design, no model code)
 
-**Status:** accepted as a design (2.0.20, point 12). Nothing in this ADR is built: the opt-in alpha is 2.1. It builds on ADR 0042 (no data of real projects leaves the machine or enters the repository) and ADR 0015 (what is learned lives in engram and in the project's memory, never in the agent's private memory).
+**Status:** accepted as a design (2.0.20, point 12); its point 4 is amended by ADR 0111: Waymark may send a pattern, with the person's yes. Nothing in this ADR is built: the opt-in alpha is 2.1. It builds on ADR 0042 (no data of real projects leaves the machine or enters the repository) and ADR 0015 (what is learned lives in engram and in the project's memory, never in the agent's private memory).
 
 ## Context
 

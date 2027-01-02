@@ -32,6 +32,7 @@ const ng = (major, extra = {}) => ({ name: 'legacy', scripts: { typecheck: 'tsc 
 const volta = (bin) => bin === 'volta', fnm = (bin) => bin === 'fnm', none = () => false;
 
 // ---- the Node a repo asks for ----
+const NO_BREW = { HOMEBREW_PREFIX: path.join(os.tmpdir(), 'no-homebrew') }; // the machine's own is not the test's
 test('6: logic — the Node comes from the repo (volta, .nvmrc, engines) before the Angular table, and a machine inside it needs nothing', () => {
   assert.deepEqual(R.neededNode(repo(ng(10))), { use: 14, ok: [10, 12, 14], from: 'angular 10' });
   assert.equal(R.neededNode(repo(ng(10, { volta: { node: '12.22.12' } }))).use, 12, 'volta.node of the repo first');
@@ -53,11 +54,11 @@ test('6: logic — the folder of the Node the repo needs is found in any manager
   assert.deepEqual(R.nodeDir(14, { env, home: win, platform: 'win32' }), { via: 'nvm-windows', dir: path.join(win, 'AppData', 'Roaming', 'nvm', 'v14.21.3') });
   assert.equal(R.nodeDir(12, { env, home: win, platform: 'win32' }), null, 'counter-example: a folder with no node binary');
   const nix = nodeHome([['.nvm/versions/node/v14.21.3/bin', 'node'], ['.volta/tools/image/node/12.22.12/bin', 'node'], ['.local/share/mise/installs/node/10.24.1/bin', 'node'], ['.asdf/installs/nodejs/8.17.0/bin', 'node']]);
-  assert.deepEqual(R.nodeDir(14, { env: {}, home: nix, platform: 'linux' }), { via: 'nvm', dir: path.join(nix, '.nvm', 'versions', 'node', 'v14.21.3', 'bin') });
-  assert.equal(R.nodeDir(12, { env: {}, home: nix, platform: 'linux' }).via, 'volta');
-  assert.equal(R.nodeDir(10, { env: {}, home: nix, platform: 'linux' }).via, 'mise');
-  assert.equal(R.nodeDir(8, { env: {}, home: nix, platform: 'linux' }).via, 'asdf');
-  assert.equal(R.nodeDir(18, { env: {}, home: nix, platform: 'linux' }), null);
+  assert.deepEqual(R.nodeDir(14, { env: NO_BREW, home: nix, platform: 'linux' }), { via: 'nvm', dir: path.join(nix, '.nvm', 'versions', 'node', 'v14.21.3', 'bin') });
+  assert.equal(R.nodeDir(12, { env: NO_BREW, home: nix, platform: 'linux' }).via, 'volta');
+  assert.equal(R.nodeDir(10, { env: NO_BREW, home: nix, platform: 'linux' }).via, 'mise');
+  assert.equal(R.nodeDir(8, { env: NO_BREW, home: nix, platform: 'linux' }).via, 'asdf');
+  assert.equal(R.nodeDir(18, { env: NO_BREW, home: nix, platform: 'linux' }), null);
 });
 test('6: logic — a machine outside the range runs the gates with that folder; inside it, nothing; Angular 8 and 9 come from the official table', () => {
   const d = repo(ng(10)), dir = '/n/v14.21.3';
@@ -282,7 +283,7 @@ test('any stack: logic — the range forms of npm, Bundler, PEP 440 and Composer
 test('any stack: logic — the folder of that version in each language\'s managers', () => {
   const nix = nodeHome([['.rbenv/versions/2.7.8/bin', 'ruby'], ['.rvm/rubies/ruby-2.6.10/bin', 'ruby'], ['.pyenv/versions/3.9.18/bin', 'python3'], ['.pyenv/versions/3.8.18/bin', 'python3'],
     ['.sdkman/candidates/java/11.0.21-tem/bin', 'java'], ['.sdkman/candidates/java/8.0.392-tem/bin', 'java'], ['sdk/go1.22.4/bin', 'go'], ['.local/share/mise/installs/php/7.4.33/bin', 'php']]);
-  const o = { env: {}, home: nix, platform: 'linux' };
+  const o = { env: NO_BREW, home: nix, platform: 'linux' };
   assert.deepEqual(R.runtimeFolder('ruby', (v) => v[0] === 2 && v[1] === 7, o), { via: 'rbenv', dir: path.join(nix, '.rbenv', 'versions', '2.7.8', 'bin') });
   assert.equal(R.runtimeFolder('ruby', (v) => v[1] === 6, o).via, 'rvm');
   assert.equal(R.runtimeFolder('python', (v) => R.satisfies('>=3.5 <3.10', v.join('.'), 2), o).dir, path.join(nix, '.pyenv', 'versions', '3.9.18', 'bin'), 'the newest that fits');

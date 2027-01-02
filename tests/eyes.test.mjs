@@ -75,12 +75,10 @@ test('8: no provider, no eyes: not applicable, and the record says why', () => {
   assert.match(String(g.omitted?.Ojos || ''), /sin navegador|no browser/i);
 });
 
-test('8: the way out after the block: "Ojos: no (<why>)" passes as a declared exception, never as a pass', () => {
-  const g = judge(head(2, CSS), { blocked: true }, `${CIERRE}\nOjos: no (el servidor de desarrollo no arranca sin la base de datos)`);
+test('8: the way out: "Ojos: no (<why>)" is a declared exception with its reason, never a pass', () => {
+  const g = judge(head(2, CSS), {}, `${CIERRE}\nOjos: no (el servidor de desarrollo no arranca sin la base de datos)`);
   assert.equal(eyes(g).pass, true);
   assert.match(String(eyes(g).exception || ''), /servidor/);
-  const early = judge(head(2, CSS), {}, `${CIERRE}\nOjos: no (el servidor de desarrollo no arranca sin la base de datos)`);
-  assert.equal(eyes(early).pass, false, 'counter-example: a preventive line before any block cancels nothing');
 });
 
 test('8: a script file imported by ego is read: its measurement counts', () => {
@@ -99,7 +97,7 @@ test('8: the panel of the agent is a provider too: a measuring script or a click
 test('8: the provider is what the machine has: ego first, Playwright where the project declares it, else none', () => {
   const bin = fs.mkdtempSync(path.join(home, 'bin-'));
   const proj = fs.mkdtempSync(path.join(home, 'proj-'));
-  const env = { PATH: bin, Path: bin, HOME: home, USERPROFILE: home };
+  const env = { PATH: bin, Path: bin, HOME: home, USERPROFILE: home, WAYMARK_CHROMIUM: '' };
   assert.equal(Eyes.eyesProvider({ root: proj, env }), null, 'nothing on PATH, nothing declared');
   fs.writeFileSync(path.join(proj, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '1.50.0' } }));
   assert.equal(Eyes.eyesProvider({ root: proj, env }), 'playwright');
@@ -551,7 +549,7 @@ test('2.0.20 point 15: the card records an ego run without its skill and a Cierr
 });
 
 test('2.0.20 review: no HOME means no ego; the ego skill is read by name only; read earlier in the task counts; a counted look keeps its local port', () => {
-  assert.equal(Eyes.eyesProvider({ root: '/nowhere', env: { PATH: '' } }), null, 'no HOME and no ego on the PATH: no provider (it was "ego")');
+  assert.equal(Eyes.eyesProvider({ root: '/nowhere', env: { PATH: '', WAYMARK_CHROMIUM: '' } }), null, 'no HOME and no ego on the PATH: no provider (it was "ego")');
   assert.equal(Eyes.egoOffPath({ PATH: '' }), false);
   assert.equal(Eyes.egoCommand({ PATH: '' }), 'ego-browser');
   const sh = (command) => ({ name: 'Bash', input: { command } });

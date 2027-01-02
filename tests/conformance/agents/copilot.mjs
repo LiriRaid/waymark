@@ -10,7 +10,7 @@ const NAME = { start: 'SessionStart', prompt: 'UserPromptSubmit', pre: 'PreToolU
 
 export default {
   key: 'copilot', name: 'Copilot CLI',
-  caps: { reply: true, promptContext: false, reminder: null, packAt: 'post', readGuard: false, brake: false, choice: true },
+  caps: { reply: true, promptContext: false, reminder: null, packAt: 'post', readGuard: false, choice: true },
   events: { reply: false, pre: ['shell', 'edit'], post: ['shell', 'edit'] }, // the matcher names the shell and edit tools
   argv: () => ['--agent', 'copilot'],
   payload(ev, a) {

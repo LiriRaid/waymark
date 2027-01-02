@@ -1,4 +1,4 @@
-// Risk of a change, from routine.json `risk` (docs/adr/0027): what makes the review testigo block, and the sensitive-path
+// Risk of a change, from routine.json `risk` (docs/adr/0027, 0101): what makes the review due, and the sensitive-path
 // list the tool guard shares. Defaults live in routine.json; a project may override them in <project>/.waymark/risk.json
 // (`maxFiles`, `maxLines`, `mode`, and the pattern lists: `sensitive`/`critical` replace, `allow` adds).
 import fs from 'node:fs';
@@ -70,24 +70,29 @@ export function editedLines(tools, isShellChange = () => false) {
   return n;
 }
 
-// Why a change is more than the L1 it was declared (docs/adr/0086): a critical path, or non-test code over the limits of the review. The level is risk and clarity,
-// never a count of small files, so a size no call shows raises nothing. `code` are the code files changed, `lines` the lines edited in them. → '' | the reason
-export function raisedBy({ code, lines, cfg }) {
-  const hot = code.find((f) => isCritical(f, cfg)), maxFiles = cfg.review.maxFiles ?? 4, maxLines = cfg.review.maxLines ?? 100;
-  return hot ? `critical path ${path.basename(slash(hot))}` : code.length > maxFiles ? `${code.length} files > ${maxFiles}` : lines > maxLines ? `${lines} lines > ${maxLines}` : '';
+// The limits of size only a project sets for itself (its risk.json): Waymark has none, because a size is no risk (docs/adr/0101). lines null: a shell command changed files. → '' | the reason
+function overLimits({ code, lines, cfg }) {
+  const { maxFiles, maxLines } = cfg.review;
+  if (maxFiles !== undefined && code.length > maxFiles) return `${code.length} files > ${maxFiles}`;
+  if (maxLines === undefined) return '';
+  return lines === null ? 'size unknown (a shell command changed files)' : lines > maxLines ? `${lines} lines > ${maxLines}` : '';
 }
 
-// → { review: boolean, reason } for a turn that changed `code` (and `changed` files of any kind) at `level`.
+// Why a change is more than the L1 it was declared (docs/adr/0086, 0101): a critical path, or a limit the project set. `code` are the code files changed, `lines` the lines edited
+// in them. → '' | the reason
+export function raisedBy({ code, lines, cfg }) {
+  const hot = code.find((f) => isCritical(f, cfg));
+  return hot ? `critical path ${path.basename(slash(hot))}` : overLimits({ code, lines, cfg });
+}
+
+// → { review: boolean, reason } for a turn that changed `code` (and `changed` files of any kind). `named` is the risk the plan names: a level or a size alone calls nobody.
 // review=false carries the reason the record shows as `omitido: riesgo bajo (<reason>)`.
-export function reviewRisk({ code, changed, level, lines, cfg }) {
+export function reviewRisk({ code, changed, lines, cfg, named = '' }) {
   if (!code.length) return { review: false, reason: 'no code changed' };
   if (cfg.review.mode !== 'proportional') return { review: true, reason: 'always' };
-  if (level === 3) return { review: true, reason: 'L3' };
+  if (named) return { review: true, reason: `risk: ${named}` };
   const hot = changed.find((f) => isSensitive(f, cfg) || isCritical(f, cfg));
   if (hot) return { review: true, reason: `sensitive path ${path.basename(hot)}` };
-  const maxFiles = cfg.review.maxFiles ?? 4, maxLines = cfg.review.maxLines ?? 100;
-  if (code.length > maxFiles) return { review: true, reason: `${code.length} files > ${maxFiles}` };
-  if (lines === null) return { review: true, reason: 'size unknown (a shell command changed files)' };
-  if (lines > maxLines) return { review: true, reason: `${lines} lines > ${maxLines}` };
-  return { review: false, reason: `${code.length} file${code.length === 1 ? '' : 's'}, ${lines} lines, no sensitive path` };
+  const over = overLimits({ code, lines, cfg });
+  return over ? { review: true, reason: over } : { review: false, reason: 'no risk named, no sensitive path' };
 }

@@ -16,12 +16,21 @@
 //                                           chained again and a rewrite anchor in git with the reason (docs/adr/0025); the plan without --apply
 //   node waymark.mjs close <ID> --evidencia "…" --aprendido "…" --reason "…" [--result hecho] [--apply]  close afterwards a task the hook recorded with no Cierre: one
 //                                           appended record (docs/adr/0055), its note and the chain untouched; the plan without --apply
+//   node waymark.mjs suite [--again]        the project's whole suite: what failed goes first, the same code is not run twice, the slow and the unstable ones are named (docs/adr/0105)
+//   node waymark.mjs trace <T5 | commit | #12 | v1.2.0>   from an ask to its decisions, commits, pull requests, tag and version on npm, and back (docs/adr/0112)
+//   node waymark.mjs recall <T5> [--with T6] [--apply | --fix] --reason "…" | --commit | --undo   takes a task back with a commit that reverts it; with no flag, only the plan (docs/adr/0113)
+//   node waymark.mjs deps [<package>[@<version>] …]   looks at a package before it is trusted; with none, what the tasks added (docs/adr/0114)
+//   node waymark.mjs map <file…>            the pieces of a long file and their lines, to read only the ones you need (docs/adr/0102)
 //   node waymark.mjs pack <file…>           per file, the last tasks that changed it (git log + their records): ID · agent · Aprendido · commit
 //   node waymark.mjs learned [--apply]      move memory.md's learned sections (Solved problems, Gotchas, Decisions) to engram (docs/adr/0015)
-//   node waymark.mjs look <http://localhost:…> --select "<css>" [--click "<css>"] [--width n] [--shot <file>]   what an element measures, in the browser of this machine (look.mjs)
+//   node waymark.mjs look <http://localhost:…> --select "<css>" [--click "<css>"] [--width n] [--shot <file>] [--timeout <ms>]   what an element measures, in the browser of this machine (look.mjs)
 //   node waymark.mjs review <file…>         the task's diff against HEAD and the review checklist (the review where the agent has no code-review)
 //   node waymark.mjs memory [<section>]     one section of the project memory (Conventions, Identity, Quality gates…); none → the section names
 //   node waymark.mjs stack-new <path>       draft a stack profile for a repository with none, from its manifests, scripts and CI (docs/adr/0039)
+//   node waymark.mjs orders [share "<task ID>" [--write] | share yes|no]   the open work orders; the clean copy of one for the project (docs/adr/0100)
+//   node waymark.mjs prepare [--no-run] [--again]   the project's card: its commands found, run once and timed, what already fails, a test as model (prepare.mjs)
+//   node waymark.mjs thumbnail [on | off]   the image pasted in Claude Code, seen above the prompt before it is sent (thumbnail.mjs, optional)
+//   node waymark.mjs affected [<file>…]    the tests of what changed and of what uses it (none: the files git sees changed), and why the whole suite is due, if it is
 //   node waymark.mjs gates [--apply]        empty the Quality gates rows that cannot be right (a cut command); the plan without --apply
 //   node waymark.mjs copy [<ref>] | --remove <path> | --clean [--apply]  a clean copy of the repo in a short folder Waymark owns (~/.waymark/tmp), its removal, and the folders nobody removed (docs/adr/0046)
 //   node waymark.mjs localize [--apply]     move Waymark's lines out of the project's versioned .gitignore into .git/info/exclude (docs/adr/0043); the plan without --apply
@@ -41,7 +50,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readTail, sessionState } from './transcript.mjs';
 import { openPlans, planLine } from './lib/plan.mjs';
-import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, LOCAL_DIRS, ID } from './provenance.mjs';
+import { projectHome, workspaceSiblings, readTaskRecords, tidyWip, refreshTasks, confirmTasks, hookErrorsFile, forget, closeLater, ensureLocal, trackedMemory, LOCAL_DIRS, ID } from './provenance.mjs';
 import { resolveOpen, evaluateCommitOnly } from './provenance/resolve.mjs';
 import { incidentsAt, incidents } from './incidents.mjs';
 import { proposals, ownerOf } from './learn.mjs';
@@ -72,7 +81,7 @@ const section = (text, title) => {
   return m ? m[1].split('\n').filter((l) => l.trim() && !l.trim().startsWith('<!--')) : [];
 };
 const RESUME_TOKENS = 150000, CACHE_MINUTES = 60; // above this context, a resume after the prompt cache expired re-writes it all
-export const COMMANDS = { sync: 'sync.mjs', 'mcp-fit': 'mcp-fit.mjs', 'skill-fit': 'skill-fit.mjs', migrate: 'migrate-memory.mjs', connect: 'connect-agents.mjs', 'install-hooks': 'install-hooks.mjs', testigos: 'testigos.mjs', size: 'size.mjs', learned: 'learned.mjs', cost: 'cost.mjs', report: 'report.mjs', precedent: 'precedent.mjs', sign: 'sign.mjs', scorecard: 'scorecard.mjs', 'stack-new': 'stack-new.mjs', 'adapter-new': 'adapter-new.mjs', convention: 'convention.mjs', uninstall: 'uninstall.mjs' };
+export const COMMANDS = { sync: 'sync.mjs', 'mcp-fit': 'mcp-fit.mjs', 'skill-fit': 'skill-fit.mjs', migrate: 'migrate-memory.mjs', connect: 'connect-agents.mjs', 'install-hooks': 'install-hooks.mjs', testigos: 'testigos.mjs', size: 'size.mjs', learned: 'learned.mjs', cost: 'cost.mjs', report: 'report.mjs', share: 'share.mjs', issues: 'issues.mjs', trace: 'trace.mjs', recall: 'recall.mjs', deps: 'deps.mjs', precedent: 'precedent.mjs', recipes: 'recipes.mjs', sign: 'sign.mjs', scorecard: 'scorecard.mjs', 'stack-new': 'stack-new.mjs', 'adapter-new': 'adapter-new.mjs', convention: 'convention.mjs', uninstall: 'uninstall.mjs' };
 
 export { newer };
 
@@ -205,7 +214,7 @@ function agents(list = found()) {
   const fresh = list.filter((a) => !a.connected && a.path && !a.shares); // an instructions file to write the block in
   const stale = fresh.filter((a) => a.full && /waymark:(pointer|begin)/.test(read(a.path)));
   if (stale.length === fresh.length && stale.length) return `connect: ${stale.map((a) => a.name).join(', ')} run${stale.length > 1 ? '' : 's'} Waymark's hooks but ${stale.length > 1 ? 'have' : 'has'} the pointer or an older Rule 0 block in ${stale.map((a) => a.path.replace(/\\/g, '/')).join(', ')}: offer to write the current block: node "${script('connect-agents.mjs')}" --apply`;
-  return fresh.length ? `connect: other agents not connected to the project memory: ${fresh.map((a) => `${a.name} (${a.path.replace(/\\/g, '/')}${a.guestOf.length ? `; ${a.guestOf.join(', ')} governs it: Waymark joins as its guest` : ''})`).join(', ')}. One marked line in each one's instructions file so it reads .waymark/tasks.md first: node "${script('connect-agents.mjs')}" shows the plan, --apply on yes (backup first).` : '';
+  return fresh.length ? `connect: other agents not connected to the project memory: ${fresh.map((a) => `${a.name} (${a.path.replace(/\\/g, '/')}${a.guestOf.length ? `; ${a.guestOf.join(', ')} governs it: Waymark joins as its guest` : ''})`).join(', ')}. One marked line in each one's instructions file so it reads .waymark/tasks.md first: node "${script('connect-agents.mjs')}" shows the plan, --apply on yes (backup first). One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.` : '';
 }
 
 // Agents on this machine whose hooks do not run Waymark (Claude Code when its folder exists, and every agent connect-agents
@@ -214,7 +223,7 @@ export function hookless(list = found()) {
   if (orchestrated()) return '';
   const have = new Set(registered().map((r) => r.agent));
   const missing = [...(fs.existsSync(claudeDir()) ? [{ name: 'Claude Code', key: 'claude' }] : []), ...list.filter((a) => a.adapter)].filter((a) => !have.has(a.key));
-  return missing.length ? `hooks: ${missing.map((a) => `${a.name} (--agent ${a.key})`).join(', ')} on this machine without Waymark's hooks: tasks there are neither recorded nor checked. Offer each: node "${script('install-hooks.mjs')}" --agent <agent> shows its plan, --apply on yes.` : '';
+  return missing.length ? `hooks: ${missing.map((a) => `${a.name} (--agent ${a.key})`).join(', ')} on this machine without Waymark's hooks: tasks there are neither recorded nor checked. Offer each: node "${script('install-hooks.mjs')}" --agent <agent> shows its plan, --apply on yes. One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.` : '';
 }
 const orchestrated = () => ['guest', 'skills-only', 'other-leads'].includes(read(path.join(HOME(), 'coexistence.md')).match(/^Mode:\s*(\S+)/m)?.[1]);
 
@@ -227,9 +236,9 @@ export function adapterless(all = found()) {
   const label = (a) => (a.unknown ? `${a.name} (unknown: ${a.signals.join(', ')})` : `${a.name} (${a.dir.replace(/\\/g, '/')})`);
   // an agent that cannot technically carry the chain yet (agents.json `soon`) is told with its reason; there is no adapter to draft for it (docs/adr/0048)
   const soon = list.filter((a) => a.soon), able = list.filter((a) => !a.soon);
-  const waiting = soon.length ? `agents: ${soon.map((a) => `${a.name} (${a.dir.replace(/\\/g, '/')})`).join(', ')} on this machine ${soon.length > 1 ? 'are' : 'is'} coming soon: ${soon.map((a) => `${a.name} ${a.soon}`).join('; ')}. Their tasks are neither recorded nor checked yet (the pointer still shows where the work stands).` : '';
+  const waiting = soon.length ? `agents: ${soon.map((a) => `${a.name} (${a.dir.replace(/\\/g, '/')})`).join(', ')} on this machine ${soon.length > 1 ? 'are' : 'is'} coming soon: ${soon.map((a) => `${a.name} ${a.soon}`).join('; ')}. Their tasks are neither recorded nor checked yet (the pointer still shows where the work stands). One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.` : '';
   if (!able.length) return waiting;
-  return `${waiting ? waiting + ' Also ' : 'agents: '}${able.map(label).join(', ')} on this machine with no Waymark adapter: their tasks are neither recorded nor checked (the pointer still shows where the work stands). Offer, one agent at a time, to draft its adapter with the user's yes: node "${script('waymark.mjs')}" adapter-new <agent> (from templates/agent-adapter.template.mjs and its documentation; it runs the conformance suite on the draft and installs only what passes). By hand: dept-devex procedures → Add an agent.`;
+  return `${waiting ? waiting + ' Also ' : 'agents: '}${able.map(label).join(', ')} on this machine with no Waymark adapter: their tasks are neither recorded nor checked (the pointer still shows where the work stands). Offer, one agent at a time, to draft its adapter with the user's yes: node "${script('waymark.mjs')}" adapter-new <agent> (from templates/agent-adapter.template.mjs and its documentation; it runs the conformance suite on the draft and installs only what passes). By hand: dept-devex procedures → Add an agent. One the user does not use is put aside once and never proposed again: node "${script('connect-agents.mjs')}" --ignore <agent>.`;
 }
 
 // Project skills versioned in git under .claude/skills: the session hook leaves them there (moving them would change
@@ -290,13 +299,14 @@ export function ignoreLines(cwd) {
   const home = projectHome(cwd);
   if (!home.dir || home.legacy) return null;
   const file = path.join(home.root, '.gitignore'), text = read(file);
-  const found = LOCAL_DIRS.filter((d) => ignoreBlock(d).test(text));
+  const found = LOCAL_DIRS.filter((d) => d[0] !== '.waymark/' && ignoreBlock(d).test(text)); // .waymark/ belongs there since 2.0.25 (docs/adr/0098)
   return found.length ? { home, file, text, found } : null;
 }
 // What Waymark wrote in the user's repo that the user did not ask for. → the line, or ''.
 export function footprint(cwd) {
+  const own = projectHome(cwd), versioned = own.dir && !own.legacy && trackedMemory(own.root) ? 'repo: .waymark/ is versioned in this project: its memory and its records travel with every clone. It was left as it is; if that was not meant, after the user\'s yes: git rm -r --cached .waymark, and its line in .gitignore.' : '';
   const at = ignoreLines(cwd);
-  if (!at) return '';
+  if (!at) return versioned;
   const remote = defaultRemote(at.home.root);
   const spec = hasFetchSpec(at.home.root, remote) ? ` Also in .git/config: the notes fetch refspec (local to this clone, never versioned; it brings the remote's task notes back). It may stay; to take it out, after the user's yes: ${unsetFetchSpecCmd(remote)}` : '';
   return `repo: Waymark wrote ${at.found.length} ignore block${at.found.length > 1 ? 's' : ''} (${at.found.map(([d]) => d).join(' ')}) into this project's versioned .gitignore, so they show as a change of the project's own files. Offer, with the choice window: ${W} localize shows the plan and --apply moves them to .git/info/exclude (this clone only); the .gitignore change that leaves is the user's to commit or discard.${spec}`;
@@ -418,20 +428,27 @@ export function hookErrors(now = Date.now()) {
 // Each hook's cap in milliseconds, the event it serves, and the runs of the last 7 days that hook-run.cjs wrote to latency.log:
 // an event whose p95 passes its cap (with 10 runs or more) is named. The caps are 1.5 x the median measured on a real repo and
 // transcript on Windows (2026-10-26); tests/latency.test.mjs holds the git processes each event may start.
-export const LATENCY_CAPS = { 'session-hook': ['SessionStart', 2500], 'rule0-hook': ['UserPromptSubmit', 1600], 'tool-hook': ['PreToolUse', 300], 'stop-hook': ['Stop', 2300] };
+export const LATENCY_CAPS = { 'session-hook': ['SessionStart', 2500], 'rule0-hook': ['UserPromptSubmit', 1600], 'tool-hook': ['PreToolUse', 300], 'output-hook': ['PostToolUse', 300], 'stop-hook': ['Stop', 2300] };
 // The window starts when the installed copy was made (its MANIFEST.json, written by the install): the runs before it belong to another version, and a reinstall that
 // fixed a slow hook must not be told about the old one for seven days. `since` is a time in ms; 0 reads the whole seven days.
 const installedSince = () => { try { return fs.statSync(path.join(SCRIPTS, '..', 'MANIFEST.json')).mtimeMs; } catch { return 0; } };
 export function latencyLine(now = Date.now(), since = installedSince()) {
   let rows = [];
   try { rows = fs.readFileSync(path.join(HOME(), 'latency.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t')); } catch { return ''; }
+  // where the runs over 5 s spent their time (slow.log, hook-run.cjs): the piece that comes first in most of them
+  const why = (hook) => {
+    const first = {};
+    try { for (const l of fs.readFileSync(path.join(HOME(), 'slow.log'), 'utf8').split('\n').filter(Boolean)) { const [at, h, , top] = l.split('\t'), what = top?.match(/^(.+?) \d+ ms/)?.[1]; if (h === hook && what && (Date.parse(at) || 0) >= since) first[what] = (first[what] || 0) + 1; } } catch {}
+    const top = Object.entries(first).sort((a, b) => b[1] - a[1])[0];
+    return top ? `, most of it in ${top[0]}` : '';
+  };
   const slow = [];
   for (const [hook, [event, cap]] of Object.entries(LATENCY_CAPS)) {
     const ms = rows.filter(([at, h]) => h === hook && now - (Date.parse(at) || 0) < 7 * 86400000 && (Date.parse(at) || 0) >= since).map((r) => Number(r[2])).filter((x) => x >= 0).sort((a, b) => a - b);
     const p95 = ms.length >= 10 ? ms[Math.ceil(0.95 * ms.length) - 1] : null;
-    if (p95 > cap) slow.push(`${event} p95 ${(p95 / 1000).toFixed(1)} s > ${(cap / 1000).toFixed(1)} s (${ms.length} runs)`);
+    if (p95 > cap) slow.push(`${event} p95 ${(p95 / 1000).toFixed(1)} s > ${(cap / 1000).toFixed(1)} s (${ms.length} runs${why(hook)})`);
   }
-  return slow.length ? `hooks slower than their cap in the last 7 days: ${slow.join(' · ')}. Tell the user; the usual cause is git calls repeated in one run (tests/latency.test.mjs counts them).` : '';
+  return slow.length ? `hooks slower than their cap in the last 7 days: ${slow.join(' · ')}. Tell the user; the runs over 5 s are in ~/.waymark/slow.log with where their time went. The usual causes: the machine under load, and the antivirus reading a file just written.` : '';
 }
 
 // The package manager memory.md names (Identity, Quality gates) against the repo's own: package.json `packageManager`,
@@ -461,7 +478,8 @@ export function learnProposals(cwd) {
   const home = projectHome(cwd);
   if (!home.dir || home.legacy) return '';
   const all = proposals(home, readTaskRecords(home)), lines = [];
-  for (const p of all.filter((x) => x.kind === 'skill')) lines.push(`procedure: ${p.text.replace(/^project skill for /, '')}. Offer a project skill for it with the user's yes; the count is in memory.md → Repeated procedures.`);
+  for (const p of all.filter((x) => x.kind === 'skill')) lines.push(`procedure: ${p.text}. Offer it once with the draft; W = ${W}.`);
+  for (const p of all.filter((x) => x.kind === 'retire')) lines.push(`procedure: ${p.text}. Ask the user before deleting it.`);
   for (const p of all.filter((x) => x.kind === 'design' || x.kind === 'term')) lines.push(`${p.kind}: ${p.text}. Offer to write it with the user's yes; never write it on your own.`);
   for (const p of all.filter((x) => x.kind === 'preference')) lines.push(`preference: ${p.text.replace(/^preference /, '')}. The user corrected this more than once: offer to add it to ~/.waymark/preferences.md with their yes.`);
   return lines.join('\n');
@@ -514,7 +532,7 @@ export function memorySection(cwd, name) {
 
 // One line per task record, newest first: "<id> · <agent> · <result> · <score> · <request>"; with an ID, its whole record.
 export function tasks(cwd = process.cwd(), id = null) {
-  const home = projectHome(cwd), records = readTaskRecords(home).filter((r) => r.id), plans = home.dir ? openPlans(home.dir).map((p) => `▶ ${p.id} · open plan: ${planLine(p)}`) : [];
+  const home = projectHome(cwd), records = readTaskRecords(home).filter((r) => r.id), plans = home.dir ? openPlans(home.dir).map((p) => `▶ ${p.id} · open work order: ${planLine(p)}`) : [];
   if (id) { const r = records.filter((x) => x.id === id).pop(); return r ? JSON.stringify(r, null, 2) : `no record for ${id}`; }
   const cell = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   return [...plans, ...records.reverse().map((r) => [r.id, r.agent || '?', cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1]) || '?', r.evaluation?.score || '—', cell(r.prompt).slice(0, 80)]
@@ -557,6 +575,10 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     const changed = tidyWip(home, new Date(), { records: readTaskRecords(home) }); // an open line whose record says hecho leaves too
     if (changed) refreshTasks(home, true);
     console.log(changed ? `Work in progress tidied (${home.memory}); moved lines: ${home.dir}/history.md` : 'Work in progress: nothing to tidy');
+  } else if (sub === 'map') {
+    const { outline, mapText } = await import('./lib/trim.mjs');
+    for (const f of rest) { let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch (e) { console.log(`${f}: ${e.message}`); process.exitCode = 1; continue; } const rows = outline(text, f); console.log(`${f} · ${text.split('\n').length} lines${rows.length ? `\n${mapText(rows)}` : ' · no pieces to name: read it by ranges'}`); }
+    if (!rest.length) console.log(`Usage: ${W} map <file…>`);
   } else if (sub === 'pack') {
     console.log(rest.length ? pack(process.cwd(), rest) : `Usage: ${W} pack <file…>`);
   } else if (sub === 'review') {
@@ -567,6 +589,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
   } else if (sub === 'look') {
     const { main } = await import('./look.mjs');
     process.exitCode = await main(rest);
+  } else if (sub === 'thumbnail') {
+    const { main } = await import('./thumbnail.mjs');
+    process.exitCode = main(rest);
   } else if (sub === 'memory') {
     console.log(memorySection(process.cwd(), rest.join(' ')));
   } else if (sub === 'incidents') {
@@ -616,6 +641,38 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     if (r.error) console.log([`close: ${r.error}`, `Usage: ${W} close "<task ID>" --evidencia "<…>" --aprendido "<…>" --reason "<why>" [--result hecho] [--apply]`].join('\n'));
     else { if (apply) refreshTasks(projectHome(process.cwd()), true); console.log([`close ${apply ? 'written' : '(plan, nothing written)'}: ${r.id}`, r.cierre, ...(apply ? [] : ['Ask the user, then re-run with --apply'])].join('\n')); }
     process.exitCode = r.error ? 1 : 0;
+  } else if (sub === 'errand') { // the user left it in words the hook could not read by itself: the session with the newest open turn
+    const { startErrand, endErrand, readErrand, startText, deliveryFile } = await import('./lib/errand.mjs'), home = projectHome(process.cwd());
+    let open = {}; try { open = JSON.parse(fs.readFileSync(path.join(home.dir, 'open.json'), 'utf8')); } catch {}
+    const [session, o] = Object.entries(open).sort(([, a], [, b]) => Date.parse(b.at || 0) - Date.parse(a.at || 0))[0] || [];
+    if (!session) { console.log('errand: no open turn in this project'); process.exitCode = 1; }
+    else if (rest[0] === 'on') { startErrand(session, o.prompt); console.log(startText({ said: o.prompt, delivery: path.relative(home.root, deliveryFile(home.dir, o.goesOn && o.followUp ? o.followUp : o.next)).replace(/\\/g, '/') }).trim()); }
+    else if (rest[0] === 'off') { endErrand(session); console.log('errand: over'); }
+    else console.log(readErrand(session) ? `errand: on since ${new Date(readErrand(session).at).toLocaleString('sv')}` : 'errand: none');
+  } else if (sub === 'orders') {
+    const { openOrders, cleanCopy, orderFile, sharePref, setShare } = await import('./lib/order.mjs'), { openPlans, planLine } = await import('./lib/plan.mjs'), { projectNames, othersOf } = await import('./lib/names.mjs');
+    const home = projectHome(process.cwd()), id = rest.join(' ').match(ID)?.[0] || null;
+    if (rest[0] === 'share' && id) {
+      const text = fs.existsSync(orderFile(home.dir, id)) ? cleanCopy(home.dir, id, { names: othersOf(home.root, read(home.memory), projectNames()) }) : '';
+      const docs = ['docs', 'doc', 'documentation'].find((d) => fs.existsSync(path.join(home.root, d))) || 'docs', file = path.join(home.root, docs, 'work-orders', path.basename(orderFile(home.dir, id)));
+      if (!text) { console.log(`orders: there is no order for ${id}`); process.exitCode = 1; }
+      else if (!rest.includes('--write')) console.log(`${text}\n---\norders (nothing written): show this copy to the user before the first one; with --write it goes to ${path.relative(home.root, file).replace(/\\/g, '/')}, to be committed with its task.`);
+      else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); console.log(`orders: written ${path.relative(home.root, file).replace(/\\/g, '/')}; it goes in the commit of its task`); }
+    } else if (rest[0] === 'share' && /^(yes|no)$/.test(rest[1] || '')) console.log(setShare(home.memory, rest[1]) ? `orders shared: ${rest[1]} (memory.md → Conventions)` : 'orders: no memory.md here');
+    else { const open = openPlans(home.dir); console.log([open.length ? `${open.length} open:` : 'no open work order', ...open.map((o) => `- ${o.id} · ${o.title} · ${planLine(o)}`), `shared with the project: ${sharePref(home.memory) || 'never asked'}`].join('\n')); }
+  } else if (sub === 'prepare') {
+    const { prepare } = await import('./prepare.mjs');
+    const r = prepare(process.cwd(), { run: !rest.includes('--no-run'), again: rest.includes('--again'), log: (l) => console.log(`- ${l}`) });
+    console.log(r.lines.length && !/^prepare: /.test(r.lines.at(-1)) ? 'prepare: written in .waymark/memory.md → Quality gates; every later task reads it there.' : r.lines.at(-1));
+  } else if (sub === 'suite') {
+    const { suite } = await import('./lib/suite.mjs'), r = suite(process.cwd(), { again: rest.includes('--again') });
+    console.log(r.text); process.exitCode = r.code;
+  } else if (sub === 'affected') {
+    const { importGraph, affectedTests, sharedWhy } = await import('./lib/affected.mjs');
+    const root = projectHome(process.cwd()).root, given = rest.filter((x) => !x.startsWith('--')).map((f) => path.resolve(f));
+    const files = given.length ? given : spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: root, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map((l) => path.join(root, l.slice(3).split(' -> ').pop().replace(/^"|"$/g, '')));
+    const g = importGraph(root), tests = affectedTests(g, files).map((f) => path.relative(root, f).replace(/\\/g, '/')), why = sharedWhy(g, files);
+    console.log(`${tests.length} affected test file(s) of ${g.files.filter((f) => /[._](?:spec|test)\.|_spec\.|_test\.|test_/.test(f)).length}${why ? ` · the whole suite is due: ${why}` : ''}${tests.length ? `\n${tests.join('\n')}` : ''}\nNot seen here: what is joined with no import (templates, routes, injection by name, queries). Add the tests of that area by hand.`);
   } else if (sub === 'gates') {
     const r = repairGates(process.cwd(), { apply: rest.includes('--apply') });
     console.log(!r.rows.length ? 'gates: every Quality gates row can be right here' : r.applied ? `gates: emptied ${r.rows.map((x) => x.gate).join(', ')}; the next gate that passes fills them` : `gates (plan, nothing written): empties ${r.rows.map((x) => `${x.gate} (\`${x.cmd}\`: ${x.why})`).join('; ')}. Ask the user, then re-run with --apply.`);
@@ -666,7 +723,7 @@ A clean copy of ${rest[0] || 'HEAD'} (a short folder Waymark owns).${r.install ?
     }
     process.exitCode = r.status ?? 1;
   } else {
-    console.log(`Usage: ${W} [check | doctor [--full] | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | look <http://localhost:…> --select "<css>" | memory [<section>] | incidents | localize [--apply] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);
+    console.log(`Usage: ${W} [check | doctor [--full] | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | look <http://localhost:…> --select "<css>" | memory [<section>] | incidents | localize [--apply] | orders [share "<task ID>" [--write] | share yes|no] | prepare [--no-run] [--again] | affected [<file>…] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);
     process.exitCode = 1;
   }
 }

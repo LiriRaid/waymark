@@ -35,7 +35,7 @@ What it records, and where each statement is tested:
 | Evidence is checked against the task's tool calls; a fact no call shows is marked | `tests/supply-chain.test.mjs` |
 | Each record pins the rules that governed it (department, procedures, `routine.json`, profiles) by hash | `tests/verify.test.mjs` |
 | The cost of each task is split into routine, work and reply | `tests/hooks.test.mjs`, `docs/audit-context.md` |
-| The review is required where the risk is: L3, a sensitive path, many files or lines | `tests/risk.test.mjs` |
+| The review is asked for where the risk is: one the plan names, or a sensitive path; never by the number of files | `tests/risk.test.mjs` |
 | Reading or editing secret-bearing paths stops until you allow it, where the agent's hook runs before the tool | `tests/guard.test.mjs`, `tests/asks.test.mjs` |
 | `node "<skills-dir>/waymark/scripts/waymark.mjs" verify` checks the chain, the installed files against `MANIFEST.json` and the release signature; `attest` exports one task | `tests/verify.test.mjs` |
 | Stack profiles for 14 stack profiles (plus a generic one) and 6 architectures, measured on eight outside repositories | `skills/waymark/stacks`, `tests/external.test.mjs` |
@@ -67,9 +67,9 @@ A software supply chain tracks how an artifact was built: its inputs, the steps 
 
 How good is it, in numbers: `node "<skills-dir>/waymark/scripts/waymark.mjs" scorecard` (from this repository's root) scores Waymark against 13 weighted criteria, from the provenance and tamper evidence of the chain to token cost, agnosticism, reuse of earlier evidence and tasks done as asked. Every check is a file, a pattern, a command's exit or a number measured from the records; what is not built scores 0 and names the plan point that adds it, and the total is never rounded up. The weights, checks and thresholds are locked by a hash in [`docs/adr/0028-scorecard.md`](docs/adr/0028-scorecard.md), so the target cannot move without a new decision record.
 
-Where it stands for the 2.0.24 build (2026-12-29, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 8.9, 9.9, 11.1, 11.2, 13.1, 13.5 and 13.6); the 2.0.23 build measured 93 % with tasks of its own. The total is never rounded up.
+Where it stands for the 2.0.25 build (2027-01-01, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 5.1, 8.9, 9.9, 11.1, 11.2, 13.1 and 13.6). The total is never rounded up.
 
-What it is not: an SBOM or a dependency audit. Dependencies are `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
+What it is not: an SBOM or a dependency audit. A package a task adds is looked at once (`waymark deps`), and the rest is `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
 
 ### Next to the supply-chain frameworks
 
@@ -80,16 +80,24 @@ Waymark borrows ideas from software supply-chain work and claims none of its cer
 | [OpenSSF Scorecard](https://scorecard.dev) | Automated checks of an open-source repository's security practices | A different tool answering a different question. Waymark's own `scorecard` scores Waymark against its 13 criteria (ADR 0028); it is not an OpenSSF Scorecard result and says nothing about the project it runs in |
 | [SLSA](https://slsa.dev) | Levels of integrity for how an artifact was built, with provenance a build platform generates | The model for the idea of a record the hook computes instead of the agent declaring (ADR 0001, 0004). No SLSA level is claimed |
 | [in-toto](https://in-toto.io) | Attestations of the steps of a supply chain | `attest` exports one task as an in-toto Statement v1 with a predicate of Waymark's own (ADR 0027). What is signed and what is not is under "what it does not do" |
-| SBOM ([SPDX](https://spdx.dev), [CycloneDX](https://cyclonedx.org)) | An inventory of the components of a piece of software | Not an SBOM: the chain covers the work the agent does on your code, not your dependencies, which are `dept-security`'s job |
+| SBOM ([SPDX](https://spdx.dev), [CycloneDX](https://cyclonedx.org)) | An inventory of the components of a piece of software | Not an SBOM: the chain covers the work the agent does on your code, not the whole of your dependencies; of the packages your agent adds it keeps what was found (ADR 0114) |
 | [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final) (SP 800-218) | A set of secure software development practices | Some of what Waymark checks (a review where the risk is, no secret in the diff, sensitive paths guarded) is the kind of practice it names; no practice-by-practice mapping has been made, and none is claimed |
 
 None of this is a compliance claim.
 
+## Follow it, take it back, look at what comes in
+
+- `waymark trace T5` goes from what you asked to its decisions, commits, pull requests, tag and version on npm; `waymark trace v1.2.0`, `#12` or a commit comes back to the asks behind it (`docs/adr/0112`).
+- `waymark recall T5`, or "quita lo que hiciste en la T5", takes one task back with a new commit and leaves the others. First it shows what it touched, what was built on it, with file and line, and what git does not undo (`docs/adr/0113`).
+- A package your agent adds is looked at beside the work: that it exists, that it imitates no other, its known faults, license and age. Only its name and version go out (`docs/adr/0114`).
+
 ## Share what you learn: the pattern, not the case
 
-Waymark learns on your machine: each task you close teaches your own install, and nothing leaves it unless you send it (`docs/adr/0042`). To know whether it works beyond one machine, it needs **patterns** from people who use it: what happened, with which agent, version and level, and how often, said so that anyone could reuse it without knowing your project. Your **case** (code, prompts, paths, client names) stays with you. Share a pattern with the *Pattern report* issue form; send a change as a pull request against `develop`, which the author reviews and signs. How, with examples of a pattern and a case: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+**Tell us how it went, never what you built.** `waymark share` turns your own records into a table of ranges (agent, model, level, corrections, minutes, tokens), with five tasks or more behind each row, and shows you the exact text; it is sent to a public issue only with your yes (`docs/adr/0111`). For a fault, an idea or a question, tell your agent "repórtalo a Waymark".
 
-`node "<skills-dir>/waymark/scripts/waymark.mjs" report [<project path> …] [--out <file>]` writes that summary for you to read before you share anything: counts and shapes only (the level, the kinds of check that failed, the outcome, buckets of time and tokens, the stack family, the agent and the model family), never a prompt, a path, a file name, code, a project name or an address, and Waymark never sends it. `scorecard --projects [<project path> …]` pools the last tasks of the projects you name, so the real-use numbers (how many closed parcial, which agents closed them) are read from use and not from the repository alone.
+Waymark learns on your machine: each task you close teaches your own install, and nothing leaves it unless you send it (`docs/adr/0042`). To know whether it works beyond one machine, it needs **patterns** from people who use it: what happened, with which agent, version and level, and how often, said so that anyone could reuse it without knowing your project. Your **case** (code, prompts, paths, client names) stays with you. Share a pattern with `waymark share` or the issue form *How it went*; send a change as a pull request against `develop`, which the author reviews and signs. How, with examples of a pattern and a case: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+`node "<skills-dir>/waymark/scripts/waymark.mjs" report [<project path> …] [--out <file>]` writes that summary for you to read before you share anything: counts and shapes only (the level, the kinds of check that failed, the outcome, buckets of time and tokens, the stack family, the agent and the model family), never a prompt, a path, a file name, code, a project name or an address. `scorecard --projects [<project path> …]` pools the last tasks of the projects you name, so the real-use numbers (how many closed parcial, which agents closed them) are read from use and not from the repository alone.
 
 Every task recorded so far ran on Claude Code, which is why check 9.9 (tasks closed by at least two different agents) is the one red that stays; the other adapters are judged by the conformance list, and a report from Codex, Cursor, Gemini CLI or any other agent is worth the most.
 
@@ -102,7 +110,7 @@ Hooks differ by agent, so what Waymark can stop differs too. The tables are gene
 
 | Agent | SessionStart | UserPromptSubmit | PreToolUse | PostToolUse | Stop |
 |---|---|---|---|---|---|
-| Claude Code | yes | yes | yes | — | yes |
+| Claude Code | yes | yes | yes | yes | yes |
 | Codex | yes | yes | yes | — | yes |
 | Gemini CLI | yes | yes | yes | yes | yes |
 | OpenCode | yes | yes | yes | yes | yes |
@@ -116,19 +124,19 @@ Hooks differ by agent, so what Waymark can stop differs too. The tables are gene
 
 **What each agent enforces.** *enforced*: a hook runs and can stop a call that needs a permission (a sensitive path, a push) to ask the user, or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.
 
-| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |
-|---|---|---|---|---|---|---|---|
-| Claude Code | enforced | its own prompt | enforced | prevent | prevent | detect | enforced |
-| Codex | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| Gemini CLI | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| OpenCode | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| Cursor | enforced | choice window | enforced | prevent | detect | detect | enforced |
-| Antigravity | enforced | its own prompt | enforced | prevent | detect | detect | advisory |
-| Kiro | enforced | choice window | enforced | prevent | detect | detect | advisory |
-| Copilot CLI | enforced | choice window | enforced | prevent | detect | detect | advisory |
-| Qwen Code | enforced | choice window | enforced | prevent | prevent | detect | enforced |
-| Droid | enforced | choice window | enforced | prevent | prevent | detect | enforced |
-| Amp | enforced | choice window | enforced | prevent | prevent | detect | enforced |
+| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result |
+|---|---|---|---|---|---|---|
+| Claude Code | enforced | its own prompt | enforced | prevent | prevent | detect |
+| Codex | enforced | choice window | enforced | prevent | detect | detect |
+| Gemini CLI | enforced | choice window | enforced | prevent | detect | detect |
+| OpenCode | enforced | choice window | enforced | prevent | detect | detect |
+| Cursor | enforced | choice window | enforced | prevent | detect | detect |
+| Antigravity | enforced | its own prompt | enforced | prevent | detect | detect |
+| Kiro | enforced | choice window | enforced | prevent | detect | detect |
+| Copilot CLI | enforced | choice window | enforced | prevent | detect | detect |
+| Qwen Code | enforced | choice window | enforced | prevent | prevent | detect |
+| Droid | enforced | choice window | enforced | prevent | prevent | detect |
+| Amp | enforced | choice window | enforced | prevent | prevent | detect |
 
 Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no session start and no documented way to hand the model context (a pre-hook can only exit 2 with stderr), so it cannot carry a card, a task ID, a record or a Cierre); Crush (one event only (PreToolUse), so it cannot carry a card, a task ID, a record or a Cierre).
 <!-- agent-matrix:end -->
@@ -143,7 +151,7 @@ Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no
 | **pnpm** | `pnpm dlx @liriraid/waymark install` |
 | **npm** | `npx @liriraid/waymark install` |
 
-It finds your agents (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), checks its own files against the signed manifest, shows you the plan, asks, makes a backup and installs. Open new sessions when it ends.
+It works the same on Windows, macOS and Linux, with Node 18 or newer ([what changes on each](docs/cli.md#on-each-system)). It finds your agents (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), checks its own files against the signed manifest, shows you the plan, asks, makes a backup and installs. Open new sessions when it ends.
 
 After that, from any terminal:
 
@@ -184,13 +192,16 @@ Run the same command over it: no need to uninstall first. It replaces the old sk
 | | Up to 2.0.22 | From 2.0.23 |
 |---|---|---|
 | Install | ask an agent to follow `INSTALL.md` | one command, for every agent at once |
-| Update | a reinstall made by the agent, step by step | `waymark update` |
-| New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others |
+| Update | a reinstall made by the agent, step by step | `waymark update`; `waymark reinstall` cleans and leaves the same version anew |
+| New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others; from 2.0.25, again every two hours until you update |
 | A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
 | Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |
-| Large tasks | subtasks, and each decision asked in a window | the plan first, by tasks and subtasks, with its decisions said; since 2.0.24 it is judged before the code (one judge at L2, two at L3) and the final review answers each point |
+| Large tasks | subtasks, and each decision asked in a window | the plan first, by tasks and subtasks, with its decisions said; a plan that names a risk is judged before the code, and the close answers each point |
+| You have to leave | the task waited at its first question | from 2.0.25, "voy a salir, termina todo": it goes on alone, leaves ready what needs your yes, and hands you a whole delivery |
 
 From 2.0.24: one department, `dept-review`, decides how deep a plan, a decision or a finished change is judged; the look at the screen works with ego, your agent's own browser, Playwright, or the Chrome, Edge or Chromium you have; and `waymark doctor` tells you the state in plain words.
+
+From 2.0.25: each task has a work order that says what was asked, its plan, how far it went and what proved it, so another session or agent goes on at the exact point; a judge only for a risk that can be named; `waymark trace` follows a task to npm and back, and `waymark recall` takes one back; and it is proven on Windows, macOS and Ubuntu at every change.
 
 ### With your agent
 
@@ -222,12 +233,12 @@ Nothing is preloaded "just in case". Loading is layered:
 <!-- size:begin (generated by `node skills/waymark/scripts/size.mjs --readme`; tests/docs.test.mjs checks it against the same command) -->
 | Part | Loaded | What it is | Characters |
 |---|---|---|---|
-| instructions block | every session | instructions block in CLAUDE.md / AGENTS.md: levels, routing, the testigos, memory | 5,973 |
-| skill descriptions | every session | Waymark's 20 skill descriptions, which the agent lists | 3,637 |
+| instructions block | every session | instructions block in CLAUDE.md / AGENTS.md: levels, routing, the testigos, memory | 6,237 |
+| skill descriptions | every session | Waymark's 20 skill descriptions, which the agent lists | 3,639 |
 | reminder (full) | every prompt | the rule line of the per-prompt reminder (the task ID, stack and git line come on top) | 89 |
 | reminder (short) | every prompt after a reply that followed the routine | the short reminder | 37 |
-| protocol L2 | an L2 task | the protocol an L2 reads | 4,493 |
-| protocol L3 | an L3 task | the protocol an L3 reads (L2 and L3 parts) | 6,589 |
+| protocol L2 | an L2 task | the protocol an L2 reads | 4,335 |
+| protocol L3 | an L3 task | the protocol an L3 reads (L2 and L3 parts) | 6,410 |
 | held message (frame) | only after the context brake | the line the session hook adds for a held message, before the user's own words (carried whole, once) | 81 |
 <!-- size:end -->
 
@@ -235,9 +246,9 @@ Other parts, loaded when they apply: a department's `dept-*/SKILL.md` once per s
 
 A small L1 task loads the block plus one department and one procedure. `node <skills-dir>/waymark/scripts/size.mjs` measures each of these for the project you run it in, including the lines the session hook may add after the card (`docs/adr/0024`). Memory (project map, verified gate commands, engram) avoids re-discovering the same things every session.
 
-The bigger saving is not the size of each attempt but the **number of attempts**: a task costs *attempts × cost per attempt*. Waymark's fields (the ask and what each screenshot points at, evidence before the fix, reuse, verified APIs, the two-strike rule) aim at one attempt per task. Large tasks keep their plan as checkpoints in the project memory, so a context compaction does not make the agent guess what was done.
+The bigger saving is not the size of each attempt but the **number of attempts**: a task costs *attempts × cost per attempt*. Waymark's fields (the ask and what each screenshot points at, evidence before the fix, reuse, verified APIs, stopping at the third failed fix) aim at one attempt per task. Large tasks keep their plan as checkpoints in the project memory, so a context compaction does not make the agent guess what was done.
 
-Token use with and without Waymark has not been measured yet (`tests/ab/ab.mjs`), so no saving is claimed.
+With and without Waymark (`tests/ab/ab.mjs`, 2026-12-30, sonnet, 4 tasks, 16 runs in Claude Code): costs more; the arm with Waymark used 215 % of the cost units of the arm without (median of the tasks), and got the task done in 100 % against 100 %. Its limits: four tasks of a few lines in new repositories, where the agent alone already gets everything right, so what the routine is for (a large project, work that goes on in another session, a mistake caught before it leaves) is not in the measure. In a small task Waymark costs more: four or five responses instead of three, each one reading the conversation again, and its own rules in it.
 
 Measured on real tasks ([`docs/audit-context.md`](docs/audit-context.md)), each model response re-reads the whole context (~58 k tokens in Claude Code), so the cost driver is the number of responses. The hooks do the routine's own steps instead of the agent: the git status comes with each prompt, each file's history at its first edit, a department loads once per session, and what was learned is saved at the close. A step the agent could forget is a step the hook does.
 
@@ -263,7 +274,7 @@ It reads the agent's own session transcript (offline, no model call) and shows, 
 
 `node "<skills-dir>/waymark/scripts/waymark.mjs" cost` does the same over your task records: per Waymark version and level, the tokens per task, how the cost splits between routine, work and reply (in cost units, each token weighted by its price ratio, next to raw tokens), the fixed context, the cost of a resume and the measured share of your 5-hour window. `bench/replay.mjs` replays the same recorded tasks under the injection of another version, so a change in what Waymark injects is shown on the same tasks; it does not replay the agent's behaviour. In the author's records, what Waymark injects is under 1 % of a task's cost and the routine responses are 8 to 13 % (`docs/adr/0031`).
 
-A task that resembles an earlier one starts from it: at the first prompt of a task the hook searches the project's earlier tasks (the words of the ask and of what each learned, offline, no model) and hands over, in about 400 characters, the best match with its files, the gates it needed and its lesson, marked as earlier evidence to check; it hands nothing when nothing resembles the ask. `node "<skills-dir>/waymark/scripts/waymark.mjs" precedent --eval` replays that on your own history (the best three contain an earlier task on the same files 87 % of the time in the author's, against 66 % by chance; `docs/adr/0033`).
+A task that resembles an earlier one starts from it: at the first prompt of a task the hook searches the project's earlier tasks (the words of the ask and of what each learned, offline, no model) and hands over, in about 400 characters, the best match with its files, the gates it needed and its lesson, marked as earlier evidence to check; it hands nothing when nothing resembles the ask. When a finished task is of the same kind, it hands its recipe instead: the files it left, what you corrected and how it was fixed, its proofs, and the plan says what is equal, different and new. From another of your projects only the way of doing it travels, never its code, files or names. A kind of task that repeats is proposed as a skill, already written (`waymark recipes`; `docs/adr/0107`). `node "<skills-dir>/waymark/scripts/waymark.mjs" precedent --eval` replays that on your own history (the best three contain an earlier task on the same files 87 % of the time in the author's, against 66 % by chance; `docs/adr/0033`).
 
 ### Your quota, per terminal
 
@@ -284,8 +295,8 @@ Three layers keep the agent on track, without an orchestrator: each skill's `des
 |---|---|---|
 | L0 | a color, a text, a typo | nothing, done directly |
 | L1 | understood, one behavior, low risk, however many files | a one-line plan · short Entry · department Quick ref · gates without build |
-| L2 | several steps or a decision: new screen, endpoint, integration | full Entry · a plan, judged by one agent · department rules and skills · gates + build · review when risky |
-| L3 | refactor, migration, new module, more than a session | L2 + `dept-architecture` + the plan in a file, judged by two + ADR |
+| L2 | several steps or a decision: new screen, endpoint, integration | full Entry · a plan, judged by one agent when it names a risk or has to choose · department rules and skills · gates + build · review when risky |
+| L3 | refactor, migration, new module, more than a session | L2 + `dept-architecture` + the plan by stages, judged by two when it names a risk + ADR |
 
 ## What's inside
 
@@ -489,6 +500,31 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0090 · Two skills for the work that was asked again and again, each with a scan](docs/adr/0090-two-skills-for-the-work-that-was-asked-again-and-again.md)
 - [0091 · A secret file is asked in the choice window, with how long the yes lasts](docs/adr/0091-a-secret-file-is-asked-in-the-choice-window-with-how-long-the-yes-lasts.md)
 - [0092 · Each task leaves its documentation true](docs/adr/0092-each-task-leaves-its-documentation-true.md)
+- [0093 · No project names another project](docs/adr/0093-no-project-names-another-project.md)
+- [0094 · A release does not repeat what main proved, and npm needs no token](docs/adr/0094-a-release-does-not-repeat-what-main-proved.md)
+- [0095 · A task closes in ✔ because it was asked in time, and nothing stops the work](docs/adr/0095-a-task-closes-in-green-because-it-was-asked-in-time.md)
+- [0096 · A project is prepared once, and every step has its equivalent](docs/adr/0096-a-project-is-prepared-once-and-every-step-has-its-equivalent.md)
+- [0097 · The affected tests close a task, and the whole suite only what is shared](docs/adr/0097-the-affected-tests-close-a-task-and-the-suite-only-what-is-shared.md)
+- [0098 · `.waymark/` is out of git from the moment it is born](docs/adr/0098-waymark-is-out-of-git-from-the-moment-it-is-born.md)
+- [0099 · The plan and the close are read at a glance](docs/adr/0099-the-plan-and-the-close-are-read-at-a-glance.md)
+- [0100 · Each task has a work order that grows with it](docs/adr/0100-each-task-has-a-work-order-that-grows-with-it.md)
+- [0101 · A judge comes out for a risk that can be named, and the work does not stop for what is authorized](docs/adr/0101-a-judge-comes-out-for-a-risk-that-can-be-named.md)
+- [0102 · What enters the conversation is what the task needs, and a cut never hides an error](docs/adr/0102-what-enters-the-conversation-is-what-the-task-needs.md)
+- [0103 · A hook does not wait for the disk or the network, and a judge starts small](docs/adr/0103-a-hook-does-not-wait-for-the-disk-or-the-network-and-a-judge-starts-small.md)
+- [0104 · A small change has a short path](docs/adr/0104-a-small-change-has-a-short-path.md)
+- [0105 · The whole suite waits for nothing it can avoid](docs/adr/0105-the-whole-suite-waits-for-nothing-it-can-avoid.md)
+- [0106 · The ask is read whole and answered point by point](docs/adr/0106-the-ask-is-read-whole-and-answered-point-by-point.md)
+- [0107 · A finished task is the recipe of the next one, and one that repeats becomes a skill](docs/adr/0107-a-finished-task-is-the-recipe-of-the-next-one.md)
+- [0108 · An idea has no name, a new version is said until it is installed, and a reinstall puts everything back](docs/adr/0108-an-idea-has-no-name-a-new-version-is-said-until-it-is-installed-and-a-reinstall-puts-everything-back.md)
+- [0109 · A cut task goes on at the exact point](docs/adr/0109-a-cut-task-goes-on-at-the-exact-point.md)
+- [0110 · The work goes on while the user is away](docs/adr/0110-the-work-goes-on-while-the-user-is-away.md)
+- [0111 · People tell how it went, never what they built, and only with their yes](docs/adr/0111-people-tell-how-it-went-and-only-with-their-yes.md)
+- [0112 · The whole chain, from an ask to the published version, and signed with no step for the user](docs/adr/0112-the-whole-chain-from-an-ask-to-the-published-version.md)
+- [0113 · A task is taken back without throwing the others away](docs/adr/0113-a-task-is-taken-back-without-throwing-the-others-away.md)
+- [0114 · A package is looked at before it is trusted, and nobody waits for it](docs/adr/0114-a-package-is-looked-at-before-it-is-trusted.md)
+- [0115 · A small task shows its test failing, and leaves its commands](docs/adr/0115-a-small-task-shows-its-test-failing-and-leaves-its-commands.md)
+- [0116 · The pasted image is seen before it is sent](docs/adr/0116-the-pasted-image-is-seen-before-it-is-sent.md)
+- [0117 · The same on Windows, macOS and Ubuntu](docs/adr/0117-the-same-on-windows-macos-and-ubuntu.md)
 <!-- adr-index:end -->
 
 ## Contributing back

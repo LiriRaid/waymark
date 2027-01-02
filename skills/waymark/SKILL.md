@@ -46,7 +46,7 @@ One **owner** department plus 1–2 supporting ones (e.g. "crear un modal de con
 | Situation | Read |
 |---|---|
 | L2+ task, or the compact protocol is not enough | `references/protocol/l2.md` (full Entry and Exit); L3 adds `references/protocol/l3.md` |
-| a second failed attempt on the same problem | `references/protocol/stuck.md` |
+| a third failed fix of the same cause | `references/protocol/stuck.md` |
 | a task moving to another department | `references/protocol/handoff.md` |
 | a question (Q) | `references/consult.md` |
 | first time in a project, new project, or memory without *Project map* | `references/project-detection.md` |

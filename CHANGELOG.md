@@ -2,6 +2,100 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
+## 2.0.25 — A work order per task, a routine that closes in ✔, and the same on Windows, macOS and Ubuntu
+Faster releases, plans and closes that are read at a glance, and work that goes on in another session, with another agent or while you are away. Every improvement was tried in real sessions, in projects made for it, before it was written here; what was not is in *Not proven yet*.
+
+**Improvements**
+- **No project names another (ADR 0093).** What your agent took as reference is described, never named, in files, commits, pull requests and documents. The names stay on your machine (`~/.waymark/projects.md`, and your own list in `~/.waymark/project-names.md`). Waymark tells the agent the file and the line; it stops nothing, and inside a project its own name is normal.
+- **A release does not repeat what `main` proved (ADR 0094).** A tag that only signs the manifest checks the signature, the version and the package, and publishes; the three passes of the suite run beside each other.
+- **npm with no token (ADR 0094).** The workflow signs in to npm by itself; no secret is stored.
+- **`waymark look --timeout <ms>`.**
+- **A task closes in ✔ because it was asked in time (ADR 0095).** When your agent checks its work after changing code, the hook tells it in a few lines what the task still owes (the suite, the build, the review, the screen), while it can still do it. What a task does not owe no longer appears, a ⚠ keeps the reason why it could not be done, and what you left out is said as left out by you.
+- **The level is the one the task said (ADR 0095).** It goes up or down only during the task, with its reason. A delicate file in a small task is told before the change, and nothing new is asked at the end.
+- **Nothing stops the work (ADR 0095).** A secret file is asked in your agent's own prompt, whose yes runs that same call. An agent that cannot ask sets aside only what cannot be undone or leaves your machine, and goes on with the rest. Your "sí" reaches the model, and `WAYMARK_BRAKE_MODE=block` is gone.
+- **A project is prepared once (ADR 0096).** `waymark prepare` finds the typecheck, lint, tests and build of the version your project uses, runs each once and writes what works, how long it takes, what already fails and a test to copy. A project with no tests, no build or an old framework goes through the same steps, each with its equivalent.
+- **The affected tests close a task (ADR 0097).** `waymark affected` names the tests of what changed and of what uses it. The whole suite is asked for only at the end of an L3 or when something shared changed, never by counting files. A change of a function updates the test it already has.
+- **`code-health` finds the tests that no longer say what the function does (ADR 0097):** of what nobody uses, half made, left behind by their piece, repeated, and how to prove the ones that pass with the function broken.
+- **`.waymark/` is out of git from the moment it is made (ADR 0098).** Its line goes to your project's `.gitignore`, once, before the first file is written, so a `git add .` in that same turn never takes your project's memory.
+- **Plans and closes that are read at a glance (ADR 0099).** Your agent writes the plan in the task's order before the first change and the hook shows it to you; the parent task first, then a box a line for each subtask, with its proof when it is done; decisions and what the judge said, a line each. The notice at the end says first whether the task is complete and what is missing, in words, with no model name and no command.
+- **A work order per task (ADR 0100).** `.waymark/orders/` keeps what you asked, the plan, its progress, the decisions and the proofs of each task, written by the hook as the work goes on. One with something left is always shown; the plans of 2.0.24 go on where they were, and "continúa" in another session keeps the task's number. You are asked once whether a clean copy goes in your project.
+- **Add something in the middle and it goes to its place (ADR 0100).** Inside the subtask it belongs to, in a new one if that was done, or reopening the one you did not like; everything planned is still finished.
+- **A judge only for a risk that can be named (ADR 0101).** The plan says it in a line, `Riesgo:` (what can go wrong and for whom). With one, a small or medium task has one judge and a large one two, with a third only if they disagree. A decision with several reasonable options has one, light. With neither, the tests are the proof: a level or a number of files calls no judge and no review, and nothing is marked as missing. A project that wants a limit of size sets it in `.waymark/risk.json`.
+- **A short "sí" is enough (ADR 0101).** It accepts the last proposal with all its necessary steps, and your agent does an authorized step instead of announcing it.
+- **It stops at the third failed fix of the same cause, not the second (ADR 0101).** In the recorded sessions the fix after a failed one nearly always came out. After a finding is fixed, only what the fix changed and what uses it is reviewed again.
+- **Tests and documentation go in the commit of their change (ADR 0101),** also in the commits your agent suggests.
+- **What enters the conversation is what the task needs (ADR 0102).** In Claude Code a long check that passed enters without its passed tests and with every line that may name a problem, a long file opened whole as its map, a big diff as the files that fit, and lines already read are not repeated. Nothing is lost: the whole is in a file on your machine and the same call sent again comes whole; a command that failed is never touched. `WAYMARK_TRIM=0` turns it off. It is for the bad case: over ten real sessions it showed no saving on average, because the agent already asks for part of most outputs.
+- **`waymark map <file>`** lists the pieces of a long file with their lines.
+- **You are told before a task starts if it will not fit (ADR 0102).** Waymark measures what a task of each level adds on your machine; when the next one would pass 300k tokens your agent asks once whether to go on or to save and open a new session. You can set the size, for all models or for one, in `~/.waymark/preferences.md` (`Context limit: 250k`).
+- **The way of working is handed once per session,** and in one line at the next tasks.
+- **The hooks do not wait (ADR 0103).** The end of a turn no longer reads back the log it has just written, which an antivirus made slow, nor waits for the push of your task notes: a process of its own does it, and a failure is said at the next close. A hook that takes over 5 seconds leaves in `~/.waymark/slow.log` where its time went, and `waymark check` says it.
+- **A lighter judge (ADR 0103).** It starts with half the context, with the evidence already cut and a limit of reading: 41 % less in three test plans, with the same ten faults found.
+- **Your ask, answered point by point (ADR 0106).** When you ask for three things or more, in a list or all in one sentence, the close answers each one with its proof, also what you said in passing; the ask is kept whole. While you are still adding ideas to a list, your agent writes them down and asks what else, and does not begin until you say it is complete. What you decide rules over a guide written before. And your corrections are counted by task and version (`cost.mjs`).
+- **`waymark suite` (ADR 0105).** The project's whole suite: what failed goes first, a pass of the same code is not repeated, and it names the few slow tests and the ones that fail now and then.
+- **A like task starts from the one that came out right (ADR 0107).** A finished task leaves its recipe: how it was left, what you corrected and how it was fixed, its proofs. The next task of the same kind begins from it, and its plan says what is equal, different and new. From another of your projects only the way of doing it travels, never its code, files or names. In real sessions it did not repeat the mistakes already corrected, and it was no faster: that saving is still to be seen in large tasks.
+- **What repeats becomes a skill (ADR 0107).** Waymark now counts kinds of task, not runs of commands, and proposes the skill already written: for the project, or for all of yours when it repeats in several. It is written with your yes, and `waymark recipes` says later what it gave.
+- **A small change has a short path (ADR 0104).** Read, change with its plan and its test, check, close. Waymark makes the project's memory by itself, its weekly check waits until the task is done, the commits are listed and your "sí" makes them, and the browser opens only if you ask.
+- **The same routine in any repository, seen in real sessions (ADR 0115).** A small task sees its test fail before the change, and the close says so when nobody saw it. Your project's memory is born with the commands its manifest declares, so the second task does not look for them. With no dependencies installed, what could not run is said with its reason instead of as something left to do. And "necesito tres cosas" is taken as the medium task it is.
+- **See the image you paste in the terminal before you send it (ADR 0116).** Optional: `waymark thumbnail on`. In Claude Code on Windows Terminal the image is drawn above the prompt, follows the size of the window and goes with its mark; in another terminal of Windows it is drawn in blocks. It stays in memory and costs no tokens.
+- **The images you send in a task stay beside its work order (ADR 0116),** on your machine and for a month, so another session or agent has them when it goes on.
+- **With and without Waymark, measured (ADR 0103).** In small tasks both ways get it right and Waymark costs about twice as much; before the short path it was almost five times. The README says it with its limits.
+
+- **An idea from another repository, without its name (ADR 0108).** When you ask your agent to look at a repository, it writes the idea your project's way and tells you in the chat what it read; the source is not named in code, documents, commits or pull requests unless you say so. Waymark reads the commit and names the line. To copy code as it is, the agent stops, says the license, and you decide.
+- **A new version is said until you update (ADR 0108).** At the start of each session and every two hours of an open one, in the terminal, VS Code and the desktop app; in the terminal, also in the status line. It never waits for the network.
+- **`waymark reinstall` (ADR 0108).** Cleans what Waymark wrote and leaves it anew: your rules stay where they were, what your tasks taught is kept, each project of the Kiro IDE gets its files again, what you hid stays hidden, and only the agents that had Waymark get it.
+- **A cut task goes on at the exact point (ADR 0109).** Waymark writes the last real step (the file, its line, the last check) as it happens, so the usage limit or a closed window loses nothing. "¿Por dónde voy?" answers with it: what is done, where it stopped, what is half done, what that subtask lacked, what comes after and what is already decided. "Continúa" goes on from there with the same number, in another session or in another agent, and the order says who did each part. With more than one cut you are asked which; with none you are told so. Near the limit your agent finishes the subtask in hand and opens no other.
+- **You leave and the work goes on (ADR 0110).** Say it your way ("voy a salir 2 horas, termina todo", "me voy a dormir, mañana lo reviso") and your agent finishes with no question: it decides, has the real decisions judged, and marks what is yours as «por confirmar». A push, a deployment, a migration, deleted data or a secret file wait for you, ready to run, unless your words allowed them. On your return you have a whole delivery: each point you asked, everything that changed, what was decided for you and how to change it, the proofs, how to check it and what waits for you. "Me voy a dormir, no empieces" starts nothing.
+- **Tell Waymark how it went, never what you built (ADR 0111).** `waymark share` works out on your machine a table of ranges and values from a list (system, agent, model, level, corrections, minutes, tokens, window), with five tasks or more behind each row, and shows you the exact text; it goes to a public issue only with your yes, and the next time the same issue is renewed. Your agent asks at most once a week, and "no volver a preguntar" silences it; a company forbids it with one line in the project. "Repórtalo a Waymark" writes a fault, an idea or a question for you, and is not prepared if a line holds a path, a file, code, a link or a name.
+- **Short forms for a fault, an idea, a question and how it went.**
+- **From what you asked to the published version, and back (ADR 0112).** `waymark trace T5` gives its decisions, commits, pull requests, tag and version on npm; `waymark trace v1.2.0`, `#12` or a commit gives the asks behind it.
+- **Your tasks are signed with no step for you (ADR 0112).** The first close makes a key of your machine, which vouches only for the records. Your own key goes first if you have one, and `Signing key: none` turns it off.
+- **Take a task back (ADR 0113).** `waymark recall T5`, or "quita lo que hiciste en la T5", shows what it touched, what was built on it with file and line, and what git does not undo; with your yes, a new commit reverts it and the others stay. The task remains in the records, with who took it back and why.
+- **A package is looked at when it is added (ADR 0114).** Whether it exists, imitates another, has known faults, its license and its age. A dangerous one is asked with its alternative; nothing waits, and only its name and version go out. `waymark deps <name>` answers before choosing. What was found stays in the task's record and order.
+- **An agent you do not use is put aside once (ADR 0108):** `waymark connect --ignore <agent>`; `--use` brings it back.
+- **Windows, macOS and Ubuntu (ADR 0117).** The CI runs the suite on the three, and on each installs the package on an empty home, starts its hooks and takes it out. `waymark doctor` and the guide say what is different on yours. On macOS it has only run in the CI: nobody has used it on a Mac yet.
+
+**Fixes**
+- On Windows, the notes that go up in the background opened a terminal window for each program they started, and some stayed open.
+- `waymark report` stopped with an error on real records: it read the testigos in the form of the older ones.
+- A task whose changes were made by the shell and committed in the same turn was recorded with no files, so its tests, its checks and its review were not judged.
+- The test, its failure, the change and its pass in one shell command were read as one failed run.
+- A test whose first run came after a change made by the shell was recorded as seen failing.
+- A `node` script that changed the code and `node --test` after it, in one command, were read as if nothing had been checked.
+- `waymark prepare` stopped with an error when a test had been removed and not committed yet.
+- The test of a new piece that also uses another piece was told as a second test of that other one.
+- A correction after the close (T1b) replaced the title of its task's order, what had changed, the proof and what was learned. It adds to them now, and an order opened with the letter joins the one of its task instead of staying open.
+- A correction was asked for the points its task had already answered, a decision written under "Qué cambió" was not kept as one, and "Riesgo: ninguno grave" was read as a risk.
+- A correction in the same session opened an order of its own (T2), closed as the follow-up of its task (T1b), and left the first one open for ever. They are one order now.
+- "No era así" after a close was not read as speaking of that task.
+- The session that was cut was told as another one at work to whoever took its task up.
+- `waymark look` waited for the network, not for its own limit, when a page went to an address that does not answer.
+- A search for the words `git commit` was taken for a commit and asked for its trailer.
+- A suite run in the background, or by the project's own script (`gate-tests.mjs`, `run-tests.sh`), was not seen.
+- "Tests: no (why)" and the other reasons were read only after a block, and no hook blocks any more.
+- A question asked in the middle of a task was marked as a late decision (✘).
+- A command that named the temp folder was taken for one that does not change the project, whatever else it wrote.
+- The procedures of a department were handed again at every task of the same session.
+- What you wrote while the agent was working did not reach the task's record.
+- A numbered list written in one line ("1. … 2. … 3. …") was taken for a small task.
+- A project whose manifest has no build was asked for one.
+- A department's procedures reached the model cut to 2 KB when what the hook handed over passed 10,000 characters (68 of 371 deliveries on one machine), and counted as read. They fit now, and the sections left out are named with their lines.
+- The list written under "Qué cambió" did not reach the work order, a subtask closed as `- ✔ T1.1 · title` kept a loose dot, and an `Evidencia:` in one line after the tasks was read as missing.
+- On a Mac, an upgrade of Homebrew's Node left the hooks without the one they had kept, and the Node, Python, Java, PHP, Ruby or Go an old project needs was not found when Homebrew or python.org had installed it (ADR 0117).
+- On macOS and Linux, a signing key with a passphrase made `ssh-keygen` ask for it in your terminal at each close, and hold the keyboard for ten seconds (ADR 0117).
+- On Ubuntu, `waymark look` never started the Chromium of the system, which is a snap and cannot see `/tmp` (ADR 0117).
+- On a Mac, a file written in `/private/tmp` or `/var/folders` counted as a change of the project (ADR 0117).
+- On macOS and Linux, the sessions of Gemini CLI were not found in a folder with capital letters.
+- The last check of the suite read the count of a suite that a test ran inside, so it would not have noticed a skipped test.
+- The process that keeps a pasted image drawn went on after its mark was gone, one for each image, until Claude Code closed (ADR 0117).
+
+**Not proven yet**
+- The release itself: how long a tag takes to reach npm, and publishing with no token. This one is the first.
+- The notice of a new version in the desktop app and in VS Code, and `waymark reinstall` on a machine in use: simulated.
+- macOS: the suite, the install and the hooks run there in the CI; nobody has worked on a Mac with it yet.
+- On Codex: an errand, and taking a task back. Going on with a task of Claude Code there is proven; the way back is not.
+- Less use of tokens in a long session, and less time with a recipe: measured, and **not seen**. Fewer repeated mistakes, yes.
+- A week of real use: it starts when this version is installed.
+
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.
 

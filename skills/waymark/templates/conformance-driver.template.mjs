@@ -7,7 +7,7 @@ const toolInput = (kind, input) => (kind === 'shell' ? { command: input.command 
 
 export default {
   key: '__KEY__', name: '__NAME__',
-  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: true, brake: true, choice: true },
+  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: true, choice: true },
   events: { reply: false, pre: ['shell', 'edit', 'read'], post: [] },
   argv: () => ['--agent', '__KEY__'],
   payload(ev, a) {

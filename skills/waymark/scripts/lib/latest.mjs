@@ -39,20 +39,26 @@ export function updateLine(installed) {
   if (!latest) return '';
   return `Update: Waymark ${installed} → ${latest} is published. Say it to the user in one line of your first reply, with the command that updates every agent: \`${UPDATE_CMD}\` (they run it, or you do on their yes; it makes a backup and keeps their memory). It holds no task back. What changed: https://github.com/${process.env.WAYMARK_REPO || 'LiriRaid/waymark'}/blob/main/CHANGELOG.md (entries since ${installed}).`;
 }
-// What the user reads, from the hook itself (docs/adr/0082): the notice does not depend on the agent choosing to mention it. Once per session and version, at the
-// start or, when the version came out later, at the next prompt. '' when there is nothing to say or it was said.
+// What the user reads, from the hook itself (docs/adr/0082): the notice does not depend on the agent choosing to mention it. At the
+// start or, when the version came out later, at the next prompt; and again every two hours of an open session until the install is updated (docs/adr/0108). '' when there is
+// nothing to say or it was said less than two hours ago.
 export function updateNotice(session, installed = INSTALLED(), now = Date.now()) {
   const latest = pending(installed);
   if (!latest) return '';
   const file = path.join(waymarkHome(), '.update-told.json'), key = `${session || 'unknown'}:${latest}`;
   let told = {};
   try { told = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch {}
-  if (told[key]) return '';
+  if (now - told[key] < REFRESH_EVERY) return '';
   for (const [k, at] of Object.entries(told)) if (!(now - at < 7 * 86400000)) delete told[k];
   told[key] = now;
   try { fs.writeFileSync(file, JSON.stringify(told)); } catch {}
   return `Waymark ${latest} está disponible (tienes la ${installed}). Para actualizar todos tus agentes: waymark update (sin ese comando: ${UPDATE_CMD}, o pnpm dlx en vez de npx)`;
 }
+// The status line's part (Claude Code's terminal): in view while the install is behind.
+export const updateShort = (installed = INSTALLED()) => { const latest = pending(installed); return latest ? `Waymark ${latest}: waymark update` : ''; };
+// The same notice for the agent to say, where the hook's own message may not be seen: an agent with none, or Claude Code out of its terminal.
+export const noticeSeen = (agent, env = process.env) => !!agent.tells && !/^claude-/.test(env.CLAUDE_CODE_ENTRYPOINT || '');
+export const sayNotice = (notice) => ` Say this in the first line of your reply, then go on with the task: "${notice}".`;
 // Starts the refresh as a process of its own that outlives the hook.
 export function startRefresh() {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'latest.mjs');

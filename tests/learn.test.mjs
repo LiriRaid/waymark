@@ -97,24 +97,17 @@ test('project map: one line per folder touched, with its last task and Aprendido
   assert.equal(many.match(/- Areas[^\n]*\n((?: {2}- [^\n]*\n?)*)/)[1].trim().split('\n').length, 12);
 });
 
-const deploy1 = rec('2026-10-01 · T1', { commands: ['pnpm build', 'firebase deploy --only hosting', 'git tag v1', 'git push --tags'] });
-const deploy2 = rec('2026-10-02 · T1', { commands: ['cat firebase.json', 'pnpm build && firebase deploy --only hosting', 'git tag v2 && git status'] });
-const routine = (id) => rec(id, { commands: ['node --test tests/a.test.mjs', 'git add -A', 'git commit -m "x"', 'git push'] });
+const kind = (id, what, over = {}) => rec(id, { session: id, prompt: `agrega el formato ${what} al exportador de pedidos con su prueba`, files: [`src/export/${what}.mjs`], outcome: { result: 'hecho' }, commits: ['abc1234'], ...over });
+const csv = kind('2026-10-01 · T1', 'csv'), xml = kind('2026-10-02 · T1', 'xml');
 
-test('repeated procedures: the same sequence of action commands in 2 tasks is counted; reads and the routine (gates, add, commit, push) alone are not', () => {
-  const loop = (id) => rec(id, { commands: ['for f in $(git status --short | awk \'{print $2}\'); do node --check "$f" || echo "FAIL $f"; done; [ -d s ] && cp -r s/x repo/x', 'git add -A', 'git commit -m "y"'] });
-  assert.deepEqual(L.procedures([loop('2026-10-05 · T1'), loop('2026-10-06 · T1')]), [], 'loop fragments are no steps; copying and committing are routine');
-  const inline = (id) => rec(id, { commands: ["node - <<'EOF'\nconst x = 1;\nlet y = 2;\nEOF", 'node -e "console.log(1)"', "node --input-type=module -e '\nimport fs from \"node:fs\";\nconst s = 1;'", "node -e '\nimport fs from \"node:fs\";\nconst cut = (a recorded command clipped", 'git add -A', 'git commit -m z'] });
-  assert.deepEqual(L.procedures([inline('2026-10-05 · T2'), inline('2026-10-06 · T2')]), [], 'a heredoc\'s body and inline code are no steps');
-  const pub = (id, pm) => rec(id, { commands: [`${pm} build`, 'firebase deploy', 'git tag v'] });
-  assert.equal(L.procedures([pub('2026-10-07 · T1', 'npm'), pub('2026-10-08 · T1', 'npm'), pub('2026-10-09 · T1', 'pnpm'), pub('2026-10-10 · T1', 'pnpm')]).length, 2, 'npm build is no part of pnpm build');
-  const procs = L.procedures([deploy1, routine('2026-10-03 · T1'), deploy2, routine('2026-10-04 · T1')]);
-  assert.deepEqual(procs.map((p) => [p.steps.join(' → '), p.ids]), [['pnpm build → firebase deploy → git tag', ['2026-10-01 · T1', '2026-10-02 · T1']]]);
+test('repeated procedures: a row for each kind of task that repeats, its count updated and the user\'s cell kept', async () => {
+  const R = await import(`file://${SCRIPTS}/recipes.mjs`), procs = R.repeated(R.recipesOf([csv, xml], { slug: 'tienda', root: '/p' }));
   const next = L.learnProcedures(MEMORY, procs);
-  assert.match(next, /\| pnpm build → firebase deploy → git tag \| 2 \(2026-10-01 · T1, 2026-10-02 · T1\) \| \|/);
+  assert.match(next, /\| tienda-[a-z-]+ \| 2 \(2026-10-01 · T1, 2026-10-02 · T1\) \| \|/);
   assert.equal(L.learnProcedures(next, procs), next, 'idempotent');
   const mine = next.replace('2026-10-02 · T1) | |', '2026-10-02 · T1) | `release` |');
   assert.match(L.learnProcedures(mine, procs), /\| `release` \|/, 'the user\'s Project skill cell stays');
+  assert.equal(L.procedures, undefined, 'a run of commands is no kind of task: nearly all it found were the usual gates');
 });
 
 test('corrections: a user correction repeated in 2 tasks is a preference proposal, unless preferences.md already says it', () => {
@@ -134,21 +127,22 @@ test('corrections: a user correction repeated in 2 tasks is a preference proposa
 test('proposals: skill, Learned rule of the owner department, preference; said once in the session card, listed by check', async () => {
   const repo = withMemory(repoAt('prop'));
   const fail = (id) => rec(id, { department: { declared: 'dept-qa' }, evaluation: { steps: { Tests: false } } });
-  const recs = [deploy1, deploy2, fail('2026-10-05 · T1'), fail('2026-10-06 · T1'), fail('2026-10-07 · T1'),
+  const recs = [csv, xml, fail('2026-10-05 · T1'), fail('2026-10-06 · T1'), fail('2026-10-07 · T1'),
     rec('2026-10-08 · T1', { prompt: 'nunca hagas push sin preguntarme' }), rec('2026-10-09 · T1', { prompt: 'te dije: nunca hagas push sin preguntarme antes' })];
   for (const r of recs) P.appendRecord(repo, r);
+  (await import(`file://${SCRIPTS}/recipes.mjs`)).saveRecipes(P.projectHome(repo), P.readTaskRecords(P.projectHome(repo)));
   const all = L.proposals(P.projectHome(repo), P.readTaskRecords(P.projectHome(repo)));
   assert.deepEqual(all.map((p) => p.kind).sort(), ['preference', 'rule', 'skill']);
   assert.match(all.find((p) => p.kind === 'rule').text, /dept-qa[^\n]*Learned rules/);
   const run = () => JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, 'session-hook.mjs')], { input: JSON.stringify({ cwd: repo }), encoding: 'utf8' }).stdout).hookSpecificOutput.additionalContext;
   const first = run();
-  assert.match(first, /Proposals \(said once[^\n]*project skill[^\n]*pnpm build → firebase deploy → git tag/, first);
+  assert.match(first, /Proposals \(said once[^\n]*project skill[^\n]*exportador[^\n]*recipes draft/, first);
   assert.match(first, /Proposals[^\n]*Learned rule[^\n]*dept-qa/);
   assert.match(first, /Proposals[^\n]*preference[^\n]*nunca hagas push/);
   assert.doesNotMatch(run(), /Proposals \(said once/, 'said once');
   const { check } = await import(`file://${SCRIPTS}/waymark.mjs`);
   const items = await check(repo);
-  assert.ok(items.some((t) => /^procedure: .*pnpm build → firebase deploy → git tag.*Generate a project skill/.test(t)), items.join('\n'));
+  assert.ok(items.some((t) => /^procedure: .*exportador.*recipes create/.test(t)), items.join('\n'));
   assert.ok(items.some((t) => /^preference: .*nunca hagas push.*preferences\.md/.test(t)));
   assert.ok(items.some((t) => /^rule: Tests failed 3× .*dept-qa/.test(t)));
 });
@@ -157,11 +151,11 @@ test('learn(): the end-of-turn writes gates, areas and the procedures table into
   const repo = withMemory(repoAt('learn'));
   const home = P.projectHome(repo);
   const r = rec('2026-10-12 · T5', { ...passed('node --test tests/*.test.mjs'), files: [path.join(repo, 'lib', 'x.mjs')] });
-  L.learn(home, r, [deploy1, deploy2, r], new Date('2026-10-12T12:00:00'));
+  L.learn(home, r, [csv, xml, r], new Date('2026-10-12T12:00:00'));
   const text = fs.readFileSync(home.memory, 'utf8');
   assert.match(row(text, 'test (full)'), /2026-10-12/);
   assert.match(text, / {2}- lib\/ — 2026-10-12 · T5/);
-  assert.match(text, /\| pnpm build → firebase deploy → git tag \| 2/);
+  assert.match(text, /\| [a-z0-9-]*exportador[a-z0-9-]* \| 2/);
   const before = fs.readFileSync(home.memory, 'utf8');
   L.learn(home, { ...r, id: undefined, kind: 'Q' }, [], new Date());
   assert.equal(fs.readFileSync(home.memory, 'utf8'), before);

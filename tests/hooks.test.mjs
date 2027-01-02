@@ -1,7 +1,6 @@
 // Waymark hooks · scenario tests with synthetic transcripts. Run: node --test tests/*.test.mjs
 // Every test uses a temporary WAYMARK_HOME; nothing reads or writes the real ~/.waymark or ~/.claude.
 import './helpers/isolate.mjs'; // first: no test touches the real home or inherits the session's environment
-process.env.WAYMARK_BRAKE_MODE = 'block'; // the cases here are the brake that stops a prompt (opt-in now); the default advice is tests/brake-advice.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,7 +21,8 @@ const temps = [home, agentsHome];
 after(() => { for (const d of temps) fs.rmSync(d, { recursive: true, force: true }); });
 const { taskIds, validId, decisionsIn, projectSlug, readLog, appendRecord, taskLines, taskStart, taskFiles, verifyChain, turnInputs, commitsFor, gitSnapshot, snapshotDiff, mutatesFiles, changesProject } = await import(`file://${SCRIPTS}/provenance.mjs`);
 const { checkDecision } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
-const { checkCierre, cierreGaps, provenanceRecord, branchesOf, evaluate, summaryLine } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const { checkCierre, cierreGaps, provenanceRecord, branchesOf, evaluate, closeNotice } = await import(`file://${SCRIPTS}/stop-hook.mjs`);
+const notice = (id, ev, context = 0, o = {}) => closeNotice({ id, outcome: {} }, ev, { context, ...o });
 const { taskLine } = await import(`file://${SCRIPTS}/rule0-hook.mjs`);
 const { currentTurn, routedLevel, routedDept, readSomething, turnUsage, sessionTools, isPrompt: isPromptT } = await import(`file://${SCRIPTS}/transcript.mjs`);
 
@@ -140,10 +140,10 @@ test('3e-1b decision gate: the previous task\'s question does not open a new tas
   const { cwd } = fresh();
   const ts = (d, s) => ({ ...d, timestamp: `2026-10-04T11:${String(s).padStart(2, '0')}:00.000Z` });
   const lines = [ts(prompt('haz T2', 'g1'), 1), ts(say('Waymark → L2 · dept-backend'), 2), ts(call('AskUserQuestion'), 3), ts(answered('¿Cómo?', ['A', 'B'], 'A'), 4), ts(say('## Cierre · x'), 5),
-    ts(prompt('ahora otra cosa', 'g2'), 10), ts(say('Waymark → L1 · dept-backend'), 11)];
+    ts(prompt('ahora otra cosa', 'g2'), 10), ts(say('Waymark → L2 · dept-backend'), 11)];
   assert.equal(checkDecision(FILE, lines, 's-close', path.join(home, `gate-${n++}.json`), cwd), null, 'no close recorded: the 3e-1 window still sees the question');
   appendRecord(cwd, { id: `${DAY} · T2`, session: 's-close', at: '2026-10-04T11:06:00.000Z' });
-  assert.match(checkDecision(FILE, lines, 's-close', path.join(home, `gate-${n++}.json`), cwd) || '', /this L1 task is changing files/);
+  assert.match(checkDecision(FILE, lines, 's-close', path.join(home, `gate-${n++}.json`), cwd) || '', /this L2 task is changing files/);
 });
 
 test('decision advice (ADR 0079, 0080): a change with nothing decided is told once per prompt, never stopped', () => {
@@ -157,11 +157,11 @@ test('decision advice (ADR 0079, 0080): a change with nothing decided is told on
   assert.match(checkDecision(FILE, [...lines, prompt('otra cosa', 'u2'), say('Waymark → L2 · dept-backend')], 's1', state) || '', /is changing files/, 'a new prompt is told again');
 });
 
-test('decision advice: L1 too; silent after a choice, for Q and for memory files', () => {
+test('decision advice: silent for an L1 (2.0.25: one with nothing to decide owes none), after a choice, for Q and for memory files', () => {
   const state = path.join(home, `gate-${n++}.json`);
   const asked = [prompt('agrega reintentos'), say('Waymark → L2 · dept-backend'), PROC('dept-backend'), PACK(), call('AskUserQuestion', { questions: [] }), answered('Q', ['A', 'B'], 'A')];
   assert.equal(checkDecision(FILE, asked, 's2', state), null);
-  assert.match(checkDecision(FILE, [prompt('typo'), say('Waymark → L1 · dept-frontend')], 's2', state) || '', /this L1 task is changing files/);
+  assert.equal(checkDecision(FILE, [prompt('typo'), say('Waymark → L1 · dept-frontend')], 's2', state), null);
   assert.equal(checkDecision(FILE, [prompt('¿cómo?'), say('Waymark → Q · dept-qa')], 's2', path.join(home, `gate-${n++}.json`)) === null, false, 'a Q turn that edits is told to re-route');
   assert.equal(checkDecision(path.join(os.homedir(), '.waymark', 'projects', 'x.md'), [prompt('x'), say('Waymark → L3 · dept-architecture')], 's2', state), null);
 });
@@ -193,7 +193,7 @@ test('3c: the advice says what is the user\'s to decide; the branch and the brow
 
 test('decision gate: shell commands that change project files are gated like edits', () => {
   const state = path.join(home, `gate-${n++}.json`);
-  const lines = [prompt('quita el toggle', 'ub'), say('Waymark → L1 · dept-frontend')];
+  const lines = [prompt('quita el toggle', 'ub'), say('Waymark → L2 · dept-frontend')];
   assert.match(checkDecision({ command: 'git checkout HEAD -- src/app/modal.html src/app/modal.ts' }, lines, 's5', state) || '', /is changing files/);
   assert.equal(checkDecision({ command: 'npx vitest run src/app 2>&1 | tail -5' }, lines, 's5', state), null, 'read-only commands pass');
   assert.equal(checkDecision({ command: 'rm -rf "$T"; mktemp -d' }, lines, 's5', state), null, 'temp work passes');
@@ -263,7 +263,7 @@ test('3e-1 testigo decision: an answer before the first change passes; a later o
   const late = [...head, call('Edit', { file_path: FILE }), ...askWithId('q3', '¿Cómo?', ['Backoff', 'Cola'], 'Backoff'), ...tail];
   const g2 = cierreGaps(currentTurn(late), cierre(ids.next), undefined, undefined, { ids, decisions: decisionsIn(late), taskTools: sessionTools(late) });
   assert.deepEqual(g2.missing, [], 'cannot be undone: not blocked');
-  assert.equal(g2.steps.find((s) => s.id === 'decision').pass, false);
+  assert.equal(g2.steps.find((s) => s.id === 'decision').pass, true, '2.0.25: a question asked when it comes up is written down, not held against the task');
   assert.ok(g2.findings.some((f) => /first choice-window question came after the task's first change/.test(f)));
   const denied = [...head, { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', id: 'e0', input: { file_path: FILE } }] } },
     { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'e0', is_error: true, content: 'Waymark: L2 decision gate' }] } }, ...askWithId('q4', '¿Cómo?', ['Backoff', 'Cola'], 'Backoff'), call('Edit', { file_path: FILE }), ...tail];
@@ -288,8 +288,8 @@ test('red by action: at L2+ a spec and code changed need the spec run before the
   assert.equal(step(turn({ spec: false }), cierre(ids.next).replace('observada timeouts', 'observada spec en rojo y luego verde')).applies, false, 'the word alone triggers nothing');
   assert.equal(step(turn({ route: 'L1' })).applies, false, 'L1 (2 files): recorded only');
   const why = `${cierre(ids.next)}\nTests: no (el spec nuevo cubre un caso que el código viejo no tenía)`;
-  assert.equal(cierreGaps(turn(), why, undefined, undefined, { ...ctxFor(cwd), blocked: true }).steps.find((x) => x.id === 'red').pass, true, 'the way out its message names, after the block');
-  assert.equal(step(turn(), why).pass, false, 'written before the block, it does not count');
+  assert.equal(cierreGaps(turn(), why, undefined, undefined, { ...ctxFor(cwd), blocked: true }).steps.find((x) => x.id === 'red').pass, true, 'the way out its message names');
+  assert.match(step(turn(), why).exception, /Tests: no/, '2.0.25: no block to wait for; it is ⚠ with its reason, never ✔');
 });
 
 test('red: a spec whose code is all new at HEAD needs no red proof (nothing to fail against); code that existed at HEAD still does', () => {
@@ -396,11 +396,11 @@ test('3e-1: an L1 with one real way says it in a Camino line before its first ch
   const camino = say('Pedido: el typo del título · Captura: sin captura\nCamino: corregir la palabra en el template, nada más');
   assert.equal(dec(l1(camino, call('Edit', { file_path: FILE }))).pass, true, 'logic: the Camino line before the edit');
   assert.equal(dec(l1(camino, call('Edit', { file_path: path.join(cwd, 'src', 'app.component.css') }))).pass, true, 'CSS/HTML: the same for a stylesheet');
-  assert.equal(dec(l1(call('Edit', { file_path: FILE }))).pass, false, 'counter-example: an L1 with neither a window nor a Camino line');
-  assert.equal(dec(l1(call('Edit', { file_path: FILE }), camino)).pass, false, 'counter-example: a Camino written after the change');
+  assert.equal(dec(l1(call('Edit', { file_path: FILE }))).applies, false, '2.0.25: an L1 with nothing decided owes no decision');
+  assert.equal(dec(l1(call('Edit', { file_path: FILE }), camino)).applies, false, 'a Camino written after the change says nothing');
   const later = [...l1(call('Edit', { file_path: FILE })), prompt('¿y el subtítulo?'), camino, call('Edit', { file_path: FILE })];
   const inTask = cierreGaps(currentTurn(later), cierre(id), undefined, ['corrige el typo del título'], { ...ctxFor(cwd, []), stretchTools: sessionTools(later) }).steps.find((s) => s.id === 'decision');
-  assert.equal(inTask.pass, false, 'counter-example: a Camino in a later turn, after the task\'s first change');
+  assert.equal(inTask.applies, false, 'a Camino in a later turn, after the task\'s first change, says nothing');
   const l2 = [prompt('agrega el reintento'), say('Waymark → L2 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), PACK(), camino, call('Edit', { file_path: FILE })];
   assert.equal(dec(l2).pass, false, 'counter-example: an L2 asks in the window, whatever it says');
 });
@@ -412,14 +412,14 @@ test('3e-1: an L1 Cierre is Resultado · Evidencia · Aprendido; older callers w
   assert.match(checkCierre(turn, base.replace(/Evidencia: [^\n]*\n/, '')) || '', /Evidencia: observada/);
 });
 
-test('Cierre: a turn routed Q that changed files is checked as L2 and the routing blocks (Enrutar)', () => {
+test('Cierre: a turn routed Q that changed files is the smallest task (2.0.25) and its route is what it owes (Enrutar)', () => {
   const close = '## Cierre\nResultado: hecho · Decisión: única (x y z)\nSub-decisiones: ninguna\nEvidencia: observada el modal en /chat\nAprendido: "a ← b"';
   const head = [prompt('¿se puede mover el modal?'), say('Waymark → Q · dept-frontend · skills: dept-frontend'), call('Skill', { skill: 'dept-frontend' }), PROC('dept-frontend')];
   const tail = [call('Edit', { file_path: FILE }), call('Bash', { command: 'npx eslint src' }), MEM()];
   const g = cierreGaps(currentTurn([...head, ...tail]), close);
-  assert.equal(g.level, 2);
+  assert.equal(g.level, 1);
   assert.ok(g.missing.some((f) => /routed as a question/.test(f)));
-  assert.ok(g.missing.some((m) => /no review ran/.test(m)) && g.missing.some((m) => /run the build once/.test(m)), 'L2 with code: review and build block');
+  assert.ok(!g.missing.some((m) => /no review ran|run the build once/.test(m)), 'nothing of an L2 nobody announced');
   assert.equal(cierreGaps(currentTurn([...head, call('Skill', { skill: 'dept-frontend', args: 'L1' }), ...tail]), close).level, 1, 're-routed to L1 by tool call');
 });
 
@@ -448,13 +448,13 @@ test('owner department by action: the dept-* invoked, not the one the text names
   assert.equal(cierreGaps(other, cierre(id), undefined, undefined, ctx).dept.declared, 'dept-backend', 'the invocation wins over the text');
 });
 
-test('level by action: the declared level is a floor raised by the risk of what the agent changed; L3 and a one-file L0 as declared', () => {
+test('level: the one the task said, whatever the size of what it changed (2.0.25); a one-file L0 keeps its skip', () => {
   const { cwd } = fresh();
   const id = taskIds(cwd).next, ctx = ctxFor(cwd);
   const files = (k) => Array.from({ length: k }, (_, i) => call('Edit', { file_path: FILE.replace('.mjs', `${i}.mjs`) }));
   const turn = (route, k) => currentTurn([prompt('x'), say(`Waymark → ${route} · dept-backend`), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('AskUserQuestion'), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'), ...files(k), call('Bash', { command: 'npx tsc --noEmit' })]);
   const level = (route, k) => cierreGaps(turn(route, k), cierre(id), undefined, undefined, ctx)?.level ?? null;
-  assert.deepEqual([level('L1', 2), level('L1', 5), level('L2', 1), level('L3', 1)], [1, 2, 2, 3]);
+  assert.deepEqual([level('L1', 2), level('L1', 5), level('L2', 1), level('L3', 1)], [1, 1, 2, 3]);
   assert.deepEqual([level('L0', 1), level('L0', 3)], [null, 1], 'L0 keeps its skip for one file only');
   const unrouted = currentTurn([prompt('x'), ...files(3)]);
   assert.equal(cierreGaps(unrouted, 'listo', undefined, undefined, ctx)?.level, 1, 'no routing line and no Cierre: still judged by what changed');
@@ -497,17 +497,16 @@ test('Cierre: bold field names are read like plain ones', () => {
 });
 
 
-test('blocks: a spec next to the changed code untouched, unless Tests: no (<why>)', () => {
+test('owes: a spec next to the changed code untouched, unless Tests: no (<why>)', () => {
   const dir = fs.mkdtempSync(path.join(os.homedir(), '.wm-spec-near-')); // outside temp so it is not exempt
   temps.push(dir);
   fs.writeFileSync(path.join(dir, 'orders.spec.ts'), '');
   const code = path.join(dir, 'orders.ts');
   const lines = (extra = []) => currentTurn([prompt('x'), say('Waymark → L1 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('Edit', { file_path: code }), ...extra, call('Bash', { command: 'npx eslint src' }), MEM()]);
   const close = '## Cierre\nResultado: hecho · Decisión: única (un solo cambio)\nSub-decisiones: ninguna\nEvidencia: observada x\nAprendido: "a ← b"';
-  const near = (turn, reply, blocked = false) => cierreGaps(turn, reply, undefined, undefined, { blocked, cwd: dir }).missing.some((f) => /sits next to the changed code/.test(f));
+  const near = (turn, reply) => cierreGaps(turn, reply, undefined, undefined, { cwd: dir }).missing.some((f) => /sits next to the changed code/.test(f));
   assert.ok(near(lines(), close));
-  assert.ok(!near(lines(), `${close}\nTests: no (solo cambia un texto de log)`, true));
-  assert.ok(near(lines(), `${close}\nTests: no (solo cambia un texto de log)`), 'only in the reply after the block');
+  assert.ok(!near(lines(), `${close}\nTests: no (solo cambia un texto de log)`));
   assert.ok(!near(lines([call('Edit', { file_path: path.join(dir, 'orders.spec.ts') }), call('Bash', { command: 'npx vitest related orders.ts --run' })]), close));
 });
 
@@ -594,11 +593,11 @@ test('evaluation: one ✔/✘ per routine step, a score, tokens and the estimate
   const noSearch = currentTurn([prompt('agrega reintentos'), say('Waymark → L2 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'),
     call('Edit', { file_path: FILE }), call('Bash', { command: 'node --check src/orders.service.mjs && npm run build' }), call('Skill', { skill: 'code-review' }), MEM()]);
   const ev = evaluate(cierreGaps(noSearch, cierre(id), undefined, undefined, ctx), { total: 2700000 });
-  assert.deepEqual(ev.steps, { Decision: true, Verificar: true, Cierre: true, Evidencia: true, Secretos: true, Recordar: 'exception', Review: true, Build: true, Enrutar: true, Cadena: true }); // not searched = not finished: ⚠ (ADR 0068)
-  assert.equal(ev.score, '9/10 · 1 ⚠');
+  assert.deepEqual(ev.steps, { Decision: true, Verificar: true, Cierre: true, Evidencia: true, Secretos: true, Review: true, Build: true, Enrutar: true, Cadena: true }); // 2.0.25: a memory the hook did not hand is the hook's, not a mark of the task
+  assert.equal(ev.score, '9/9');
   assert.deepEqual([ev.quotaPct, ev.quotaBy], [null, 'none'], 'a model without calibration pairs: no %');
-  assert.match(summaryLine(id, ev), /Recordar ⚠ .* 9\/10 · 1 ⚠ · 2\.70M tokens · ¿qué % marcó tu cuota/);
-  assert.match(checkCierre(noSearch, cierre(id), undefined, undefined, ctx), /the project memory was neither handed nor searched before the first change[^]*node ".*waymark\.mjs" memory/, 'one memory: Waymark\'s, with or without engram; the message agrees with the claim (the hook hands it)');
+  assert.match(notice(id, ev), /completa\n[^\n]*✔ Tipos y lint[^]*Consumo {4}2,70 M tokens/);
+  assert.equal(checkCierre(noSearch, cierre(id), undefined, undefined, ctx), null);
   assert.equal(checkCierre(l2(), cierre(id), undefined, undefined, ctx), null, 'waymark.mjs pack is the search');
   const viaEngram = currentTurn([prompt('x'), say('Waymark → L2 · dept-backend'), call('Skill', { skill: 'dept-backend' }), PROC('dept-backend'), call('mcp__engram__mem_search', { query: 'retries' }), call('AskUserQuestion', { questions: [] }), answered('¿Cómo?', ['Backoff', 'Cola'], 'Backoff'),
     call('Edit', { file_path: FILE }), call('Bash', { command: 'npm run build' }), call('Skill', { skill: 'code-review' }), MEM()]);
@@ -678,7 +677,7 @@ const l2Lines = [prompt('agrega reintentos al servicio de pedidos'), say('Waymar
 test('stop hook: a backed Cierre is recorded and not blocked', () => {
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const { out, records } = runStop(l2Lines, cierre(id));
-  assert.match(JSON.parse(out).systemMessage, /^Waymark .* · 10\/10 · /);
+  assert.match(JSON.parse(out).systemMessage, /^Waymark · T\d+ · completa\n/);
   assert.equal(records.length, 1);
   assert.equal(records[0].id, id);
   assert.deepEqual(records[0].unresolved, []);
@@ -693,7 +692,7 @@ test('stop hook: a backed Cierre is recorded and not blocked', () => {
 test('stop hook: an unbacked Cierre is recorded at once with what stayed unbacked, never blocked (ADR 0067)', () => {
   const first = runStop(l2Lines, '## Cierre\nGates: ✔');
   assert.notEqual(JSON.parse(first.out).decision, 'block');
-  assert.match(JSON.parse(first.out).systemMessage, /Cierre ⚠/);
+  assert.match(JSON.parse(first.out).systemMessage, /⚠ Falta: el cierre está incompleto/);
   assert.equal(first.records.length, 1);
   assert.equal(first.records[0].idBy, 'hook');
   assert.ok(first.records[0].unresolved.some((m) => /Resultado/.test(m)));
@@ -751,31 +750,30 @@ test('project home: nearest .waymark/memory.md walking up, else the old memory (
   fs.rmSync(old);
 });
 
-test('ensureLocal: .waymark/, .engram/, .agents/ and .claude/skills/ added once to .git/info/exclude, the project\'s .gitignore never created or touched, README written', () => {
+test('ensureLocal: .waymark/, .engram/, .agents/ and .claude/skills/ added once to .git/info/exclude; the project\'s .gitignore gets only .waymark/ (2.0.25), README written', () => {
   const repo = tmpRepo('exclude');
   const h = projectHome(repo);
   ensureLocal(h); ensureLocal(h);
   const ignore = excludeOf(repo);
   for (const d of ['\\.waymark/', '\\.engram/', '\\.agents/', '\\.claude/skills/']) assert.equal(ignore.match(new RegExp(`^${d}$`, 'gm')).length, 1, d);
-  assert.equal(fs.existsSync(path.join(repo, '.gitignore')), false, 'Waymark writes nothing versioned into the user\'s repo');
+  assert.equal(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), '# Waymark: project memory, local only\n.waymark/\n');
   assert.match(fs.readFileSync(path.join(repo, '.waymark', 'README.md'), 'utf8'), /tasks\.md/);
   fs.writeFileSync(path.join(repo, '.waymark', 'memory.md'), 'x');
   for (const d of ['.engram', '.agents/skills/s', '.claude/skills/s']) { fs.mkdirSync(path.join(repo, d), { recursive: true }); fs.writeFileSync(path.join(repo, d, 'f'), 'x'); }
   fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), '{}');
-  assert.deepEqual(spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: repo, encoding: 'utf8' }).stdout.trim().split('\n').sort(), ['?? .claude/settings.json'], 'git never sees the agents\' local folders; the rest of .claude/ stays the project\'s');
+  assert.deepEqual(spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: repo, encoding: 'utf8' }).stdout.trim().split('\n').sort(), ['?? .claude/settings.json', '?? .gitignore'], 'git never sees the agents\' local folders; the rest of .claude/ stays the project\'s');
   const other = tmpRepo('exclude-own');
   const own = 'node_modules/\n/.engram'; // the project\'s own, committed, with no final newline
   fs.writeFileSync(path.join(other, '.gitignore'), own);
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.gitignore'], { cwd: other });
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'ignore'], { cwd: other });
   ensureLocal(projectHome(other));
-  assert.equal(fs.readFileSync(path.join(other, '.gitignore'), 'utf8'), own, 'the versioned .gitignore stays byte for byte as it was');
-  assert.equal(spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: other, encoding: 'utf8' }).stdout.trim(), '', 'nothing of Waymark\'s is a change of the repo');
+  assert.equal(fs.readFileSync(path.join(other, '.gitignore'), 'utf8'), `${own}\n# Waymark: project memory, local only\n.waymark/\n`, 'the project\'s own lines stay byte for byte');
   assert.deepEqual(['# Waymark: project memory, local only', '.waymark/'].map((l) => excludeOf(other).includes(l)), [true, true]);
   assert.doesNotMatch(excludeOf(other), /^\.engram\/$/m, 'a line the project\'s own .gitignore already has is not repeated');
 });
 
-test('ensureLocal: a CSS/HTML task in a repo with a versioned .gitignore changes only the task\'s files; outside git nothing is written', () => {
+test('ensureLocal: a CSS/HTML task in a repo with a versioned .gitignore changes the task\'s files and its own line; outside git the line waits for git', () => {
   const repo = tmpRepo('exclude-css');
   fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n');
   fs.mkdirSync(path.join(repo, 'src')); fs.writeFileSync(path.join(repo, 'src', 'a.css'), 'a { width: 28px }'); fs.writeFileSync(path.join(repo, 'src', 'a.html'), '<a></a>');
@@ -783,11 +781,11 @@ test('ensureLocal: a CSS/HTML task in a repo with a versioned .gitignore changes
   g('add', '-A'); g('commit', '-q', '-m', 'base');
   ensureLocal(projectHome(repo));
   fs.writeFileSync(path.join(repo, 'src', 'a.css'), 'a { width: 40px }');
-  assert.equal(g('status', '--porcelain', '-uall').stdout.trim(), 'M src/a.css', 'git sees the task\'s CSS and nothing of Waymark\'s');
+  assert.equal(g('status', '--porcelain', '-uall').stdout.trim(), 'M .gitignore\n M src/a.css', 'git sees the task\'s CSS and the one line');
   const nogit = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-nogit-'));
   try {
     assert.equal(ensureLocal({ dir: path.join(nogit, '.waymark'), root: nogit }), false, 'no git, no ignore to write yet');
-    assert.deepEqual(fs.readdirSync(nogit).sort(), ['.waymark'], 'and no .gitignore created in the user\'s folder');
+    assert.deepEqual(fs.readdirSync(nogit).sort(), ['.gitignore', '.waymark']);
   } finally { fs.rmSync(nogit, { recursive: true, force: true }); }
 });
 
@@ -800,8 +798,8 @@ test('quota: a model with no pairs of its own gets an uncalibrated estimate from
   fs.appendFileSync(pairsFile(), JSON.stringify({ model: 'claude-tiny-1', pct: 1, total: 100000 }) + '\n');
   assert.deepEqual(estimate({ total: 3000000 }, 'claude-tiny-2'), { pct: 30, by: 'family:claude-tiny-1' }, 'the version before of its own line, not the mean of every model of the brand');
   assert.deepEqual(estimate({ total: 3000000 }, 'gpt-other'), { pct: null, by: 'none' }, 'another family borrows nothing');
-  const line = summaryLine('x', { steps: { Decision: true }, score: '1/1', tokens: 3e6, quotaPct: 3, quotaBy: 'family:claude-big-9', model: 'claude-small-9' });
-  assert.match(line, /≈ 3% de la cuota \(estimado con tus medidas de claude-big-9; de claude-small-9 aún no hay\) · ¿qué % marcó tu cuota/);
+  const line = notice('x', { steps: { Decision: true }, score: '1/1', tokens: 3e6, quotaPct: 3, quotaBy: 'family:claude-big-9', model: 'claude-small-9' });
+  assert.match(line, /cerca del 3 % de tu ventana de 5 h \(estimado\)\n[^\n]*la cuota marcó 3 %/); assert.doesNotMatch(line, /claude-/, 'no model name (2.0.25)');
 });
 
 test('workspace: the card of a project shows the other projects of its workspace (open ▶ and the last closed); a generic parent is no workspace', () => {
@@ -918,7 +916,7 @@ test('stop hook: with memory in the project, the record and tasks.md go to <proj
   fs.writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const id = `${new Date().toLocaleDateString('sv')} · T1`;
   const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: transcript, cwd: repo, session_id: 's-step2', last_assistant_message: cierre(id) }), env: { ...process.env, WAYMARK_HOME: home }, encoding: 'utf8' });
-  assert.match(JSON.parse(r.stdout).systemMessage, /· 10\/10 · /);
+  assert.match(JSON.parse(r.stdout).systemMessage, /· completa\n/);
   const recs = readRecords(path.join(repo, '.waymark', 'provenance.jsonl'));
   assert.equal(recs.length, 1);
   assert.deepEqual(recs[0].files, [FILE], 'the memory edit is not a project change');
@@ -929,7 +927,7 @@ test('stop hook: with memory in the project, the record and tasks.md go to <proj
   const r2 = spawnSync(process.execPath, [path.join(SCRIPTS, 'stop-hook.mjs')], { input: JSON.stringify({ transcript_path: transcript, cwd: bare, session_id: 's-step2b', last_assistant_message: cierre(id) }), env: { ...process.env, WAYMARK_HOME: home }, encoding: 'utf8' });
   assert.ok(r2.stdout);
   assert.equal(readRecords(path.join(bare, '.waymark', 'provenance.jsonl')).length, 1);
-  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: bare, encoding: 'utf8' }).stdout.trim(), '', 'git does not see .waymark/: .git/info/exclude keeps it out and nothing versioned is written');
+  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: bare, encoding: 'utf8' }).stdout.trim(), '?? .gitignore', 'git does not see .waymark/, only its line');
   const logOnly = tmpRepo('mig-log');
   fs.mkdirSync(path.join(logOnly, '.waymark'));
   fs.writeFileSync(path.join(logOnly, '.waymark', 'provenance.jsonl'), '{}\n');
@@ -1020,7 +1018,7 @@ test('session hook: new location points to tasks.md; the bridge says old locatio
   fs.mkdirSync(path.join(repo, '.waymark'));
   fs.writeFileSync(path.join(repo, '.waymark', 'memory.md'), '# P\n\n## Work in progress\n- ▶ C\n');
   assert.match(run(repo), /Project memory: .*\.waymark\/memory\.md \(read; full file there\) and tasks\.md next to it \(where the work stands\)\. W = node "[^"]+waymark\.mjs"\.[\s\S]*- ▶ C/);
-  assert.match(run(tmpRepo('fresh')), /Project memory: none .* Create .*\.waymark\/memory\.md/);
+  assert.match(run(tmpRepo('fresh')), /Project memory: none .* It goes in .*\.waymark\/memory\.md: the hook makes it/);
 });
 
 // ---- Step 3 (docs/adr/0008): the hooks are the chain; the rest is waymark.mjs; one adapter per agent ----
@@ -1055,7 +1053,7 @@ test('session hook: one pointer to waymark check when the last check is older th
   temps.push(own);
   const env = { ...process.env, WAYMARK_HOME: own };
   const run = () => JSON.parse(spawnSync(process.execPath, [path.join(SCRIPTS, 'session-hook.mjs')], { input: JSON.stringify({ cwd: tmpRepo('pointer') }), env, encoding: 'utf8' }).stdout).hookSpecificOutput.additionalContext;
-  assert.match(run(), /Waymark check \(last run: never\): before the task, run node ".*waymark\.mjs" check/);
+  assert.match(run(), /Waymark check \(last run: never\): do not run it now\. .*on a yes run node ".*waymark\.mjs" check/);
   assert.doesNotMatch(run(), /Waymark check/, 'once a week');
   fs.writeFileSync(path.join(own, '.check.json'), JSON.stringify({ checkedAt: Date.now() - 9 * 86400000, pointedAt: Date.now() - 8 * 86400000 }));
   assert.match(run(), /Waymark check \(last run: 9 days ago\)/);
@@ -1094,21 +1092,21 @@ test('waymark check: skills never indexed or changed since the last sync, framew
   assert.equal(newer('1.9.9', '2.0.0'), false);
 });
 
-test('install-hooks: four entries added after the others, idempotent, old path/matcher updated, duplicates dropped', async () => {
+test('install-hooks: its entries added after the others, idempotent, old path/matcher updated, duplicates dropped', async () => {
   const { planHooks } = await import(`file://${SCRIPTS}/install-hooks.mjs`);
   const theirs = { type: 'command', command: 'node other-framework.js' };
   const first = planHooks({ model: 'x', hooks: { Stop: [{ hooks: [theirs] }] } }, { scripts: '/s/waymark/scripts' });
-  assert.equal(first.steps.length, 4);
+  assert.equal(first.steps.length, 5, 'the four links and the one that cuts outputs (docs/adr/0102)');
   assert.equal(first.settings.model, 'x', 'other keys kept');
   assert.deepEqual(first.settings.hooks.Stop.map((e) => e.hooks[0].command), ['node other-framework.js', 'node "/s/waymark/scripts/hook-run.cjs" "/s/waymark/scripts/stop-hook.mjs"'], 'after the existing hooks');
-  assert.equal(first.settings.hooks.PreToolUse[0].matcher, 'Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|mcp__engram__mem_save|mcp__engram__mem_update');
+  assert.equal(first.settings.hooks.PreToolUse[0].matcher, 'Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|AskUserQuestion|mcp__engram__mem_save|mcp__engram__mem_update');
   assert.deepEqual(planHooks(first.settings, { scripts: '/s/waymark/scripts' }).steps, [], 'idempotent');
   const old = { hooks: {
     PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "C:\\old\\waymark\\scripts\\tool-hook.mjs"' }] }],
     UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node "/s/waymark/scripts/rule0-hook.mjs"' }] }, { hooks: [{ type: 'command', command: 'node "/x/waymark/scripts/rule0-hook.mjs"' }, theirs] }],
   } };
   const second = planHooks(old, { scripts: '/s/waymark/scripts' });
-  assert.deepEqual(second.settings.hooks.PreToolUse, [{ matcher: 'Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|mcp__engram__mem_save|mcp__engram__mem_update', hooks: [{ type: 'command', command: 'node "/s/waymark/scripts/hook-run.cjs" "/s/waymark/scripts/tool-hook.mjs"' }] }]);
+  assert.deepEqual(second.settings.hooks.PreToolUse, [{ matcher: 'Bash|PowerShell|Edit|Write|NotebookEdit|Read|Skill|AskUserQuestion|mcp__engram__mem_save|mcp__engram__mem_update', hooks: [{ type: 'command', command: 'node "/s/waymark/scripts/hook-run.cjs" "/s/waymark/scripts/tool-hook.mjs"' }] }]);
   assert.deepEqual(second.settings.hooks.UserPromptSubmit.map((e) => e.hooks.map((h) => h.command)), [['node "/s/waymark/scripts/hook-run.cjs" "/s/waymark/scripts/rule0-hook.mjs"'], ['node other-framework.js']], 'the duplicate goes, the other hook stays');
   assert.ok(second.steps.some((s) => /remove duplicate UserPromptSubmit/.test(s)));
   assert.equal(old.hooks.PreToolUse[0].matcher, 'Bash|PowerShell', 'the input is not mutated');
@@ -1127,12 +1125,12 @@ test('adapter: the hooks answer through the agent module; the gate no longer pol
   assert.equal(claude.call({ tool_name: 'Grep', tool_input: {} }), null);
   assert.deepEqual(claude.out.deny('no'), { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no' } });
   assert.deepEqual(claude.out.block('r'), { decision: 'block', reason: 'r' });
-  const fake = { ...claude, read: () => [prompt('cambia el título'), say('Waymark → L1 · dept-frontend · skills: ninguna')] };
+  const fake = { ...claude, read: () => [prompt('cambia el título'), say('Waymark → L2 · dept-frontend · skills: ninguna')] };
   assert.equal(gate({ tool_name: 'Bash', tool_input: { command: 'node -e "console.log(`${1}`.match(/\\d/))"' } }, fake), null, 'no fragile-command check any more');
   assert.equal(gate({ tool_name: 'Bash', tool_input: { command: 'git stash' } }, fake), null);
   const { advice } = await import(`file://${SCRIPTS}/tool-hook.mjs`);
   assert.equal(gate({ tool_name: 'Edit', tool_input: { file_path: FILE }, session_id: `s-${Math.random()}` }, fake), null, 'nothing decided is no permission: never stopped');
-  assert.match(advice({ tool_name: 'Edit', tool_input: { file_path: FILE }, session_id: `s-${Math.random()}` }, fake), /this L1 task is changing files/);
+  assert.match(advice({ tool_name: 'Edit', tool_input: { file_path: FILE }, session_id: `s-${Math.random()}` }, fake), /this L2 task is changing files/);
   assert.equal(gate({ tool_name: 'Edit', tool_input: { file_path: path.join(os.homedir(), '.waymark', 'x.md') } }, fake), null, 'memory files exempt');
 });
 
@@ -1291,18 +1289,17 @@ test('3c (T2l): no browser step — a UI change passes with no browser attempt a
   assert.ok(cierreGaps(turn(), close('\nReview: omitido (usuario: "code-review")'), undefined, undefined, { ids, decisions: reviewOffered, cwd: dir }).findings.some((f) => /Review: skip quoted/.test(f)), 'a fragment of the accepted option is not a skip');
 });
 
-test('3c: the end-of-turn line asks the real quota % while the model has fewer than 3 pairs', () => {
+test('3c: the notice asks once per model, in words, how much the quota marked, while the model has fewer than 3 pairs', () => {
   const base = { steps: { Decision: true }, score: '1/1', tokens: 1e6, quotaPct: 0.7 };
-  assert.match(summaryLine('2026-10-03 · T9', { ...base, quotaBy: 'default' }), /¿qué % marcó tu cuota en esta tarea\? node ".*calibrate\.mjs" "2026-10-03 · T9" <pct>/);
-  assert.match(summaryLine('x', { ...base, quotaBy: 'pairs:2' }), /marcó tu cuota/);
-  assert.ok(!/marcó tu cuota/.test(summaryLine('x', { ...base, quotaBy: 'pairs:3' })));
-  assert.ok(!/marcó tu cuota/.test(summaryLine('x', { ...base, quotaBy: 'fit:4' })));
-  assert.ok(!/marcó tu cuota/.test(summaryLine('x', { ...base, quotaPct: null, quotaBy: null })));
-  const none = summaryLine('x', { ...base, quotaPct: null, quotaBy: 'none' });
-  assert.match(none, /1.00M tokens · ¿qué % marcó tu cuota/, 'a model without pairs: tokens only, and the % is asked');
+  const asks = /dime una vez cuánto marcó: «la cuota marcó 3 %»/;
+  assert.match(notice('2026-10-03 · T9', { ...base, model: 'q-a', quotaBy: 'default' }), asks); assert.doesNotMatch(notice('x', { ...base, model: 'q-a', quotaBy: 'default' }), asks, 'once per model');
+  assert.match(notice('x', { ...base, model: 'q-b', quotaBy: 'pairs:2' }), asks);
+  for (const quotaBy of ['pairs:3', 'fit:4', null]) assert.doesNotMatch(notice('x', { ...base, model: 'q-c', quotaBy }), asks);
+  const none = notice('x', { ...base, model: 'q-d', quotaPct: null, quotaBy: 'none' });
+  assert.match(none, /1,00 M tokens\n[^\n]*la cuota marcó/, 'a model without pairs: tokens only, and the % is asked');
   assert.ok(!/≈|5 h/.test(none));
-  assert.doesNotMatch(summaryLine('x', { ...base, quotaPct: null, quotaBy: 'none' }, 0, { ask: false }), /marcó tu cuota/, 'a Claude session the status line watches is measured, never asked');
-  assert.match(summaryLine('x', { ...base, quotaPct: 0, quotaBy: 'measured' }), /1.00M tokens <1% de la cuota \(medido\)$/);
+  assert.doesNotMatch(notice('x', { ...base, model: 'q-e', quotaPct: null, quotaBy: 'none' }, 0, { ask: false }), asks, 'a Claude session the status line watches is measured, never asked');
+  assert.match(notice('x', { ...base, quotaPct: 0, quotaBy: 'measured' }), /1,00 M tokens · menos del 1 % de tu ventana de 5 h \(medido\)$/);
 });
 
 test('3c: open.json records the agent, and tasks.md shows where the turn started', () => {
@@ -1607,8 +1604,7 @@ test('3e-1 testigo gate: the agent\'s failing gate blocks once; "no comprobado (
   assert.ok(g.missing.some((m) => /the gate after the last code change failed \(npx tsc --noEmit\): fix it/.test(m)));
   assert.deepEqual([g.observed.gate.by, g.observed.gate.ok], ['agent', false]);
   assert.ok(g.findings.some((f) => /a command after the last change failed: npx vitest run$/.test(f)), 'other failures stay findings; the judged gate is not repeated');
-  assert.equal(checkCierre(turn, `${cierre(id)}\nno comprobado (falla en un archivo que esta tarea no tocó)`, undefined, undefined, { ...ctxFor(cwd), blocked: true }), null);
-  assert.ok(checkCierre(turn, `${cierre(id)}\nno comprobado (falla en un archivo que esta tarea no tocó)`, undefined, undefined, ctxFor(cwd)), 'before the block it does not cancel it');
+  assert.equal(checkCierre(turn, `${cierre(id)}\nno comprobado (falla en un archivo que esta tarea no tocó)`, undefined, undefined, ctxFor(cwd)), null, 'said with its reason: nothing left open (2.0.25: no block to wait for)');
 });
 
 test('3e-1 testigo gate: with no gate after the last code change, the repo typecheck the hook re-runs decides', () => {
@@ -1654,8 +1650,7 @@ test('3e-1 testigo secrets: strong formats only, where and kind but never the va
   const msg = checkCierre(l2(), cierre(id), undefined, undefined, ctx) || '';
   assert.match(msg, /a secret-like value in src\/a\.ts \(GitHub token\): remove it/);
   assert.ok(!msg.includes(FAKE.gh), 'never the value');
-  assert.equal(checkCierre(l2(), `${cierre(id)}\nSecretos: no (token falso del fixture de maskSecrets)`, undefined, undefined, { ...ctx, blocked: true }), null);
-  assert.match(checkCierre(l2(), `${cierre(id)}\nSecretos: no (no hay valores sensibles)`, undefined, undefined, ctx) || '', /secret-like value/, '3e-1 test: a preventive line never cancels a real block');
+  assert.equal(checkCierre(l2(), `${cierre(id)}\nSecretos: no (token falso del fixture de maskSecrets)`, undefined, undefined, ctx), null, 'said, with why: ⚠ and the record keeps the reason');
   const saved = l2([call('mcp__engram__mem_save', { title: 'deploy', content: `key ${FAKE.aws}` })]);
   assert.match(checkCierre(saved, cierre(id), undefined, undefined, ctxFor(cwd)) || '', /mem_save \(AWS access key\)/);
   const turn = currentTurn([prompt(`usa ${FAKE.slack} para el bot`), ...l2Lines.slice(1)]);
@@ -2441,8 +2436,8 @@ test('incidents by window: a suggested rule counts only the failures within the 
 
 test('new session notice: past 200k tokens of context the end-of-turn line says the next task goes in a new session', () => {
   const ev = { steps: { Decision: true }, score: '1/1', tokens: 1000000, quotaPct: null };
-  assert.match(summaryLine('2026-10-05 · T2', ev, 420000), /· contexto ~420k: la próxima tarea, en una sesión nueva \(la tarjeta la retoma\)/);
-  assert.doesNotMatch(summaryLine('2026-10-05 · T2', ev, 90000), /sesión nueva/);
+  assert.match(notice('2026-10-05 · T2', ev, 420000), /Contexto {3}420k · la próxima tarea, mejor en una sesión nueva/);
+  assert.doesNotMatch(notice('2026-10-05 · T2', ev, 90000), /sesión nueva/);
 });
 
 // ---- across agents: notes that travel, the trailer's ID, pack at every level, review everywhere ----
@@ -2489,14 +2484,14 @@ test('commit trailer: a follow-up ID whose task shares no staged file is denied 
   assert.equal(checkTrailer('git status --short', repo), null);
 });
 
-test('Recordar at every level: an L1 change without pack (or mem_search) is blocked; with pack it passes', () => {
+test('Recordar at every level: with the pack it passes; without it there is no mark (2.0.25)', () => {
   const { cwd } = fresh();
   const ids = taskIds(cwd);
   const lines = (withPack) => [prompt('cambia el texto del botón'), say('Waymark → L1 · dept-frontend'), call('Skill', { skill: 'dept-frontend' }), PROC('dept-frontend'), ...(withPack ? [PACK()] : []),
     ...askWithId('q1', '¿Texto?', ['Enviar', 'Otra'], 'Enviar'), call('Edit', { file_path: FILE }), call('Bash', { command: 'npx tsc --noEmit' })];
   const judge = (l) => cierreGaps(currentTurn(l), cierre(ids.next), undefined, undefined, { ids, decisions: decisionsIn(l), taskTools: sessionTools(l) });
   const without = judge(lines(false));
-  assert.ok(without.missing.some((m) => /^the project memory was neither handed nor searched before the first change/.test(m)), JSON.stringify(without.missing));
+  assert.equal(without.steps.find((s) => s.id === 'memory').applies, false);
   assert.equal(judge(lines(true)).steps.find((s) => s.id === 'memory').pass, true);
 });
 
@@ -2656,10 +2651,10 @@ test('Recordar by the hook, end to end: OpenCode and Gemini get the pack with th
   assert.match(cx.hookSpecificOutput.additionalContext, /b\.ts: no earlier task or commit/);
 });
 
-test('install-hooks: Gemini also gets AfterTool (the pack with the result); Claude Code and Codex keep their four hooks', async () => {
+test('install-hooks: Gemini also gets AfterTool (the pack with the result); Codex keeps its four, and Claude Code adds only the one that cuts outputs', async () => {
   const { planHooks } = await import(`file://${SCRIPTS}/install-hooks.mjs`);
   assert.deepEqual(Object.keys(planHooks({}, { agent: 'gemini', scripts: '/s' }).settings.hooks), ['SessionStart', 'BeforeAgent', 'BeforeTool', 'AfterAgent', 'AfterTool']);
-  assert.deepEqual(Object.keys(planHooks({}, { agent: 'claude', scripts: '/s' }).settings.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop']);
+  assert.deepEqual(Object.keys(planHooks({}, { agent: 'claude', scripts: '/s' }).settings.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop', 'PostToolUse']);
   assert.match(JSON.stringify(planHooks({}, { agent: 'gemini', scripts: '/s' }).settings.hooks.AfterTool), /tool-hook\.mjs\\" --agent gemini.*run_shell_command\|write_file\|replace|run_shell_command\|write_file\|replace.*tool-hook\.mjs/);
 });
 
@@ -2789,46 +2784,41 @@ test('re-close 11.1: an L2 that changes files outside the repo (a reinstall) say
   assert.equal(local('Copy-Item -Recurse skills\\waymark C:\\Users\\x\\.agents\\skills\\'), true, 'counter-example: an absolute path outside the repo');
 });
 
-test('context brake: a message to a session at 300k is stopped before the model once, kept for the next session, and brought by its card', async () => {
+test('context brake: a message to a session at 300k is told once per step that a new session is cheaper, and is never stopped', async () => {
   const { brake, BRAKE_TOKENS, BRAKE_STEP } = await import(`file://${SCRIPTS}/rule0-hook.mjs`);
-  const { heldPrompt } = await import(`file://${SCRIPTS}/session-hook.mjs`);
   const claude = await import(`file://${SCRIPTS}/agents/claude.mjs`), codex = await import(`file://${SCRIPTS}/agents/codex.mjs`);
   const repo = memRepo('brake'), state = path.join(home, `brake-${n}.json`);
   const hook = (session, prompt = 'agrega un buscador al FAQ') => ({ cwd: repo, session_id: session, prompt });
   assert.equal(BRAKE_TOKENS, 300000);
-  assert.equal(brake(hook('s1'), claude, { context: 299999 }, state), null, 'a session below 300k is never braked');
+  assert.equal(brake(hook('s1'), claude, { context: 289999 }, state), null, 'a session that the task will not take past 300k is not told');
   const held = brake(hook('s1'), claude, { context: 300000 }, state);
-  assert.equal(held.block.decision, 'block');
-  assert.match(held.block.reason, /~300k tokens[\s\S]*Open a new session[\s\S]*Send it again here to continue/);
-  assert.equal(heldPrompt(projectHome(repo)), 'agrega un buscador al FAQ', 'the new session\'s card brings it');
-  assert.equal(heldPrompt(projectHome(repo)), '', 'brought once, then cleared');
-  assert.equal(brake(hook('s5', 'otra cosa'), claude, { context: 300000 }, state).block.decision, 'block');
+  assert.equal(held.block, undefined, '2.0.25: a message is never stopped');
+  assert.match(held.line, /~300k tokens[\s\S]*a new session is cheaper/);
+  assert.match(brake(hook('s5', 'otra cosa'), claude, { context: 300000 }, state).line, /^ Context: /);
   assert.equal(brake(hook('s1', 'sigo aquí'), claude, { context: 310000 }, state), null);
-  assert.match(fs.readFileSync(path.join(projectHome(repo).dir, 'next-prompt.md'), 'utf8'), /otra cosa/, 'another braked session continuing never removes s5\'s held message');
   assert.equal(brake(hook('s5', 'otra cosa'), claude, { context: 310000 }, state), null, 'once per step: resent, it continues');
-  assert.equal(heldPrompt(projectHome(repo)), '', 'resent here: the held copy is gone, no new session gets it');
   // the session keeps growing: every BRAKE_STEP (100k) past the threshold brakes once more
   assert.equal(BRAKE_STEP, 100000);
   assert.equal(brake(hook('s5', 'sigo'), claude, { context: 399999 }, state), null, 'still in the 300k step');
   const again = brake(hook('s5', 'sigo'), claude, { context: 400000 }, state);
-  assert.match(again.block.reason, /~400k tokens[\s\S]*Open a new session/, '400k: a new step brakes again');
+  assert.match(again.line, /~400k tokens[\s\S]*a new session is cheaper/, '400k: a new step brakes again');
   assert.equal(brake(hook('s5', 'sigo'), claude, { context: 410000 }, state), null, 'resent in the 400k step: it continues');
-  assert.equal(brake(hook('s5', 'más'), claude, { context: 520000 }, state).block.decision, 'block', 'and again at 500k');
+  assert.match(brake(hook('s5', 'más'), claude, { context: 520000 }, state).line, /^ Context: /, 'and again at 500k');
   fs.writeFileSync(state, JSON.stringify({ old: Date.now() }));
   assert.equal(brake(hook('old', 'sigo'), claude, { context: 350000 }, state), null, 'a session braked before steps existed is in its 300k step');
-  assert.equal(brake(hook('old', 'sigo'), claude, { context: 400000 }, state).block.decision, 'block');
+  assert.match(brake(hook('old', 'sigo'), claude, { context: 400000 }, state).line, /^ Context: /);
   // idle brake: the cache expired, so resuming re-writes the whole context; braked once per idle stretch
   const t0 = Date.parse('2026-10-12T10:00:00Z'), H = 3600000;
   assert.equal(brake(hook('s7'), claude, { context: 90000, lastAt: t0 }, state, t0 + 5 * H), null, 'under 100k: never braked for idleness');
   assert.equal(brake(hook('s7'), claude, { context: 150000, lastAt: t0 }, state, t0 + 30 * 60000), null, 'under an hour idle: the cache still holds');
   const idle = brake(hook('s7', 'sigo'), claude, { context: 150000, lastAt: t0 }, state, t0 + 2 * H);
-  assert.match(idle.block.reason, /~150k tokens of context and was idle 2 h: its cache expired[\s\S]*Open a new session/);
+  assert.match(idle.line, /~150k tokens of context and was idle 2 h: its cache expired[\s\S]*a new session is cheaper/);
   assert.equal(brake(hook('s7', 'sigo'), claude, { context: 150000, lastAt: t0 }, state, t0 + 2 * H + 60000), null, 'resent in the same idle stretch: it continues');
-  assert.equal(brake(hook('s7', 'más tarde'), claude, { context: 160000, lastAt: t0 + 3 * H }, state, t0 + 5 * H).block.decision, 'block', 'a new idle stretch brakes again, even after the size brake or an earlier one');
+  assert.match(brake(hook('s7', 'más tarde'), claude, { context: 160000, lastAt: t0 + 3 * H }, state, t0 + 5 * H).line, /^ Context: /, 'a new idle stretch brakes again, even after the size brake or an earlier one');
   assert.match(brake(hook('s8'), { out: {} }, { context: 150000, lastAt: t0 }, state, t0 + 2 * H).line, /idle 2 h: its cache expired/, 'an agent that cannot stop a prompt gets one line');
-  assert.equal(brake(hook('s2'), codex, { context: 300000 }, state).block.decision, 'block', 'Codex 0.160 takes the same shape');
+  assert.match(brake(hook('s2'), codex, { context: 300000 }, state).line, /^ Context: /, 'Codex 0.160 takes the same shape');
   const gemini = await import(`file://${SCRIPTS}/agents/gemini.mjs`);
-  assert.equal(brake(hook('s3'), gemini, { context: 300000 }, state).block.decision, 'deny', 'Gemini CLI BeforeAgent denies');
+  assert.match(brake(hook('s3'), gemini, { context: 300000 }, state).line, /^ Context: /, 'Gemini CLI BeforeAgent denies');
   assert.match(brake(hook('s4'), { out: {} }, { context: 300000 }, state).line, /~300k tokens[\s\S]*a new session is cheaper/, 'an agent that cannot stop a prompt gets one line');
 });
 
@@ -2851,16 +2841,16 @@ test('context brake: a task in progress is never held (past 500k the agent is to
   // closed but not done: parcial or bloqueado does not shield the session
   clearTaskStart('big');
   close('2026-10-15 · T1', 'parcial (falta el deploy)');
-  assert.equal(brake(hook('big'), claude, { context: 650000 }, state).block.decision, 'block', 'Resultado parcial: the task closed, the size brake fires');
+  assert.match(brake(hook('big'), claude, { context: 650000 }, state).line, /^ Context: /, 'Resultado parcial: the task closed, the size brake fires');
   close('2026-10-15 · T1a', 'bloqueado (espera el merge)');
-  assert.equal(brake(hook('big', 'otro mensaje'), claude, { context: 700000, lastAt: t0 }, state, t0 + 2 * H).block.decision, 'block', 'Resultado bloqueado: the same');
+  assert.match(brake(hook('big', 'otro mensaje'), claude, { context: 700000, lastAt: t0 }, state, t0 + 2 * H).line, /^ Context: /, 'Resultado bloqueado: the same');
   // closed hecho: the next message brakes once, as before
   close('2026-10-15 · T1b', 'hecho');
-  assert.equal(brake(hook('big', 'otra tarea'), claude, { context: 800000 }, state).block.decision, 'block', 'the task closed hecho: the size brake fires');
+  assert.match(brake(hook('big', 'otra tarea'), claude, { context: 800000 }, state).line, /^ Context: /, 'the task closed hecho: the size brake fires');
   assert.equal(brake(hook('big', 'otra tarea'), claude, { context: 800000 }, state), null, 'resent: it continues');
   // another session's open task does not shield this one
   markTaskStart('other');
-  assert.equal(brake(hook('fresh'), claude, { context: 300000 }, state).block.decision, 'block', 'only this session\'s task counts');
+  assert.match(brake(hook('fresh'), claude, { context: 300000 }, state).line, /^ Context: /, 'only this session\'s task counts');
 });
 
 test('session state skips the synthetic response a usage limit leaves: the context and time stay the last real response\'s', async () => {
@@ -2908,6 +2898,11 @@ test('one real copy per shared skill: .agents/skills holds it, Claude Code gets 
   assert.ok(linked('flujo-add-section'));
   assert.equal(read('.claude/skills', 'flujo-add-section'), 'by codex', 'Claude Code reads the one real file through the link');
   assert.deepEqual(linkProjectSkills(root, { claude: true, backup }), [], 'linked: nothing to do');
+  // 2.0.25: a skills folder that is itself a link (a shared folder, another repository) is never emptied through it
+  const shared = path.join(root, '..', `${path.basename(root)}-shared`), other = path.join(root, '..', `${path.basename(root)}-other`); temps.push(shared, other);
+  fs.mkdirSync(path.join(shared, 'mine'), { recursive: true }); fs.writeFileSync(path.join(shared, 'mine', 'SKILL.md'), 'x'); fs.mkdirSync(path.join(other, '.claude'), { recursive: true });
+  fs.symlinkSync(path.resolve(shared), path.join(other, '.claude', 'skills'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.deepEqual(linkProjectSkills(other, { claude: true, backup }), []); assert.equal(fs.lstatSync(path.join(shared, 'mine')).isSymbolicLink(), false); assert.ok(!fs.existsSync(path.join(other, '.agents')));
   // an old copy (ADR 0016's mirror) with newer content from Claude: its content wins, the older folder is kept aside
   fs.rmSync(path.join(root, '.claude/skills/flujo-add-section'), { recursive: false, force: true });
   put('.claude/skills', 'flujo-add-section', 'improved by claude', new Date('2026-10-06T12:00:00Z'));
@@ -3036,13 +3031,13 @@ test('quota: a measured % is shown as measured, is not asked, and a clean one be
   const gaps = { steps: [{ label: 'Decision', applies: true, pass: true }] };
   const ev = evaluate(gaps, { total: 2930000 }, 'claude-measured-1', { pct: 3.5, shared: false });
   assert.deepEqual([ev.quotaPct, ev.quotaBy], [3.5, 'measured']);
-  const line = summaryLine('2026-10-12 · T1', ev);
-  assert.match(line, /2\.93M tokens ≈ 3\.5% de la cuota \(medido\)/);
-  assert.doesNotMatch(line, /marcó tu cuota/, 'measured: nothing to ask');
-  const shared = summaryLine('x', evaluate(gaps, { total: 2930000 }, 'claude-measured-1', { pct: 7, shared: true }));
-  assert.match(shared, /≈ 7% de la cuota \(medido, con otra sesión activa\)/);
-  assert.doesNotMatch(shared, /marcó tu cuota/);
-  assert.match(summaryLine('x', evaluate(gaps, { total: 50000 }, 'claude-measured-1', { pct: 0, shared: false })), /<1% de la cuota \(medido\)/);
+  const line = notice('2026-10-12 · T1', ev);
+  assert.match(line, /2,93 M tokens · el 3,5 % de tu ventana de 5 h \(medido\)/);
+  assert.doesNotMatch(line, /la cuota marcó/, 'measured: nothing to ask');
+  const shared = notice('x', evaluate(gaps, { total: 2930000 }, 'claude-measured-1', { pct: 7, shared: true }));
+  assert.match(shared, /el 7 % de tu ventana de 5 h \(medido, con otra sesión activa\)/);
+  assert.doesNotMatch(shared, /la cuota marcó/);
+  assert.match(notice('x', evaluate(gaps, { total: 50000 }, 'claude-measured-1', { pct: 0, shared: false })), /menos del 1 % de tu ventana de 5 h \(medido\)/);
   appendPair({ task: '2026-10-12 · T1', project: 'p', model: 'claude-measured-1', agent: 'claude', pct: 3.5, total: 2930000, by: 'measured' });
   assert.deepEqual(readPairs('claude-measured-1').map((p) => [p.pct, p.by]), [[3.5, 'measured']]);
 });
@@ -3269,4 +3264,22 @@ test('held message (review of level 3): it is bounded at HELD_MAX_CHARS, and say
   assert.match(got, /5000 more characters were cut/);
   fs.writeFileSync(path.join(home2.dir, 'next-prompt.md'), `<!-- x -->\n${'y'.repeat(HELD_MAX_CHARS)}\n`);
   assert.equal(heldPrompt(home2), 'y'.repeat(HELD_MAX_CHARS), 'at the bound: whole');
+});
+
+test('what a turn changed by the shell and committed itself is still what it changed; a commit of what was there before, or brought from elsewhere, is not (2.0.25)', async () => {
+  const { saveSnapshot, turnChanged } = await import(`file://${SCRIPTS}/provenance.mjs`);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'waymark-git-')); temps.push(repo);
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' }), names = (s) => turnChanged(s, repo).map((p) => path.basename(p)).sort();
+  git('init', '-q'); for (const f of ['a.mjs', 'b.mjs', 'c.mjs']) fs.writeFileSync(path.join(repo, f), f);
+  git('add', '.'); git('commit', '-q', '-m', 'init');
+  fs.writeFileSync(path.join(repo, 'b.mjs'), 'dirty before the prompt');
+  saveSnapshot('committed', repo);
+  fs.writeFileSync(path.join(repo, 'a.mjs'), 'changed by sed'); fs.mkdirSync(path.join(repo, 'src')); git('mv', 'c.mjs', 'src/c.mjs');
+  git('add', '-A'); git('commit', '-q', '-m', 'work');
+  assert.deepEqual(names('committed'), ['a.mjs', 'c.mjs', 'c.mjs'], 'the moved file in both places; not b.mjs, which keeps the text it had');
+  // a branch switch, or commits made another day, move HEAD and are nobody's work of this turn
+  git('switch', '-q', '-c', 'other'); fs.writeFileSync(path.join(repo, 'd.mjs'), 'x'); git('add', '-A');
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'old', '--date=2026-01-01T00:00:00Z'], { cwd: repo, env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } });
+  git('switch', '-q', '-'); saveSnapshot('moved', repo); git('merge', '-q', '--ff-only', 'other');
+  assert.deepEqual(names('moved'), []);
 });

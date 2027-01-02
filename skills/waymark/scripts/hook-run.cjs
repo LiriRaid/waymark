@@ -6,7 +6,7 @@
 // can start it, and it does one thing: run the hook with a Node that can run it.
 //   - the active Node is new enough → the hook runs in this process (no second process per call);
 //   - else the first of: WAYMARK_NODE, the Node pinned by install-hooks (~/.waymark/node), the newest nvm version ≥ MIN
-//     (nvm for Windows, nvm for Unix) runs it, with the same stdin, stdout and exit code;
+//     (nvm for Windows, nvm for Unix), or Homebrew's runs it, with the same stdin, stdout and exit code;
 //   - else it says so in a message the agent shows, and exits 0: the hook did not run, and the user is told.
 'use strict';
 var fs = require('fs');
@@ -60,6 +60,11 @@ function findNode() {
       if (isFile(file)) return file;
     }
   }
+  var brews = process.env.HOMEBREW_PREFIX ? [process.env.HOMEBREW_PREFIX] : ['/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew'];
+  for (var b = 0; b < brews.length; b++) {
+    var own = path.join(brews[b], 'bin', exe);
+    if (isFile(own) && major(versionOf(own)) >= MIN) return own;
+  }
   return null;
 }
 
@@ -75,11 +80,47 @@ function logLatency() {
   } catch (e) { /* the hook's work matters more than its timing */ }
 }
 
+// A run over SLOW ms leaves where its time went in <WAYMARK_HOME>/slow.log: the programs it ran and the files it read or wrote, by name only, the slowest first
+// (docs/adr/0103). The wrappers add two clock reads to each call.
+var SLOW = Number(process.env.WAYMARK_SLOW_MS || 5000);
+var spent = {};
+function timed(object, key, nameOf) {
+  var original = object[key];
+  object[key] = function (a, b) {
+    var from = process.hrtime();
+    try { return original.apply(this, arguments); } finally {
+      var d = process.hrtime(from), what = nameOf(a, b), s = spent[what] || (spent[what] = [0, 0]);
+      s[0] += d[0] * 1000 + d[1] / 1e6; s[1]++;
+    }
+  };
+}
+function watch() {
+  var base = function (p) { return path.basename(String(p)); };
+  timed(cp, 'spawnSync', function (c, args) {
+    var name = base(c).replace(/\.exe$/i, ''), sub = name === 'git' && Array.isArray(args) ? args.filter(function (x) { return /^[a-z][a-z-]*$/.test(x); })[0] : '';
+    return name + (sub ? ' ' + sub : '');
+  });
+  timed(fs, 'readFileSync', function (p) { return 'read ' + base(p); });
+  ['writeFileSync', 'appendFileSync'].forEach(function (k) { timed(fs, k, function (p) { return 'write ' + base(p); }); });
+  require('module').syncBuiltinESMExports();
+}
+function logSlow() {
+  try {
+    var ms = Math.round(process.uptime() * 1000);
+    if (ms < SLOW) return;
+    var top = Object.keys(spent).sort(function (a, b) { return spent[b][0] - spent[a][0]; }).slice(0, 5).map(function (k) { return k + ' ' + Math.round(spent[k][0]) + ' ms x' + spent[k][1]; }).join(' · ');
+    var file = path.join(process.env.WAYMARK_HOME || path.join(os.homedir(), '.waymark'), 'slow.log');
+    if (isFile(file) && fs.statSync(file).size > 64 * 1024) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-200).join('\n') + '\n');
+    fs.appendFileSync(file, new Date().toISOString() + '\t' + path.basename(script).replace(/\.[cm]?js$/, '') + '\t' + ms + '\t' + top + '\n');
+  } catch (e) { /* the hook's work matters more than its timing */ }
+}
+
 if (!script) {
   tell('Waymark: hook-run.cjs was started with no hook script to run.');
   process.exit(0);
 } else if (major(active) >= MIN) {
-  process.on('exit', logLatency);
+  process.on('exit', function () { logSlow(); logLatency(); });
+  watch();
   process.argv.splice(1, 1); // the hook sees itself as the script: [node, <hook>, ...args], as when it is started directly
   import(url.pathToFileURL(path.resolve(script)).href).catch(function (e) {
     process.stderr.write('Waymark: ' + path.basename(script) + ' failed to load: ' + (e && e.stack || e) + '\n');

@@ -20,6 +20,7 @@ import { settingsFile, PLUGIN, PLUGINS, withoutOwn } from './install-hooks.mjs';
 import { removalSteps as kiroWorkspaceSteps } from './kiro-workspace.mjs';
 import { AGENTS, unknownAgents, stripWaymark } from './connect-agents.mjs';
 import { waymarkHome as HOME, slash } from './lib/paths.mjs';
+import { thumbnailOn } from './thumbnail.mjs';
 import { read as readText, readJson } from './lib/fs.mjs';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
@@ -81,8 +82,9 @@ export function planUninstall() {
     const text = read(file);
     if (text === null || !/<!-- waymark:(begin|pointer) -->/.test(text)) continue;
     const next = stripWaymark(text);
-    steps.push({ agent, file, what: 'remove the Waymark block (the rest of the file stays)', write: () => fs.writeFileSync(file, next) });
+    steps.push({ agent, file, rules: true, what: 'remove the Waymark block (the rest of the file stays)', write: () => fs.writeFileSync(file, next) });
   }
+  if (thumbnailOn()) steps.push({ run: [path.join(SCRIPTS, 'thumbnail.mjs'), '--off'], what: 'thumbnail off: its folder in Claude Code\'s skills goes' });
   const skillFit = readJson(path.join(HOME(), 'skill-fit.json'));
   if (Object.keys(skillFit?.skills || {}).length || Object.keys(skillFit?.plugins || {}).length) steps.push({ run: [path.join(SCRIPTS, 'skill-fit.mjs'), '--restore'], what: 'skill-fit --restore: the skills and plugins it hid come back' });
   const mcpFit = readJson(path.join(HOME(), 'mcp-fit.json'));

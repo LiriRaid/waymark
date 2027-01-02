@@ -22,7 +22,7 @@ export function eventsOf(a) {
   if (!a.adapter || !a.hooks) return Object.fromEntries(EVENTS.map((e) => [e, false]));
   if (a.hooks.format === 'plugin') return Object.fromEntries(EVENTS.map((e) => [e, true]));
   const extra = new Set(a.hooks.extra || []), listed = (e) => !a.hooks.events || e in a.hooks.events; // an `events` map names the events the agent has
-  return { SessionStart: listed('SessionStart'), UserPromptSubmit: listed('UserPromptSubmit'), PreToolUse: listed('PreToolUse'), PostToolUse: extra.has('PostToolUse') && listed('PostToolUse'), Stop: listed('Stop') };
+  return { SessionStart: listed('SessionStart'), UserPromptSubmit: listed('UserPromptSubmit'), PreToolUse: listed('PreToolUse'), PostToolUse: (extra.has('PostToolUse') || !!a.hooks.trims) && listed('PostToolUse'), Stop: listed('Stop') };
 }
 
 export async function agentMatrix() {
@@ -42,7 +42,7 @@ export async function agentMatrix() {
     rows.push({
       key: a.key, name: a.name || a.key, adapter: a.adapter || null, soon: a.soon || null, events: ev,
       cells: a.adapter ? {
-        stop: has(ev.Stop && out.block), gate: !(ev.PreToolUse && out.deny) ? 'advisory' : asks ? 'its own prompt' : 'choice window', brake: has(ev.UserPromptSubmit && out.blockPrompt), hand: ev.PreToolUse && preContext ? 'enforced' : ev.PostToolUse ? 'enforced' : 'advisory',
+        stop: has(ev.Stop && out.block), gate: !(ev.PreToolUse && out.deny) ? 'advisory' : asks ? 'its own prompt' : 'choice window', hand: ev.PreToolUse && preContext ? 'enforced' : ev.PostToolUse ? 'enforced' : 'advisory',
         guard: guarded(ev.PreToolUse && out.deny), reads: guarded(ev.PreToolUse && out.deny && readsGuarded), secrets: guarded(false),
       } : null,
     });
@@ -55,8 +55,8 @@ export function matrixMarkdown(rows) {
   const withHooks = rows.filter((r) => r.adapter), without = rows.filter((r) => !r.adapter);
   const t1 = ['| Agent | SessionStart | UserPromptSubmit | PreToolUse | PostToolUse | Stop |', '|---|---|---|---|---|---|',
     ...withHooks.map((r) => `| ${r.name} | ${EVENTS.map((e) => yes(r.events[e])).join(' | ')} |`)];
-  const t2 = ['| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result | Context brake |', '|---|---|---|---|---|---|---|---|',
-    ...withHooks.map((r) => `| ${r.name} | ${r.cells.stop} | ${r.cells.gate} | ${r.cells.hand} | ${r.cells.guard} | ${r.cells.reads} | ${r.cells.secrets} | ${r.cells.brake} |`)];
+  const t2 = ['| Agent | End-of-turn checks | A permission is asked in | Memory and procedures handed over | Sensitive paths: edits and shell | Sensitive paths: reads | Secret printed in a tool result |', '|---|---|---|---|---|---|---|',
+    ...withHooks.map((r) => `| ${r.name} | ${r.cells.stop} | ${r.cells.gate} | ${r.cells.hand} | ${r.cells.guard} | ${r.cells.reads} | ${r.cells.secrets} |`)];
   return [
     '**Hook events Waymark registers, per agent** (from `agents/agents.json`):', '', ...t1, '',
     '**What each agent enforces.** *enforced*: a hook runs and can stop a call that needs a permission (a sensitive path, a push) to ask the user, or hand the agent the text; the end-of-turn hook never stops a turn with an error (docs/adr/0067). *advisory*: the agent is told in its instructions and nothing blocks it. For what the guard protects, *prevent*: a hook before the tool refuses the call; *detect*: nothing refuses it, and the end-of-turn hook reads the transcript of the agent and records what got through in the record of the task, where it cannot be removed. No guarded action is left with neither.', '', ...t2, '',

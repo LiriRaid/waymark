@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { addNote, readNotes, noteSha, addAnchor, readAnchors, addLogLine, dropLogLines } from '../notes.mjs';
-import { signAnchor } from '../sign.mjs';
+import { signatureLine } from '../sign.mjs';
 import { norm } from '../lib/paths.mjs';
 import { sha } from '../lib/hash.mjs';
 import { ID } from './ids.mjs';
@@ -25,8 +25,24 @@ export const recordName = (r) => r.id || `Q ${String(r.session || '').slice(0, 8
 export const lineKey = (r) => (r.id ? closeKey(r) : `${r.kind || ''}|${r.session || ''}|${r.at || ''}`);
 
 export const readLog = (cwd) => readRecords(logFile(cwd));
+// The log's text as this process last read or wrote it. A file opened right after a write waits for the antivirus (0.25 to 2.3 s measured on Windows, whatever its
+// size, docs/adr/0103), so what was just written is not read back; its size and time say whether someone else changed it.
+const texts = new Map();
+const stampOf = (file) => { const s = fs.statSync(file); return `${s.mtimeMs}:${s.size}`; };
+function logText(file) {
+  const stamp = stampOf(file), kept = texts.get(file);
+  if (kept?.stamp === stamp) return kept.text;
+  const text = fs.readFileSync(file, 'utf8');
+  texts.set(file, { stamp, text });
+  return text;
+}
+function appendLine(file, line, before) {
+  fs.appendFileSync(file, line);
+  texts.delete(file);
+  if (before !== null) try { const s = fs.statSync(file); if (s.size === Buffer.byteLength(before) + Buffer.byteLength(line)) texts.set(file, { stamp: `${s.mtimeMs}:${s.size}`, text: before + line }); } catch {}
+}
 export function readRecords(file) {
-  try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
+  try { return logText(file).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
 }
 
 // Appends the record with `prev` (hash of the last line) and `hash` (of this line without it). A task with commits
@@ -38,8 +54,8 @@ export function appendRecord(cwd, record) {
   record = deepMask(record); // the one writer of the chain masks every string: the strong formats and the values of the project's .env files (docs/adr/0045)
   const file = logFile(cwd);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  let prev = null, count = 0;
-  try { const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); count = lines.length; if (lines.length) prev = JSON.parse(lines[lines.length - 1]).hash || sha(lines[lines.length - 1]); } catch {}
+  let prev = null, count = 0, before = fs.existsSync(file) ? null : '';
+  try { before = logText(file); const lines = before.split('\n').filter(Boolean); count = lines.length; if (lines.length) prev = JSON.parse(lines[lines.length - 1]).hash || sha(lines[lines.length - 1]); } catch {}
   let line = record;
   const commit = record.id && record.commits?.[0];
   const text = JSON.stringify(record);
@@ -51,9 +67,9 @@ export function appendRecord(cwd, record) {
   if (record.id) for (const r of record.repos || []) { try { if (r.commits?.[0]) addNote(r.root, r.commits[0], text); } catch (e) { logHookError('note in another repo', e); } }
   const body = { ...line, prev };
   const hash = sha(JSON.stringify(body));
-  fs.appendFileSync(file, JSON.stringify({ ...body, hash }) + '\n');
+  appendLine(file, JSON.stringify({ ...body, hash }) + '\n', before);
   if (!line.note) { try { addLogLine(cwd, { ...body, hash }); } catch (e) { logHookError('log line in git', e); } }
-  anchor(cwd, file, { n: count + 1, hash }, { sign: !!record.id }); // a task's close is signed (docs/adr/0034); n from the read that gave prev: another session appending meanwhile cannot shift it
+  anchor(cwd, file, { n: count + 1, hash }, { sign: !!record.id || record.kind === 'recall' }); // a task's close is signed (docs/adr/0034), and its recall; n from the read that gave prev: another session appending meanwhile cannot shift it
   return file;
 }
 
@@ -63,7 +79,9 @@ export const logId = (file) => sha(`${os.hostname()}|${norm(fs.existsSync(file) 
 export function anchor(cwd, file, entry, { sign = false } = {}) {
   try {
     const a = { m: logId(file), at: Date.now(), ...entry };
-    if (addAnchor(cwd, a) && sign) signAnchor(cwd, a); // with the user's key, if there is one; a locked key is recorded as locked, never asked
+    let sig = null;
+    if (sign) try { sig = signatureLine(cwd, a); } catch (e) { logHookError('sign', e); } // with the user's key, or this machine's; a locked key is recorded as locked, never asked
+    addAnchor(cwd, sig ? [a, sig] : a); // one write for both
   } catch (e) { logHookError('anchor', e); }
 }
 // This log's anchors, oldest first.

@@ -33,6 +33,20 @@ export const promptText = (d) => {
 // (code.claude.com/docs/en/sessions: the transcript format is internal), so both known markers are checked:
 // isCompactSummary and the summary's opening sentence.
 const COMPACTED = /^\s*This session is being continued from a previous conversation/;
+// A message the user sent while the agent was working goes into the running turn as an attachment, not as a prompt line: it starts no turn, and it is one of the task's asks. → its text or ''.
+export const queuedText = (d) => {
+  const a = d.type === 'attachment' && !d.isSidechain ? d.attachment : null;
+  if (a?.type !== 'queued_command' || (a.commandMode && a.commandMode !== 'prompt')) return '';
+  const text = promptText({ message: { content: a.prompt } }).trim();
+  return /^<(?:task-notification|system-reminder|command-|local-command)/.test(text) ? '' : text;
+};
+// The images the user sent in these lines, in order: theirs, never one a tool read. → [{ type, data }]
+export const imagesIn = (lines) => lines.flatMap((d) => {
+  const c = d.type === 'user' && !d.isSidechain && !d.isMeta ? d.message?.content : d.type === 'attachment' && !d.isSidechain && d.attachment?.type === 'queued_command' ? d.attachment.prompt : null;
+  return !Array.isArray(c) || c.some((x) => x.type === 'tool_result') ? [] : c.filter((x) => x.type === 'image' && x.source?.type === 'base64' && x.source.data).map((x) => ({ type: x.source.media_type, data: x.source.data }));
+});
+// Every ask of these lines, in order: the prompts and what was sent in the middle.
+export const asksIn = (lines) => lines.map((d) => (isPrompt(d) ? promptText(d) : queuedText(d))).filter(Boolean);
 export const isPrompt = (d) => {
   if (d.type !== 'user' || d.isMeta || d.isSidechain || d.isCompactSummary) return false;
   const c = d.message?.content;
@@ -204,6 +218,13 @@ export function turnUsage(lines, since = 0) {
   }
   const fresh = s.input + s.cacheWrite + s.output;
   return { total: fresh + s.cacheRead, fresh, ...s, responses: seen.size };
+}
+
+// The size of the conversation before the task's first response and at its last: how much the task added (lib/growth.mjs).
+export function contextSpan(lines, since = 0) {
+  const { from } = turnStart(lines, since), before = sessionState(lines.slice(0, from)).context;
+  const sizes = lines.slice(from).filter((d) => d.type === 'assistant' && !d.isSidechain && d.message?.usage && d.message.model !== '<synthetic>').map(({ message: { usage: u } }) => (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0));
+  return { from: before || sizes[0] || 0, to: sizes.at(-1) || 0 };
 }
 
 // The models the turn's own responses came from, in order, each once: a session that changed model in the middle (`/model`) lists two. A synthetic message and a

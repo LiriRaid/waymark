@@ -218,33 +218,38 @@ const shellVersion = (lang) => {
   return found ? fmt(lang, L.parts(found)) : null;
 };
 
-// Where each manager keeps its versions: [name, base folder, the folder of one version that holds the binary]. A folder is named by its version
+// Homebrew keeps the formula in use at <prefix>/opt/<formula>, a link into the folder of its version: `node@20` → Cellar/node@20/20.11.1.
+const FORMULA = { node: /^node(?:@|$)/, ruby: /^ruby(?:@|$)/, python: /^python@/, php: /^php(?:@|$)/, java: /^openjdk(?:@|$)/, go: /^go(?:@|$)/ };
+const brewVersion = (lang, base) => (name) => { if (!FORMULA[lang].test(name)) return ''; try { return path.basename(fs.realpathSync(path.join(base, name))); } catch { return ''; } };
+
+// Where each manager keeps its versions: [name, base folder, the folder of one version that holds the binary, what says the version when it is not the folder's name]. A folder is named by its version
 // (`v14.21.3`, `ruby-2.7.8`, `11.0.21-tem`, `temurin-17.0.2+8`, `go1.20.5`, `jdk1.8.0_392`, Windows' `Ruby27-x64` and `Python310`).
 const LAYOUTS = ({ env, home, platform }, lang) => {
   const win = platform === 'win32', bin = (d) => (win ? d : path.join(d, 'bin')), sub = (d) => path.join(d, 'bin');
   const asdf = (name) => ['asdf', path.join(env.ASDF_DATA_DIR || path.join(home, '.asdf'), 'installs', name), bin];
   const mise = (name) => ['mise', path.join(env.MISE_DATA_DIR || path.join(home, '.local', 'share', 'mise'), 'installs', name), bin];
+  const brew = win ? [] : (env.HOMEBREW_PREFIX ? [env.HOMEBREW_PREFIX] : ['/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew']).map((p) => path.join(p, 'opt')).map((at) => ['homebrew', at, (d) => path.join(d, ...(lang === 'python' ? ['libexec', 'bin'] : ['bin'])), brewVersion(lang, at)]);
   const pf = env.ProgramFiles || 'C:\\Program Files', drive = env.SystemDrive ? `${env.SystemDrive}${path.sep}` : 'C:\\';
-  return {
+  return [...{
     node: [
       ['nvm-windows', win ? env.NVM_HOME || (env.APPDATA ? path.join(env.APPDATA, 'nvm') : null) : null, (d) => d],
       ['nvm', win ? null : path.join(env.NVM_DIR || path.join(home, '.nvm'), 'versions', 'node'), sub],
       ['volta', win ? (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Volta', 'tools', 'image', 'node') : null) : path.join(env.VOLTA_HOME || path.join(home, '.volta'), 'tools', 'image', 'node'), bin],
-      ['fnm', path.join(env.FNM_DIR || (win ? path.join(env.APPDATA || home, 'fnm') : path.join(home, '.local', 'share', 'fnm')), 'node-versions'), (d) => bin(path.join(d, 'installation'))],
+      ...[env.FNM_DIR || (win ? path.join(env.APPDATA || home, 'fnm') : path.join(home, '.local', 'share', 'fnm')), platform === 'darwin' && !env.FNM_DIR && path.join(home, 'Library', 'Application Support', 'fnm')].filter(Boolean).map((d) => ['fnm', path.join(d, 'node-versions'), (v) => bin(path.join(v, 'installation'))]),
       asdf('nodejs'), mise('node'),
     ],
     ruby: [['rbenv', win ? null : path.join(env.RBENV_ROOT || path.join(home, '.rbenv'), 'versions'), sub], ['rvm', win ? null : path.join(home, '.rvm', 'rubies'), sub],
       ['chruby', win ? null : path.join(home, '.rubies'), sub], ['rubyinstaller', win ? drive : null, sub], asdf('ruby'), mise('ruby')],
     python: [['pyenv', win ? null : path.join(env.PYENV_ROOT || path.join(home, '.pyenv'), 'versions'), sub], ['pyenv-win', win ? path.join(env.PYENV || path.join(home, '.pyenv', 'pyenv-win'), 'versions') : null, (d) => d],
       ['uv', win ? (env.APPDATA ? path.join(env.APPDATA, 'uv', 'python') : null) : path.join(home, '.local', 'share', 'uv', 'python'), bin],
-      ['python.org', win && env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'Python') : null, (d) => d], asdf('python'), mise('python')],
+      ['python.org', win && env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'Python') : platform === 'darwin' ? '/Library/Frameworks/Python.framework/Versions' : null, bin], asdf('python'), mise('python')],
     php: [['phpenv', win ? null : path.join(home, '.phpenv', 'versions'), sub], ['laragon', win ? path.join(drive, 'laragon', 'bin', 'php') : null, (d) => d], asdf('php'), mise('php')],
     java: [['sdkman', path.join(env.SDKMAN_DIR || path.join(home, '.sdkman'), 'candidates', 'java'), sub], asdf('java'), mise('java'), ['jabba', path.join(home, '.jabba', 'jdk'), sub],
       ...(win ? ['Eclipse Adoptium', 'Java', 'Microsoft', 'Zulu', 'Amazon Corretto'].map((v) => ['jdk', path.join(pf, v), sub])
         : platform === 'darwin' ? [['jdk', '/Library/Java/JavaVirtualMachines', (d) => path.join(d, 'Contents', 'Home', 'bin')]] : [['jdk', '/usr/lib/jvm', sub]])],
     go: [['goenv', win ? null : path.join(env.GOENV_ROOT || path.join(home, '.goenv'), 'versions'), sub], ['gvm', win ? null : path.join(home, '.gvm', 'gos'), sub],
       ['sdk', path.join(home, 'sdk'), sub], asdf('golang'), mise('go')],
-  }[lang];
+  }[lang], ...brew];
 };
 const exeOf = (lang, platform) => { const b = lang === 'python' && platform !== 'win32' ? 'python3' : lang; return platform === 'win32' ? `${b}.exe` : b; };
 // The version a folder name says: Windows' compact `Ruby27-x64` / `Python310`, else its first dotted number (`jdk-17` and `java-11-openjdk` too).
@@ -258,11 +263,11 @@ const folderVersion = (lang, name) => {
 // → { via, dir } of the newest version of `lang` this machine has that `fits` (a version's numbers → true), in a manager's folder that holds the binary.
 export function runtimeFolder(lang, fits, { env = process.env, home = process.env.HOME || process.env.USERPROFILE || '', platform = process.platform } = {}) {
   const exe = exeOf(lang, platform);
-  for (const [via, base, dirOf] of LAYOUTS({ env, home, platform }, lang)) {
+  for (const [via, base, dirOf, nameOf = (n) => n] of LAYOUTS({ env, home, platform }, lang)) {
     if (!base) continue;
     let names = [];
     try { names = fs.readdirSync(base); } catch { continue; }
-    const mine = names.map((n) => [n, folderVersion(lang, n)]).filter(([, v]) => v.length && fits(v)).sort(([, a], [, b]) => cmp(b, a));
+    const mine = names.map((n) => [n, folderVersion(lang, nameOf(n))]).filter(([, v]) => v.length && fits(v)).sort(([, a], [, b]) => cmp(b, a));
     for (const [n] of mine) { const dir = dirOf(path.join(base, n)); if (fs.existsSync(path.join(dir, exe)) || (lang === 'python' && platform !== 'win32' && fs.existsSync(path.join(dir, 'python')))) return { via, dir }; }
   }
   return null;

@@ -169,7 +169,7 @@ test('attestation: attest --out writes a .sig next to the statement; verify --at
 
 test('the sign command: says whether the key would sign without asking', () => {
   const run = (key) => spawnSync(process.execPath, [path.join(SCRIPTS, 'waymark.mjs'), 'sign'], { encoding: 'utf8', env: { ...process.env, WAYMARK_SIGNING_KEY: key } }).stdout;
-  assert.match(run(''), /no signing key/);
+  assert.match(run(''), /signing is turned off/);
   assert.match(run(mine), /ready: .* signs without asking/);
   assert.match(run(locked), /the key is locked/);
   assert.match(run(path.join(keys, 'missing')), /cannot sign \(no key at/);

@@ -63,6 +63,11 @@ test('13: logic — the report holds counts and shapes of the usage, and none of
   assert.ok(Object.keys(r.counts.tokenBucket).every((k) => /k|M/.test(k)));
 });
 
+test('13: the testigos are read as the records keep them, by label, and as the older list', () => {
+  assert.deepEqual(R.failedTestigos({ Cierre: true, Build: false, Review: 'exception', Tests: 'omitted' }), ['build']);
+  assert.deepEqual(R.failedTestigos([{ id: 'build', pass: false }, { id: 'spec', pass: true }]), ['build']); assert.deepEqual(R.failedTestigos(undefined), []);
+});
+
 test('13: CSS/HTML — the same for style-only tasks: file names and templates never appear', async () => {
   const d = project([`src/${CANARY.file}.component.css`, `src/${CANARY.file}.component.html`]);
   const r = await R.buildReport([d]);

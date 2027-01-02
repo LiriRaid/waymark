@@ -48,7 +48,7 @@ export const spanish = (line) => {
   return hits.size >= 2 || (hits.size >= 1 && accented >= 1) || accented >= 2;
 };
 // Lines that may carry Spanish: a skill's frontmatter, the trigger lists of routing tables, and what a document says it shows in the user's language.
-const ALLOWED = [/^description:/, /^\| `(dept|ui)-[\w-]+` \|/, /^\| `[\w-]+` \| [^|]+ \| [^|]*(animación|accesibilidad|regresión)/, /Spanish needs/, /user'?s language/i];
+const ALLOWED = [/^description:/, /^\| `(dept|ui)-[\w-]+` \|/, /^\| `[\w-]+` \| [^|]+ \| [^|]*(animación|accesibilidad|regresión)/, /Spanish needs/, /user'?s language/i, /^\s*(?:- (?:\[ \] )?)?\*\*[^*]+\*\*|^\s*- (?:Qué se hace|Dónde|Listo cuando):|^\d\. \*\*/, /^## (?:Lo que pediste|Todo lo que cambió|Decisiones que tomé|Cómo verificarlo|Riesgos y lo que)/]; // the labels of the plan, the close and the delivery, which the user reads (docs/adr/0099, 0110)
 const docFiles = () => {
   const out = ['README.md', 'INSTALL.md', 'CHANGELOG.md'].map((f) => path.join(ROOT, f));
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.md$/.test(e.name)) out.push(p); } };

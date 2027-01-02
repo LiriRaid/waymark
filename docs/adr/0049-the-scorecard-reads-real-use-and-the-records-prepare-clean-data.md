@@ -29,7 +29,7 @@ Two more gaps showed in that reading. A task's cost depends on the model (Opus a
 ## Consequences
 
 - Criterion 9 reads below its target while every task is closed by one agent, and criterion 13 reads the share of `parcial` as it is: both say what the 2.0.18 numbers hid. The README lists every criterion below its target as it is.
-- The median-tokens check is `pending` until 2.0.20 freezes it. [Corrected 2026-10-30: it was already frozen at 15 M tokens in 2.0.19 (`ebd3e97`); 8.9 is a measured check, not pending.]
+- The median-tokens check is `pending` until 2.0.20 freezes it. [Corrected 2026-10-30: it was already frozen at 15 M tokens in 2.0.19 (`4e26a16`); 8.9 is a measured check, not pending.]
 - A session that changes model keeps its cost in the record but out of the routine share, so a lever on the routine is not judged by a model switch.
 
 ## Result at the close of 2.0.19

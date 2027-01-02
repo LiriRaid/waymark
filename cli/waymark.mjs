@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Waymark · the command line (docs/adr/0082): `waymark install | update | doctor | uninstall`, and every command of the installed skills (`waymark tasks`,
+// Waymark · the command line (docs/adr/0082): `waymark install | update | reinstall | doctor | uninstall`, and every command of the installed skills (`waymark tasks`,
 // `waymark check`…), passed on as it is. No dependencies, no network except the version lookup of `update`.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +15,7 @@ const HELP = t(`Waymark ${VERSION} · la cadena de suministro del trabajo de tu 
 
   waymark install      deja este comando global y configura todos los agentes de tu usuario
   waymark update       baja la última versión publicada y la instala encima
+  waymark reinstall    limpia lo que Waymark escribió y lo deja de nuevo, sin que tengas que devolver nada
   waymark doctor       comprueba la instalación: archivos, firma, hooks y versión
   waymark uninstall    quita hooks, reglas y skills; tu memoria (~/.waymark) se queda
   waymark version      la versión de este programa y la instalada
@@ -29,6 +30,7 @@ Los demás comandos van a la instalación: waymark resume (¿por dónde voy?), t
 
   waymark install      leaves this command global and configures every agent of your user
   waymark update       gets the latest published version and installs it over yours
+  waymark reinstall    cleans what Waymark wrote and leaves it anew, with nothing for you to put back
   waymark doctor       checks the install: files, signature, hooks and version
   waymark uninstall    removes hooks, rules and skills; your memory (~/.waymark) stays
   waymark version      the version of this program and the installed one
@@ -51,7 +53,7 @@ async function confirm(question, args) {
   try { return /^\s*(s|si|sí|y|yes)\s*$/i.test(await rl.question(`${question} ${t('(s/N)', '(y/N)')} `)); } finally { rl.close(); }
 }
 
-async function install(args) {
+async function install(args, { clean = false } = {}) {
   const S = await import('./setup.mjs');
   const checked = await S.verifySource();
   if (!checked.ok) return fail(`${t('Este paquete no coincide con su manifest firmado: no se instala.', 'This package does not match its signed manifest: it is not installed.')}\n${checked.out}`);
@@ -69,7 +71,7 @@ async function install(args) {
   say(t('  Antes se guarda una copia; tu memoria, tus sesiones y tus MCP no se tocan.', '  A backup is made first; your memory, sessions and MCP servers are not touched.'));
   if (flag(args, '--dry-run')) { say(t('Solo el plan: no se escribió nada.', 'Plan only: nothing was written.')); return 0; }
   if (!await confirm(t('¿Lo instalo?', 'Install it?'), args)) return 1;
-  const r = await S.apply(p, { say: (step, ok) => say(`  ${ok ? '✔' : '✘'} ${step}`) });
+  const told = { say: (step, ok) => say(`  ${ok ? '✔' : '✘'} ${step}`) }, r = clean ? await S.reinstall({ ...told, pick }) : await S.apply(p, told);
   for (const f of r.failed) say(`\n✘ ${f.step}\n${f.out.split('\n').slice(-6).join('\n')}`);
   say(t(`Copia de seguridad: ${r.backup}`, `Backup: ${r.backup}`));
   if (!r.ok) return fail(t('Quedó incompleto: lo de arriba falló.', 'Incomplete: the steps above failed.'));
@@ -106,6 +108,12 @@ async function update(args) {
   return install(args);
 }
 
+async function reinstall(args) {
+  const S = await import('./setup.mjs'), have = S.versionOf(S.installedSkills());
+  if (have && await newer(have, VERSION)) return fail(t(`Este programa es la ${VERSION} y tienes instalada la ${have}: ejecuta antes waymark update.`, `This program is ${VERSION} and ${have} is installed: run waymark update first.`));
+  return install(args, { clean: !!have });
+}
+
 async function installed(args) { // a command of the installed skills
   const S = await import('./setup.mjs'), script = path.join(S.installedSkills(), 'waymark', 'scripts', 'waymark.mjs');
   if (!fs.existsSync(script)) return fail(t('Waymark no está instalado. Ejecuta: waymark install', 'Waymark is not installed. Run: waymark install'));
@@ -130,6 +138,7 @@ async function main([cmd, ...args]) {
   if (/^(-v|--version|version)$/.test(cmd)) { const S = await import('./setup.mjs'); say(`${NAME} ${VERSION} · ${t('instalada', 'installed')}: ${S.versionOf(S.installedSkills()) || t('ninguna', 'none')}`); return 0; }
   if (cmd === 'install') return install(args);
   if (cmd === 'update') return update(args);
+  if (cmd === 'reinstall') return reinstall(args);
   if (cmd === 'uninstall') return uninstall(args);
   if (cmd === 'doctor') { // skills older than this program have no doctor of their own
     const S = await import('./setup.mjs'), skills = S.installedSkills();
@@ -139,4 +148,4 @@ async function main([cmd, ...args]) {
 }
 const argv = process.argv.slice(2);
 process.exitCode = await main(argv);
-if (!/^(?:install|update|uninstall)$/.test(argv[0] || '')) await remind();
+if (!/^(?:install|update|reinstall|uninstall)$/.test(argv[0] || '')) await remind();

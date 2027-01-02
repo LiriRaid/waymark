@@ -208,7 +208,7 @@ const hookRun = (script, payload, { delay = 0, wait = 15000, env = {} } = {}) =>
 test('stdin: logic — a call that reaches the hook after its old one-second fallback is still judged (a busy machine failed open here)', async () => {
   const dir = tmpRepo({ '.env': 'K=1' });
   const r = await hookRun('tool-hook.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat .env' }, cwd: dir, session_id: 's-late' }, { delay: 1800 });
-  assert.match(r.out, /"deny".*Sensitive allow: .*Solo esta tarea/, 'the guard asked although the input came 1.8 s after the hook started');
+  assert.match(r.out, /"ask".*\.env/, 'the guard asked although the input came 1.8 s after the hook started');
 });
 test('stdin: CSS/HTML — a late call that edits a stylesheet is judged too and passes', async () => {
   const dir = tmpRepo({ 'app.css': 'a {}' });
@@ -231,7 +231,7 @@ test('stdin: an agent that writes the whole call and leaves stdin open is not wa
     c.on('close', () => { clearTimeout(timer); resolve({ out, killed: false }); });
     c.stdin.write(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat .env' }, cwd: dir, session_id: 's-open' })); // never closed
   });
-  assert.match(r.out, /Sensitive allow: .*Solo esta tarea/);
+  assert.match(r.out, /"ask".*\.env/);
   assert.equal(r.killed, false, 'the hook ended on its own once the object was complete');
   assert.ok(Date.now() - t < 6000);
 });
@@ -484,4 +484,45 @@ test('3j: the Waymark-Task trailer is read as git reads it, from the last paragr
   assert.deepEqual(trailerIds(`${body}\r\n\r\nWaymark-Task: 2026-10-24 · T7\r\n`), ['2026-10-24 · T7'], 'CRLF');
   assert.deepEqual(trailerIds('Waymark-Task: 2026-10-24 · T7'), ['2026-10-24 · T7'], 'a message that is only the trailer');
   assert.deepEqual(trailerIds(body), []);
+});
+
+// ---- 2.0.25 · the test, its red, the change and its green in one command (real sessions, 2026-12-30) ----
+const NODE_RED = ['✔ suma los precios (0.6ms)', '✖ multiplica por la cantidad (0.7ms)', 'ℹ tests 2', 'ℹ pass 1', 'ℹ fail 1', 'ℹ duration_ms 71', '', '✖ failing tests:', '', 'test at src/orders.service.test.mjs:9:1', '✖ multiplica por la cantidad (0.7ms)', '  2 !== 4'].join('\n');
+const NODE_GREEN = ['✔ suma los precios (0.5ms)', '✔ multiplica por la cantidad (0.1ms)', 'ℹ tests 2', 'ℹ pass 2', 'ℹ fail 0', 'ℹ duration_ms 80'].join('\n');
+const ONE = "cat >> src/orders.service.test.mjs <<'EOF'\n\ntest('multiplica por la cantidad', () => {\n  assert.equal(total([{ price: 2, qty: 2 }]), 4);\n});\nEOF\nnode --test src/orders.service.test.mjs 2>&1 | tail -30; sed -i 's/i.price/i.price * i.qty/' src/orders.service.mjs && node --test 2>&1 | tail -15; git diff --stat";
+const TESTED = '/work/proj/src/orders.service.test.mjs';
+const oneCommand = (command, out) => judge([...opening(1), ...sh(command, { out })], { ...inRepo, gitChanged: [FILE, TESTED] }).observed;
+test('one command holds the test, its red, the change and its green: the red is the one before the change, and the last run is the gate', () => {
+  const o = oneCommand(ONE, `${NODE_RED}\n${NODE_GREEN}\n 2 files changed`);
+  assert.deepEqual(o.tests.failed, [], 'the red came before the change');
+  assert.equal(o.tests.red, true, 'and it is the proof that the test fails without it');
+  assert.equal(o.gate?.ok, true);
+  // counter-examples: the run after the change fails, whatever the first one said; and a summary cut away with its failure still in sight
+  assert.equal(oneCommand(ONE, `${NODE_RED}\n${NODE_RED}`).tests.failed.length, 1, 'still red after the change');
+  assert.equal(oneCommand(ONE, `${NODE_GREEN}\n${NODE_RED}`).tests.failed.length, 1, 'broken by the change');
+  assert.equal(oneCommand(ONE, `${NODE_RED}\n✖ failing tests:\n✖ otra (1ms)`).tests.failed.length, 1, 'its summary was cut, its failure was not');
+  assert.equal(oneCommand(ONE, `${NODE_RED}\nsrc/a.ts(1,2): error TS2322: x\n${NODE_GREEN}`).tests.failed.length, 1, 'a type error between the two runs is of nobody known: it stays');
+});
+test('a node script that changes the code and `node --test` after it, in one command, are a change and its check', () => {
+  const o = oneCommand("node - <<'EOF'\nconst fs = require('fs');\nfs.writeFileSync('src/orders.service.mjs', 'x');\nEOF\nnode --test src/orders.service.test.mjs 2>&1 | grep -E 'ℹ (pass|fail)'; for f in src/orders.service.mjs; do node --check $f; done; git diff --stat", 'ℹ pass 9\nℹ fail 0');
+  assert.equal(o.gate?.ok, true); assert.equal(o.tests.failed.length, 0);
+  assert.equal(splitAtChange("node --test a.test.mjs; node -e \"require('fs').writeFileSync('src/a.mjs','x')\""), null, 'counter-example: the tests ran first');
+});
+test('a test written first and seen only in green, because the shell changed the code before its first run, was not seen failing', () => {
+  const SPEC_NEW = "import { test } from 'node:test';\ntest('multiplica', () => {});\n", green = 'ℹ pass 1\nℹ fail 0';
+  const go = (...calls) => judge([...opening(1), ...run('Write', { file_path: TESTED, content: SPEC_NEW }), ...calls.flatMap(([c, out, error]) => sh(c, { out, error }))], { ...inRepo, gitChanged: [FILE, TESTED] }).observed.tests;
+  const fix = "sed -i 's/i.price/i.price * i.qty/' src/orders.service.mjs";
+  assert.equal(go([`${fix} && node --test src/orders.service.test.mjs`, green]).red, false, 'the change and the only run in one command');
+  assert.equal(go([fix, ''], ['node --test src/orders.service.test.mjs', green]).red, false, 'or in two');
+  assert.equal(go(['node --test src/orders.service.test.mjs', 'ℹ pass 0\nℹ fail 1', true], [fix, ''], ['node --test src/orders.service.test.mjs', green]).red, true, 'counter-example: it ran before the change');
+  assert.equal(go(["sed -i 's/a/b/' README.md", ''], ['node --test src/orders.service.test.mjs', green]).red, true, 'a document is not the code it tests');
+});
+test('a spec changed by sed -i counts as written there, and a document written after the last run is no code after it', () => {
+  const change = "sed -i 's/Pan 2/Pan 2.00/' src/orders.service.test.mjs\nnode --test 2>&1 | grep -E '^(✖|ℹ (pass|fail))'\nsed -i 's/round/format/' src/orders.service.mjs\n";
+  const red = '✖ lista (1ms)\nℹ pass 1\nℹ fail 1\n✖ failing tests:\n✖ lista (1ms)', green = 'ℹ pass 2\nℹ fail 0';
+  assert.equal(oneCommand(`${change}node --test 2>&1 | grep -E '^(✖|ℹ (pass|fail))'`, `${red}\n${green}`).tests.red, true);
+  const o = oneCommand(`${change}node --test 2>&1 | tail -9\ncat > CHANGELOG.md <<'EOF'\n# Cambios\nEOF`, `${red}\n${green}`);
+  assert.deepEqual(o.tests.failed, []);
+  assert.equal(o.gate?.ok, true, 'the run is after the last change of code');
+  assert.equal(oneCommand(`${change}cat > CHANGELOG.md <<'EOF'\n# Cambios\nEOF`, red).gate, null, 'counter-example: nothing ran after the code');
 });

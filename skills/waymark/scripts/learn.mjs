@@ -1,7 +1,7 @@
 // Waymark · what a project learns from its closed tasks (docs/adr/0023). The end-of-turn hook writes only what it
 // observed into memory.md: a gate that passed after the last change (Quality gates: its row dated, an empty row filled),
-// the folders the task touched (Project map → Areas) and how often a procedure repeats (Repeated procedures). Everything
-// else is proposed, never written: a repeated procedure as a project skill, a repeated incident as a Learned rule of the
+// the folders the task touched (Project map → Areas) and the kinds of task that repeat (Repeated procedures, recipes.mjs). Everything
+// else is proposed, never written: a kind of task that repeats as a skill, a repeated incident as a Learned rule of the
 // owner department, a repeated correction of the user as a preferences.md entry. The session card says each proposal
 // once; `waymark.mjs check` lists them; the agent offers them in the choice window and writes only after a yes.
 // Offline, 0 model tokens.
@@ -10,8 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { aprendidoOf, maskSecrets } from './provenance.mjs';
 import { shellRuns } from './runs.mjs';
+import { saveRecipes, families, made, measure } from './recipes.mjs';
 import { incidents } from './incidents.mjs';
 import { read } from './lib/fs.mjs';
+import { fillDeclared } from './lib/declared.mjs';
+import { gateTable } from './lib/card.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const words = (s) => [...String(s).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
@@ -116,79 +119,15 @@ export function learnAreas(text, rec, root) {
 
 // ---------- Repeated procedures ----------
 
-const READS = new Set(['cat', 'ls', 'dir', 'grep', 'rg', 'sed', 'awk', 'head', 'tail', 'find', 'echo', 'printf', 'wc', 'sort', 'uniq', 'cut', 'tr', 'type', 'more', 'less', 'which', 'where', 'pwd', 'cd', 'pushd', 'popd', 'test', 'true', 'false', 'diff', 'stat', 'file', 'tree', 'jq', 'curl', 'sleep', 'get-content', 'get-childitem', 'select-string', 'write-output', 'write-host', 'test-path', 'set-location', 'select-object', 'measure-object']);
-const GIT_READ = /^(status|log|diff|show|branch|rev-parse|ls-files|grep|blame|config|remote|notes|describe|shortlog|reflog|cat-file|for-each-ref|worktree|version|help)$/;
-const ROUTINE_GIT = /^git (add|commit|push|pull|fetch|checkout|switch|stash|merge|rebase|restore|reset)$/;
-const FILE_OPS = /^(cp|mv|rm|mkdir|touch|ln|chmod|rmdir|copy|move|del|xcopy|robocopy|copy-item|move-item|remove-item|new-item|rename-item)$/;
-const RUNS = /^(run|run-script|exec|x|dlx)$/;
-// A part of a command as a step of a procedure: "<program> <subcommand>" ("git tag", "pnpm build", "node --test",
-// "firebase deploy"), or null for a read or a shell fragment (a loop, a test bracket). routine: a gate, a test, a file
-// operation or the commit routine (they alone are no procedure).
-function step(p) {
-  if (!plain(p.text)) return null;
-  let w = words(p.text);
-  while (w.length && /^[A-Za-z_]\w*=/.test(w[0])) w = w.slice(1);
-  if (/^(npx|pnpx|bunx)$/i.test(w[0] || '')) w = w.slice(1);
-  const prog = path.basename(String(w[0] || '').replace(/\\/g, '/')).toLowerCase().replace(/\.(cmd|exe|ps1|bat)$/, '');
-  if (!/^[a-z][\w.-]*$/.test(prog) || READS.has(prog) || /waymark[\\/]+scripts/.test(p.text)) return null;
-  const args = w.slice(1), routine = !!(p.gate || p.test || p.build) || FILE_OPS.test(prog);
-  if (FILE_OPS.test(prog)) return { label: prog, routine };
-  if (prog === 'git') {
-    const rest = [...args];
-    while (rest.length && /^-[Cc]$/.test(rest[0])) rest.splice(0, 2);
-    const sub = rest.find((x) => !x.startsWith('-'));
-    if (!sub || GIT_READ.test(sub)) return null;
-    return { label: `git ${sub}`, routine: routine || ROUTINE_GIT.test(`git ${sub}`) };
-  }
-  if (/^(node|deno|python3?|py|bash|sh|pwsh|powershell)$/.test(prog)) {
-    const flag = args.find((x) => /^--(test|check)$/.test(x));
-    if (flag) return { label: `${prog} ${flag}`, routine: true };
-    const script = args.find((x) => !x.startsWith('-')); // a script file; inline code (-e, a heredoc) is exploration
-    return script && /\.(m?[jt]s|cjs|py|sh|ps1|rb)$/i.test(script) && !/^-(e|c|command)$/i.test(args[0] || '') ? { label: `${prog} ${path.basename(script.replace(/\\/g, '/'))}`, routine } : null;
-  }
-  const i = args.findIndex((x) => !x.startsWith('-')), sub = i >= 0 && /^[a-z][\w:-]*$/i.test(args[i]) ? args[i] : ''; // a subcommand, not a path
-  return { label: [prog, sub, RUNS.test(sub) ? args[i + 1] : ''].filter(Boolean).join(' '), routine };
-}
-// A task's action steps, in order, each once.
-const stepsOf = (rec) => {
-  const seen = new Map();
-  // a heredoc's body and a quoted string's lines are no commands (shellRuns splits at every newline); a record clips
-  // long commands, so a quote may never close
-  const flat = (c) => String(c).replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?(\n\2(?=\s|$)|$)/g, '').replace(/'[^']*(?:'|$)|"(?:\\.|[^"\\])*(?:"|$)/g, (q) => q.replace(/\r?\n/g, ' '));
-  for (const c of rec.commands || []) for (const p of shellRuns(flat(c))) { const s = step(p); if (s && !seen.has(s.label)) seen.set(s.label, s); }
-  return [...seen.values()];
-};
-
-const WINDOW = 40; // the newest tasks a procedure is counted in
-// The same run of 3 to 5 action steps in 2 tasks or more of the newest WINDOW, with one step at least that is not the
-// routine. → [{ steps, ids }] the longest first, a run inside a longer one with the same tasks dropped.
-export function procedures(records) {
-  const runs = new Map();
-  for (const r of records.filter((x) => x.id && x.commands?.length).slice(-WINDOW)) {
-    const s = stepsOf(r);
-    for (let n = 3; n <= 5; n++) for (let i = 0; i + n <= s.length; i++) {
-      const w = s.slice(i, i + n);
-      if (w.every((x) => x.routine)) continue;
-      const key = w.map((x) => x.label).join(' → ');
-      const e = runs.get(key) || { steps: w.map((x) => x.label), ids: [] };
-      if (!e.ids.includes(r.id)) e.ids.push(r.id);
-      runs.set(key, e);
-    }
-  }
-  const all = [...runs.entries()].filter(([, e]) => e.ids.length >= 2);
-  return all.filter(([k, e]) => !all.some(([k2, e2]) => k2 !== k && ` → ${k2} → `.includes(` → ${k} → `) && e2.ids.length >= e.ids.length)).map(([, e]) => e)
-    .sort((a, b) => b.ids.length - a.ids.length || b.steps.length - a.steps.length).slice(0, 5);
-}
-
 const times = (p) => `${p.ids.length} (${p.ids.slice(-3).join(', ')})`;
-// Each procedure's row in Repeated procedures: its count updated, the user's Project skill cell kept.
+// The row of each kind of task that repeats: its count updated, the user's Project skill cell kept.
 export function learnProcedures(text, procs) {
   if (!procs.length) return text;
   return editSection(text, 'Repeated procedures', (body) => {
     const lines = body.replace(/\n+$/, '').split('\n');
     if (!lines.some((l) => /^\|\s*Procedure\s*\|/.test(l))) lines.push('| Procedure | Times | Project skill |', '|---|---|---|');
     for (const p of procs) {
-      const key = p.steps.join(' → '), i = lines.findIndex((l) => isRow(l) && cells(l)[0] === key);
+      const key = p.name, i = lines.findIndex((l) => isRow(l) && cells(l)[0] === key);
       if (i >= 0) { const c = cells(lines[i]); lines[i] = `| ${key} | ${times(p)} | ${c[2] ? `${c[2]} ` : ''}|`; continue; }
       let last = -1;
       lines.forEach((l, j) => { if (/^\|/.test(l)) last = j; });
@@ -242,11 +181,11 @@ export function ownerOf(records, ids) {
 export function proposals(home, records) {
   const out = [];
   const table = (('\n' + read(home.memory)).match(/\n## Repeated procedures[^\n]*\n([\s\S]*?)(?=\n## |$)/)?.[1] || '').split('\n').filter(isRow).map(cells);
-  for (const p of procedures(records)) {
-    const key = p.steps.join(' → ');
-    if ((table.find((c) => c[0] === key)?.[2] || '').trim()) continue; // a project skill already covers it
-    out.push({ kind: 'skill', key: `skill:${key}`, text: `project skill for "${key}" (${p.ids.length}×: ${p.ids.slice(-3).join(', ')}) — dept-devex procedures → Generate a project skill` });
+  for (const p of families(home)) {
+    if ((table.find((c) => c[0] === p.name)?.[2] || '').trim()) continue; // the user says a skill already covers it
+    out.push({ kind: 'skill', key: `skill:${p.name}`, text: `${p.scope === 'user' ? 'skill of the user (it repeats in several projects)' : 'project skill'} "${p.name}" (${p.ids.length}×: ${p.ids.slice(-3).join(', ')}), already written: W recipes draft ${p.name} shows it; on their yes, W recipes create ${p.name}` });
   }
+  for (const s of made().filter((x) => x.project === home.slug && measure(x, records).retire)) out.push({ kind: 'retire', key: `retire:${s.name}`, text: `remove the skill "${s.name}": no task used it since it was made` });
   for (const r of incidents(records).rules) {
     const owner = ownerOf(records, r.ids);
     out.push({ kind: 'rule', key: `rule:${r.label}`, text: `Learned rule for ${owner || 'the owner department'} (${owner ? `${owner}/SKILL.md → ## Learned rules` : 'its SKILL.md → ## Learned rules'}): ${r.label} failed ${r.failures}× (last ${r.ids[r.ids.length - 1]}; waymark.mjs incidents shows the causes)` });
@@ -306,8 +245,9 @@ export function learn(home, rec, records, now = new Date()) {
   if (!home?.dir || home.legacy || !rec?.id || rec.kind === 'Q' || !fs.existsSync(home.memory)) return false;
   const text = fs.readFileSync(home.memory, 'utf8');
   let next = learnEyes(learnGates(text, rec, now.toLocaleDateString('sv')), rec, now.toLocaleDateString('sv'));
+  try { if (rec.observed?.tests?.specsChanged?.length && gateTable(next).get('test (full)')?.cmd === '') next = fillDeclared(next, home.root); } catch {} // the first test of a project
   next = learnPlacement(learnAreas(next, rec, home.root), now.toLocaleDateString('sv'));
-  next = learnProcedures(next, procedures(records));
+  try { saveRecipes(home, records); next = learnProcedures(next, families(home)); } catch {} // the store is a help: a task closes without it
   if (next === text) return false;
   fs.writeFileSync(home.memory, next);
   return true;

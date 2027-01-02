@@ -81,12 +81,22 @@ const YES = /[✔✓]/, MARK = /([✔✓✘✗✕])\s*(\d{1,2})\b[:)\s]*([^·✔
 // [{ n, ok, note }]. Read only inside the Cierre block.
 export function pedidoAnswers(reply) {
   const text = String(reply || '').replace(/\*\*|__/g, ''), at = text.search(/##\s*Cierre/);
+  // "Lo que pediste", a line each (docs/adr/0106): "- ✔ 1 · <point> — <proof>"
+  const list = (at >= 0 ? text.slice(at) : '').split('\n'), from = list.findIndex((l) => /^[ \t]*Lo que pediste\b/i.test(l));
+  if (from >= 0) {
+    const out = [];
+    for (const l of list.slice(from + 1)) { const m = l.match(/^[ \t]*(?:[-*]\s*)?([✔✓✘✗✕])\s*(\d{1,2})\b[\s·:.)]*(.*)$/); if (m) out.push({ n: Number(m[2]), ok: YES.test(m[1]), note: m[3].trim().slice(0, 160) }); else if (l.trim() && !/^\s{2,}/.test(l)) break; }
+    if (out.length) return out;
+  }
   const lines = (at >= 0 ? text.slice(at) : '').split('\n'), i = lines.findIndex((l) => /^[ \t]*(?:[-*]\s*)?Pedido:/i.test(l));
   if (i < 0) return [];
   const block = [lines[i]];
   for (const l of lines.slice(i + 1)) { if (/^[ \t]*(?:[-*]\s*)?[✔✓✘✗✕]/.test(l)) block.push(l.replace(/^[ \t]*[-*]\s*/, '')); else break; }
   return [...block.join(' ').matchAll(MARK)].map((m) => ({ n: Number(m[2]), ok: YES.test(m[1]), note: m[3].trim().replace(/[;,]+$/, '').slice(0, 120) }));
 }
+
+// The points of the ask no line of the Cierre answers, by number: ["5) <point>"].
+export const unanswered = (items, answers) => { const have = new Set(answers.map((a) => a.n)); return items.flatMap((x, i) => (have.has(i + 1) ? [] : [`${i + 1}) ${String(x).slice(0, 80)}`])); };
 
 // What an L2+ Cierre owes the items of its ask: every item answered, and no "hecho" over an item marked ✘. → [what is missing, as a sentence]
 export function askedGaps(items, answers, resultado = '') {

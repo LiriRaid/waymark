@@ -17,12 +17,26 @@ Loaded on demand from `SKILL.md` → *Procedures*. Read only the section the tas
 3. **End-to-end** (fewest): critical journeys only (login, checkout, main CRUD), with `browser-verify` when the user asks.
 4. Put each assertion at the lowest level that can prove it.
 
+### Which test: update, add a case, or a new file
+Before writing one, look for the tests that already cover the function (`W affected <file>`, the file of the piece and of who uses it) and say it in the plan: «actualizo», «añado un caso» or «nueva».
+
+| The ask | The tests |
+|---|---|
+| Changes how something works | **update** its test to what is asked, see it red, build |
+| Fixes a failure | correct the test that should have seen it; with none, a case more in the **same file** |
+| Adds to the same function | a case more in the same file |
+| Takes a function away | its tests go with it, in the same commit |
+| A new function | a new file, only here |
+
+An updated test says what it checked before and what it checks now. A test that fails and the ask did not touch → the code is wrong, not the test. A change that does the same as before (a refactor) keeps its test untouched and green: `Tests: igual (<why>)`.
+
 ### New feature or behavior (TDD: red / green / refactor)
 Per task of the plan, in three steps:
-1. **RED:** one test per rule asked and one per existing behavior the change touches, no more; an edge case (empty, null, limit, error, permission) only where the rule has one. Write the specs of the task together and run them once: each fails for the expected reason (an assertion, not an import).
+1. **RED:** by function, never by file or by inner detail; each test prepares its data, does one action and checks what its user sees or receives, in the project's own style (`test model` in memory.md). One test per rule asked and one per existing behavior the change touches, no more; an edge case (empty, null, limit, error, permission) only where the rule has one. Write the specs of the task together and run them once: each fails for the expected reason (an assertion, not an import).
 2. **GREEN:** the minimum code for all of them, in one response where it can be, and the same run once. No branches "for later".
 3. **REFACTOR:** only when there is something to clean; the same run again after it.
-4. While working, only the related tests. At the end, once and in one command per repository: typecheck, build and, at L3, the suite.
+4. While working, only the test of the subtask. At the end, once and in one command per repository: typecheck, build and the affected tests; the whole suite at L3 or when something shared changed, with `W suite`: it starts with what failed, does not repeat a pass of the same code and names the slow and the unstable tests. What is joined with no import (templates, routes, injection by name, queries) is not in `W affected`: add the tests of that area by hand.
+5. A slow or flaky test is written down and mended apart: never skipped, loosened or run again until it passes.
 
 ### Bug fix
 1. **Reproduce:** exact steps, input, observed vs expected. UI: reproduce with a failing spec (or the eyes of `browser-verify` for what only a screen shows).
@@ -37,7 +51,7 @@ Commands come from project memory → *Quality gates* (`<project>/.waymark/memor
 
 | Level | Gates |
 |---|---|
-| L1 | typecheck · lint (changed files) · related tests |
+| L1 | typecheck · lint (changed files) · affected tests |
 | L2 | L1 + build |
 | L3 | typecheck · lint · full test suite · build |
 
@@ -47,8 +61,8 @@ Commands come from project memory → *Quality gates* (`<project>/.waymark/memor
 4. Never skip, comment out or loosen a test or lint rule to get green.
 5. After 3 honest attempts, stop and report the remaining failures verbatim; do not claim done.
 
-### Browser verification (the eyes: automatic at the end of a seen change; anything wider only when the user asks)
-The eyes run by themselves at the end of an L2/L3 task that changes something seen, and of an L1 CSS/HTML change with no spec: `browser-verify` → `modes/eyes.md` (localhost only, the user already logged in, never credentials; ego-browser first, the agent's panel next, Playwright where the project declares it). Beyond them it is never offered; when the user asks:
+### Browser verification (the eyes: only when the user asks)
+When the user asked to look, the eyes run once, at the end of the task that changes something seen: `browser-verify` → `modes/eyes.md` (localhost only, the user already logged in, never credentials; ego-browser first, the agent's panel next, Playwright where the project declares it). Beyond them it is never offered; when the user asks:
 1. Start the app with `run` (dev command from project memory or the stack profile).
 2. With `browser-verify`: golden path, then at least two edge cases (empty, error, long content, slow network).
 3. Console and network: no new errors or failed requests.

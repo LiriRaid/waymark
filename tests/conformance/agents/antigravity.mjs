@@ -10,7 +10,7 @@ let step = 0;
 
 export default {
   key: 'antigravity', name: 'Antigravity',
-  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: false, brake: false, choice: true, answer: false, noOutput: true, prompt: false },
+  caps: { reply: false, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: false, choice: true, answer: false, noOutput: true, prompt: false },
   events: { reply: false, pre: ['shell', 'edit', 'read', 'skill', 'ask'], post: ['shell', 'edit', 'read', 'skill', 'ask'] }, // matcher "*": every tool is journaled
   argv: (ev) => ['--agent', 'antigravity', '--event', NAME[ev]],
   payload(ev, a) {

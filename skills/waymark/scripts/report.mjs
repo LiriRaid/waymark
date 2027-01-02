@@ -2,7 +2,7 @@
 // Waymark · the report (docs/adr/0049): an anonymous summary of the user's own usage patterns, for them to read before they share it. Counts and shapes only:
 // the level, the kind of department, the outcome, the kinds of testigo that failed, buckets of duration and tokens, the stack family, the agent and the model
 // family. Never a prompt, a path, a file name, code, a project name or an address: every value passes a list or a bucket, and what is off the list is "other".
-// Waymark never sends it; the user chooses to (the `pattern-report` issue form). Machine learning, when it comes, learns from patterns, never from cases.
+// This summary is never sent; `share.mjs` is what the user can send (docs/adr/0111). Machine learning, when it comes, learns from patterns, never from cases.
 //   node report.mjs [<project path> …] [--out <file>]   the summary of the projects named (this one with none)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +20,12 @@ const lists = () => ({
   stacks: known(path.join(HERE, '..', 'stacks'), '.md'),
   testigos: (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'routine.json'), 'utf8')).testigos.map((t) => t.id); } catch { return []; } })(),
 });
+// The testigos of a record that failed, by id. A record keeps them by their label ({ Build: false }); the older ones, as a list.
+export function failedTestigos(steps) {
+  if (Array.isArray(steps)) return steps.filter((s) => s.applies !== false && s.pass === false).map((s) => s.id);
+  let ids = {}; try { ids = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(HERE, '..', 'routine.json'), 'utf8')).testigos.map((t) => [t.label, t.id])); } catch {}
+  return Object.entries(steps || {}).filter(([, v]) => v === false).map(([k]) => ids[k] || k);
+}
 const pick = (v, list) => (v === null || v === undefined || v === '' ? 'unknown' : list.includes(v) ? v : 'other');
 const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
 
@@ -69,7 +75,7 @@ export async function buildReport(roots = [process.cwd()]) {
       bump(counts.outcome, pick(r.outcome?.result, ['hecho', 'parcial', 'bloqueado']));
       if (r.outcome?.cause) bump(counts.cause, pick(r.outcome.cause, ['external']));
       bump(counts.department, pick(String(r.department?.declared || '').replace(/^dept-/, ''), DEPARTMENTS));
-      for (const s of r.evaluation?.steps || []) if (s.applies !== false && s.pass === false) bump(counts.failedTestigo, pick(s.id, L.testigos));
+      for (const id of failedTestigos(r.evaluation?.steps)) bump(counts.failedTestigo, pick(id, L.testigos));
       bump(counts.durationBucket, durationBucket(r.observed?.time?.minutes));
       bump(counts.tokenBucket, tokenBucket(r.evaluation?.tokens));
       bump(counts.stack, pick(r.projectKind?.stack, L.stacks));
@@ -90,5 +96,5 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
   const report = await buildReport(roots.length ? roots : [process.cwd()]);
   const json = JSON.stringify(report, null, 1);
   if (out) fs.writeFileSync(out, json + '\n');
-  console.log(`Waymark report (${SCHEMA}): ${report.tasks} task(s). Counts and shapes of your own usage only: no prompt, path, file name, code, project name or address. Read it before you share it; Waymark never sends it, so nothing is sent. If you choose to share it, the pattern-report issue form is the channel.${out ? ` Written to ${out}.` : ''}\n\n${json}`);
+  console.log(`Waymark report (${SCHEMA}): ${report.tasks} task(s). Counts and shapes of your own usage only: no prompt, path, file name, code, project name or address. Read it before you share it; Nothing is sent. To tell Waymark how it went: waymark share, which shows the exact text first.${out ? ` Written to ${out}.` : ''}\n\n${json}`);
 }

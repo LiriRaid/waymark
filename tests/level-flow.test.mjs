@@ -79,14 +79,12 @@ test('declared and not answered in the Cierre is ⚠; never declared is no testi
   assert.ok(!('Subtareas' in none.rec.evaluation.steps));
 });
 
-test('the whole suite is owed only at the end of an L3 and of a large L2 (more than 5 files); an L1 and a small L2 never owe it, and the related tests are not it', () => {
+test('the whole suite is owed only at the end of an L3 or when something shared changed (2.0.25); how many files changed says nothing, and the related tests are not it', () => {
   const related = ran('node --test tests/orders.test.mjs'), full = ran('node --test tests/*.test.mjs');
   const l3 = (extra) => stop(turn(3, files(2), { extra }), cierre()).rec.evaluation.steps.Suite;
   assert.equal(l3(related), 'exception', 'L3 with only the related tests: ⚠, the suite was not run');
   assert.equal(l3(full), true, 'L3 with the whole suite after the last change: ✔');
-  const big = (extra) => stop(turn(2, files(6), { extra }), cierre()).rec.evaluation.steps.Suite;
-  assert.equal(big(related), 'exception', 'a large L2 owes it too');
-  assert.equal(big(full), true);
+  assert.ok(!('Suite' in stop(turn(2, files(6), { extra: related }), cierre()).rec.evaluation.steps), 'six files that nobody shares owe none (tests/affected.test.mjs has the shared ones)');
   assert.ok(!('Suite' in stop(turn(2, files(2), { extra: related }), cierre()).rec.evaluation.steps), 'a small L2 owes none');
   assert.ok(!('Suite' in stop(turn(1, files(1), { extra: related }), cierre()).rec.evaluation.steps), 'an L1 owes none');
 });
@@ -101,12 +99,12 @@ test('a Cierre of a change with no commits suggested records the finding, and on
 
 test('the checklist handed at the first change says what each level owes', () => {
   const l1 = owedAtClose(['src/a.mjs'], 1), l2 = owedAtClose(['src/a.mjs'], 2), l3 = owedAtClose(['src/a.mjs'], 3);
-  assert.match(l1, /related tests/i);
+  assert.match(l1, /affected tests/i);
   assert.match(l1, /never the whole suite|not the whole suite/i);
-  assert.doesNotMatch(l1, /Subtareas/);
-  assert.match(l2, /Subtareas/);
+  assert.doesNotMatch(l1, /T<n>\.1/);
+  assert.match(l2, /\*\*T<n>\.1 · <title>\*\*/);
   assert.match(l2, /one at a time|una a una/i);
-  assert.match(l2, /more than 5 files|larger than 5 files|5 files/i);
+  assert.match(l2, /something shared changed[^.]*the affected tests/i);
   assert.match(l3, /whole suite/i);
   for (const t of [l1, l2, l3]) assert.match(t, /Commits sugeridos/);
   for (const t of [l1, l2, l3]) assert.match(t, /never push|nunca push|never pushes/i);
@@ -142,7 +140,7 @@ test('a subtask added in a later line belongs to the same parent: answered it cl
 });
 
 test('a message in the middle of a task is told where it goes; a stop, a thanks, a continue or a question is not an addition', () => {
-  for (const p of ['otra cosa agrega el filtro por marca', 'se me olvidó: que también salga el logo', 'cambia el color del título', 'also add a test']) assert.match(R0.addedLine(p, 4), /does not stop it[^]*\+ T4\.<next>[^]*its own commit/, p);
+  for (const p of ['otra cosa agrega el filtro por marca', 'se me olvidó: que también salga el logo', 'cambia el color del título', 'also add a test']) assert.match(R0.addedLine(p, 4), /stops nothing[^]*T4\.1 ·[^]*its own commit/, p);
   for (const p of ['para, no sigas', 'cancela eso', 'gracias', 'sigue', '¿por dónde voy?', '¿cómo funciona el filtro?', '']) assert.equal(R0.addedLine(p, 4), '', p);
 });
 

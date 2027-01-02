@@ -2,6 +2,7 @@
 // Waymark · connects the other coding agents on this machine to the project memory, without installing anything in them.
 //   node connect-agents.mjs            dry run: prints, per agent found, what would be written (nothing is written)
 //   node connect-agents.mjs --apply    writes it (backup first)
+//   node connect-agents.mjs --ignore <agent> | --use <agent>    an agent the user does not use is put aside: nothing proposes it again
 // Per agent folder that exists (every agent in agents/agents.json but Claude Code, and the unknown ones whose
 // instructions file is found, docs/adr/0022; Cursor has no instructions file, so nothing is written for it: its session
 // hook brings the block): one marked block in its global instructions file, and a
@@ -83,10 +84,12 @@ export const foreignIn = (text) => [...new Set([...String(text).matchAll(/<!--\s
 // Agents whose folder exists (with one of the agent's own files, when the folder is shared), then the unknown ones, with
 // their state: connected (block present) or not, and the orchestrator found, if any. Two agents with one instructions
 // file (Gemini CLI and Antigravity: ~/.gemini/GEMINI.md): the first one listed writes it, the other `shares` it.
-export function found() {
-  const known = AGENTS().filter((a) => fs.existsSync(a.dir) && (!a.marks || a.marks.some((m) => fs.existsSync(path.join(a.dir, m)))));
+const IGNORED = () => path.join(HOME(), 'agents-ignored.json');
+export function ignoredAgents() { try { const l = JSON.parse(fs.readFileSync(IGNORED(), 'utf8')); return Array.isArray(l) ? l.map(String) : []; } catch { return []; } }
+export function found({ all = false } = {}) { // all: the ones put aside too
+  const aside = all ? [] : ignoredAgents(), known = AGENTS().filter((a) => fs.existsSync(a.dir) && (!a.marks || a.marks.some((m) => fs.existsSync(path.join(a.dir, m)))));
   const owners = new Map();
-  return [...known, ...unknownAgents()].map((a) => {
+  return [...known, ...unknownAgents()].filter((a) => !aside.includes(a.key)).map((a) => {
     if (!a.file) return { ...a, path: null, exists: false, full: hooked(a), connected: !a.unknown, guestOf: [] }; // nothing to write
     const file = path.join(a.dir, a.file), text = read(file), full = hooked(a), id = path.resolve(file).toLowerCase(), owner = owners.get(id);
     // with hooks: connected when its block is the current one; else when the pointer is there; sharing: as its owner
@@ -160,7 +163,17 @@ function register(a, now) {
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
-  const write = process.argv.includes('--apply');
+  const write = process.argv.includes('--apply'), arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? String(process.argv[i + 1] || '').toLowerCase() : null; }, drop = arg('--ignore'), use = arg('--use');
+  if (drop !== null || use !== null) {
+    const key = drop ?? use, agent = found({ all: true }).find((a) => a.key === key || a.name.toLowerCase() === key);
+    if (!agent) { console.error(`No agent "${key}" on this machine: ${found({ all: true }).map((a) => a.key).join(', ') || 'none'}.`); process.exit(1); }
+    const next = ignoredAgents().filter((k) => k !== agent.key).concat(drop !== null ? agent.key : []);
+    fs.mkdirSync(HOME(), { recursive: true });
+    if (next.length) fs.writeFileSync(IGNORED(), `${JSON.stringify(next)}\n`); else fs.rmSync(IGNORED(), { force: true });
+    console.log(drop !== null ? `${agent.name} is put aside: nothing proposes it again (--use ${agent.key} brings it back). Nothing was removed from it.` : `${agent.name} is proposed again.`);
+    process.exit(0);
+  }
+  if (ignoredAgents().length) console.log(`Put aside by the user: ${ignoredAgents().map((k) => `${k} (--use ${k})`).join(', ')}`);
   const agents = found();
   if (!agents.length) { console.log(`No other agent found (${AGENTS().map((x) => slash(x.dir)).join(', ')}, or an unknown one).`); process.exit(0); }
   let failed = 0;

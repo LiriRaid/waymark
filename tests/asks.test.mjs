@@ -37,26 +37,21 @@ const call = (cwd, session, lines, name, input, { id = `t${++n}`, agent, at = ho
 });
 
 describe('the pre-tool hook asks and never blocks', { concurrency: 4 }, () => {
-const picked = (question, chosen) => [use(`q${++n}`, 'AskUserQuestion', { questions: [] }), { ...result(`q${n}`, 'answered'), toolUseResult: { questions: [{ question, options: ['Solo esta tarea', 'Esta sesión', 'Siempre este nombre de archivo', 'No'].map((label) => ({ label })) }], answers: { [question]: chosen } } }];
-test('a secret file is asked in the choice window, with how long the yes lasts: this task, this session, always or no', async () => {
+test('a secret file is asked in the agent\'s own prompt (2.0.25: the call is not refused to open a window); a yes lasts the session, a no keeps nothing', async () => {
   const cmd = { command: 'cat .env' }, lines = [user('mide la consulta'), say('Waymark → L1 · dept-data')];
-  for (const [chosen, here, elsewhere] of [['Solo esta tarea', undefined, 'deny'], ['Esta sesión', undefined, 'deny'], ['Siempre este nombre de archivo', undefined, undefined], ['No', 'deny', 'deny']]) {
-    const cwd = repo('front'), key = `s-env-${n}`, first = await call(cwd, key, lines, 'Bash', cmd);
-    assert.equal(first.permissionDecision, 'deny'); assert.match(first.permissionDecisionReason, /options are exactly: Solo esta tarea · Esta sesión · Siempre este nombre de archivo · No[^]*run the same one again/);
-    const question = `¿Leo el .env? ${first.permissionDecisionReason.match(/Sensitive allow: [^"]+/)[0]}`;
-    assert.equal((await call(cwd, key, [...lines, ...picked(question, chosen)], 'Bash', cmd)).permissionDecision, here, chosen);
-    if (chosen !== 'Solo esta tarea') assert.equal((await call(cwd, `${key}-b`, lines, 'Bash', cmd)).permissionDecision, elsewhere, `${chosen}: another session`);
-  }
+  const cwd = repo('front'), a = await call(cwd, 's-env', lines, 'Bash', cmd);
+  assert.equal(a.permissionDecision, 'ask'); assert.match(a.permissionDecisionReason, /\.env/);
+  assert.equal((await call(cwd, 's-env', [...lines, use(a.id, 'Bash', cmd), result(a.id, 'K=1')], 'Bash', cmd)).permissionDecision, undefined, 'a yes: the session has it');
+  assert.equal((await call(cwd, 's-env-b', lines, 'Bash', cmd)).permissionDecision, 'ask', 'another session is asked');
+  const b = await call(cwd, 's-env-c', lines, 'Bash', cmd);
+  assert.equal((await call(cwd, 's-env-c', [...lines, use(b.id, 'Bash', cmd), result(b.id, "The user doesn't want to proceed with this tool use. The tool use was rejected", true)], 'Bash', cmd)).permissionDecision, 'ask');
 });
 
-test('several secret files are several questions of one window, and the rest of the command is asked after, in the prompt', async () => {
+test('several secret files and a push are one prompt that names them all', async () => {
   const cwd = repo('front'), lines = [user('mide'), say('Waymark → L1 · dept-devops')], cmd = { command: 'cat .env .env.production && git push origin main' };
   fs.writeFileSync(path.join(cwd, '.env.production'), 'K=1\n'); fs.appendFileSync(path.join(cwd, '.waymark', 'memory.md'), '\n## Conventions\n- Push: el usuario\n');
   const first = await call(cwd, 's-many', lines, 'Bash', cmd);
-  assert.match(first.permissionDecisionReason, /one question for each in the same window \([^)]*\/\.env"[^)]*\.env\.production"/);
-  const names = [...first.permissionDecisionReason.matchAll(/"(Sensitive allow: [^"]+)"/g)].map((m) => m[1]), both = [...new Set(names)].filter((x) => /\.env(?:\.production)?$/.test(x));
-  const after = await call(cwd, 's-many', [...lines, ...both.flatMap((q) => picked(q, 'Esta sesión'))], 'Bash', cmd);
-  assert.equal(after.permissionDecision, 'ask'); assert.match(after.permissionDecisionReason, /git push/);
+  assert.equal(first.permissionDecision, 'ask'); assert.match(first.permissionDecisionReason, /3 permisos[^]*\.env[^]*\.env\.production[^]*git push/);
 });
 
 test('a command that ran and failed was approved; a refusal is not, and the call is asked again', async () => {

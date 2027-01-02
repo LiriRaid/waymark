@@ -32,13 +32,11 @@ export const out = {
   deny: (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }),
   ask: (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason } }), // the user decides in the permission prompt, also in bypassPermissions (seen on 2.1.355)
   block: (reason) => ({ decision: 'block', reason }),
-  blockPrompt: (reason) => ({ decision: 'block', reason }), // UserPromptSubmit: the prompt never reaches the model; the user sees the reason
   notice: (text) => ({ systemMessage: text }), // shown to the user, not added to the model's context
 };
 
 export const instructions = path.join(claudeDir(), 'CLAUDE.md');
 export const tells = true; // a systemMessage beside the context reaches the user at SessionStart and UserPromptSubmit
-export const windows = true; // it has a choice window: a secret file is asked there, with how long the yes lasts (docs/adr/0091)
 export const asks = true; // a pre-tool hook can stop a call and ask the user (docs/adr/0079)
 export const preContext = true; // a pre-tool hook can add context and let the tool run (additionalContext, no permissionDecision)
 export const lacks = []; // routine steps this agent cannot do (recorded as not applicable); Claude Code has them all

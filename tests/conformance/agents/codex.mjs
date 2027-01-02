@@ -6,7 +6,7 @@ const patch = (file) => `*** Begin Patch\n*** Update File: ${file}\n@@\n-x\n+y\n
 
 export default {
   key: 'codex', name: 'Codex',
-  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: false, brake: true, choice: true },
+  caps: { reply: true, promptContext: true, reminder: 'prompt', packAt: 'pre', readGuard: false, choice: true },
   events: { reply: false, pre: ['shell', 'edit'], post: [] }, // the matcher is Bash|apply_patch
   argv: () => ['--agent', 'codex'],
   payload(ev, a) {

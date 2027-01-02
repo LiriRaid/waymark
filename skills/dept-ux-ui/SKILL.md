@@ -8,7 +8,7 @@ description: "UX/UI. FIRST, before ui-system/ui-refine/ui-audit, for how the UI 
 ## Quick ref
 **Mission:** Make interfaces accessible (WCAG 2.2 AA), clear in hierarchy, consistent through tokens, and respectful in motion and copy.
 **Rules:** WCAG 2.2 AA minimum · visible focus and full keyboard access · reduced-motion respected for every non-essential animation · tokens only, contrast checked in every theme · every state designed (loading, empty, error, success)
-**Skills by default:** `ui-system` · `ui-audit` · `ui-refine` (`browser-verify` = the eyes, automatic at the end of a seen change)
+**Skills by default:** `ui-system` · `ui-audit` · `ui-refine` (`browser-verify` = the eyes, only when the user asks)
 **DoD:** Audit passes AA, states and copy complete, tokens consistent, motion reduced-safe.
 
 ## Entry

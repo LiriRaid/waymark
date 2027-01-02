@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { planHooks } from '../../skills/waymark/scripts/install-hooks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = path.resolve(HERE, '..', '..', 'skills', 'waymark', 'scripts').replace(/\\/g, '/');
@@ -29,9 +30,8 @@ const arm = opt('--arm', 'with'), instructions = opt('--instructions');
 if (!prompt || !fs.existsSync(clone) || !/^(with|without)$/.test(arm)) { console.error('usage: run-agent.mjs <clone> --prompt "<task>" --out <dir> [--model sonnet] [--timeout 900] [--arm with|without] [--instructions <file>]'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
 
-const hook = (f, matcher) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `node "${SCRIPTS}/${f}"` }] }];
 const settings = path.join(out, 'settings.json');
-fs.writeFileSync(settings, JSON.stringify({ hooks: { SessionStart: hook('session-hook.mjs'), UserPromptSubmit: hook('rule0-hook.mjs'), PreToolUse: hook('tool-hook.mjs', 'Bash|PowerShell|Edit|Write|NotebookEdit|Read'), Stop: hook('stop-hook.mjs') } }, null, 1));
+fs.writeFileSync(settings, JSON.stringify(planHooks({}, { scripts: SCRIPTS }).settings)); // the hooks an install registers, so a run measures what a user has
 // The departments and skills of THIS checkout, as project-level skills of an added folder (the user's own skills are not loaded
 // with --setting-sources project, and a plugin would prefix their names).
 const addon = path.join(out, 'addon');

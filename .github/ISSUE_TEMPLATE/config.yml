@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How to tell a pattern and not a case
+    url: https://github.com/LiriRaid/waymark/blob/main/CONTRIBUTING.md
+    about: What helps, with examples, and what stays with you.

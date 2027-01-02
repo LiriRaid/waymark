@@ -3,6 +3,7 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { projectHome, readRecords, readNotes, gitNote, aprendidoOf } from './provenance.mjs';
+import { norm, real } from './lib/paths.mjs';
 
 // Per file, the last tasks that changed it, newest first: from `git log -- <file>` and the records of those commits (a
 // note, read even with no local log, a stub's commits, or the recorded task the commit's trailer names), plus the
@@ -35,7 +36,7 @@ export function pack(cwd, files, per = 3) {
       rows.push({ at: Number(ct) * 1000, text: rec ? `${rec.id} · ${rec.agent || '?'} · ${learnedOf(rec)} · ${h.slice(0, 8)}` : `${h.slice(0, 8)} · ${clipTo(subject, 100)} (no task record)` });
     }
     // tasks with no commit that changed this file
-    for (const r of records.filter((x) => !x.commits?.length && !seen.has(x.id) && (x.files || []).some((p) => path.resolve(p).toLowerCase() === abs.toLowerCase()))) {
+    for (const r of records.filter((x) => !x.commits?.length && !seen.has(x.id) && (x.files || []).some((p) => samePath(p, abs)))) {
       seen.add(r.id);
       rows.push({ at: Date.parse(r.at) || 0, text: `${r.id} · ${r.agent || '?'} · ${learnedOf(r)} · (no commit)` });
     }
@@ -44,4 +45,6 @@ export function pack(cwd, files, per = 3) {
   }
   return out.join('\n');
 }
+// One file by two names (a folder reached through a link, as macOS's /tmp) is the same one; the disk is asked only when the names end alike.
+const samePath = (a, b) => norm(path.resolve(a)) === norm(b) || (path.basename(a).toLowerCase() === path.basename(b).toLowerCase() && norm(real(a)) === norm(real(b)));
 const clipTo = (s, n) => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };

@@ -10,18 +10,18 @@ import { appendRecord, gitNote } from './chain.mjs';
 import { readTaskRecords } from './records.mjs';
 import { taskIds, openFile, readOpen } from './tasks.mjs';
 import { followUps } from './derive.mjs';
-import { dropPlans, ownedCell, planRows, unjudgedRows } from './rows.mjs';
+import { confirmOrder, ownedCell, planRows, unjudgedRows } from './rows.mjs';
 
 // Turns that started and never reached the end-of-turn hook (quota ran out, the agent crashed): .waymark/open.json, one
 // entry per session (read by tasks.mjs), written by the per-prompt hook and removed when the turn ends.
-export function markOpen(cwd, session, prompt, now = new Date(), agent = null, followUp = undefined, transcript = null) { // followUp: the one the per-prompt hook offered (null: none)
+export function markOpen(cwd, session, prompt, now = new Date(), agent = null, followUp = undefined, transcript = null, { quick = null, next = null, goesOn = false, choices = null } = {}) { // choices: the cut tasks the user is asked to choose from · followUp: the one the per-prompt hook offered (null: none) · quick: the records already read, for the pre-tool hook: no git process, no other file · next: the number the task already has · goesOn: it takes up an order another session left
   const home = projectHome(cwd), file = openFile(home);
   if (!file || process.env.WAYMARK_NO_OPEN || !fs.existsSync(home.memory)) return false; // tasks.md exists only with memory in the project
-  const ids = taskIds(cwd, now), open = readOpen(home);
-  open[session || 'unknown'] = { at: now.toISOString(), next: ids.next, followUp: (followUp === undefined ? ids.followUp : followUp) || null, ...(agent ? { agent } : {}), ...(transcript ? { transcript } : {}), prompt: maskSecrets(String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120)) }; // the agent: "started in codex"
-  ensureLocal(home);
+  const ids = quick ? taskIds(cwd, now, quick) : taskIds(cwd, now), open = readOpen(home);
+  open[session || 'unknown'] = { at: now.toISOString(), next: next || ids.next, ...(goesOn ? { goesOn: true } : {}), ...(choices ? { choices } : {}), followUp: (followUp === undefined ? ids.followUp : followUp) || null, ...(agent ? { agent } : {}), ...(transcript ? { transcript } : {}), prompt: maskSecrets(String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120)) }; // the agent: "started in codex"
+  if (!quick) ensureLocal(home);
   fs.writeFileSync(file, JSON.stringify(open, null, 1));
-  refreshTasks(home, true);
+  if (!quick) refreshTasks(home, true);
   return true;
 }
 
@@ -174,7 +174,7 @@ export function confirmTasks(home, ids, { note = '', now = new Date(), agent = n
     return null;
   }).filter((l) => l !== null);
   const confirmed = always ? [...new Set([...done, ...(ids || [])])] : done;
-  if (!confirmed.length) return []; else dropPlans(home.dir, confirmed);
+  if (!confirmed.length) return []; else for (const id of confirmed) confirmOrder(home.dir, id);
   if (done.length) {
     fs.writeFileSync(home.memory, ('\n' + text).replace(WIP, (_, head) => head + body.join('\n')).slice(1));
     rewriteWip(home, { now, label: `confirmed ${done.join(', ')}` });
@@ -260,7 +260,7 @@ export function tasksMarkdown(home, now = new Date()) {
   const cell = (s) => String(s || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
   // "sin resolver" stays while no later task has passed a testigo this one failed (the incident is still open)
   const stillOpen = (r, later) => !r.evaluation?.steps || Object.entries(r.evaluation.steps).some(([label, ok]) => ok === false && !later.some((x) => x.evaluation?.steps?.[label] === true));
-  const result = (r, later = []) => (r.fromCommit ? `solo commit${((es) => (es.length ? (es.some((e) => e.secrets) ? ' ✘' : ' ✔') : ''))(all.filter((x) => x.kind === 'commit-evaluated' && x.task === r.id))}` : r.outcome?.userOwned ? ownedCell(r.outcome.userOwned) : cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1] || '?') + (r.unresolved?.length && stillOpen(r, later) ? ` · ${r.unresolved.length} sin resolver` : '') + (r.subtasks?.length ? ` · ${r.subtasks.filter((x) => x.state === 'done').length}/${r.subtasks.length} subtareas` : ''));
+  const result = (r, later = []) => (r.recalled ? `retirada${r.recalled.by ? ` por ${r.recalled.by.split(' · ').at(-1)}` : ''}` : r.fromCommit ? `solo commit${((es) => (es.length ? (es.some((e) => e.secrets) ? ' ✘' : ' ✔') : ''))(all.filter((x) => x.kind === 'commit-evaluated' && x.task === r.id))}` : r.outcome?.userOwned ? ownedCell(r.outcome.userOwned) : cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1] || '?') + (r.unresolved?.length && stillOpen(r, later) ? ` · ${r.unresolved.length} sin resolver` : '') + (r.subtasks?.length ? ` · ${r.subtasks.filter((x) => x.state === 'done').length}/${r.subtasks.length} subtareas` : ''));
   const all = readTaskRecords(home), records = all.filter((r) => r.id), lastRec = records[records.length - 1]; // the rows shown
   const started = Object.values(readOpen(home)).sort((a, b) => String(a.at).localeCompare(String(b.at)))
     .map((o) => clip(`- ${o.next}${o.followUp ? ` (or follow-up ${o.followUp})` : ''} · started${o.agent ? ` in ${cell(o.agent)}` : ''} ${new Date(o.at).toLocaleString('sv').slice(0, 16)} · "${o.prompt}"`, TASK_CHARS)).concat(unjudgedRows(all, { cell, clip })); // the open turns, then the turns nobody judged

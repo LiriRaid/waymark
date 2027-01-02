@@ -1,5 +1,6 @@
 // The files whose pack (what earlier tasks did there) this session's current task already got; written by the
 // pre/after-tool hook, read by the end-of-turn hook for the Recordar testigo. Task = since its last close.
+import fs from 'node:fs';
 import path from 'node:path';
 import { waymarkHome } from './paths.mjs';
 import { readJson } from './fs.mjs';
@@ -16,10 +17,17 @@ export function packedAny(session, since = 0, file = PACKED()) {
   const st = readPacked(file)[session || 'unknown'];
   return !!st && st.since === since;
 }
-// → Set of department names whose procedures.md the hook already handed over in this session and task.
+// → Set of department names whose procedures.md the hook already handed over in this session: in this task, or in an earlier one while the conversation still holds them.
 export function procDelivered(session, since = 0, file = PACKED()) {
   const st = readPacked(file)[session || 'unknown'];
-  return new Set(st && st.since === since ? st.procs || [] : []);
+  return new Set([...(st?.kept || []), ...(st && st.since === since ? st.procs || [] : [])]);
+}
+// The conversation was summarized or cleared: what was handed over is no longer in it.
+export function forgetKept(session, file = PACKED()) {
+  const all = readPacked(file), st = all[session || 'unknown'];
+  if (!st?.kept?.length && !st?.flows?.length) return;
+  st.kept = []; st.flows = [];
+  try { fs.writeFileSync(file, JSON.stringify(all)); } catch {}
 }
 // → Set of those handed over only when the department was loaded after the task's first change: read, but too late to guide it.
 export function procLate(session, since = 0, file = PACKED()) {

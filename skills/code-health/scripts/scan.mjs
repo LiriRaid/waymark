@@ -66,8 +66,30 @@ function duplicates(files) {
   }
   return out.sort((a, b) => b.lines * b.places.length - a.lines * a.places.length).map((r) => ({ at: r.at, what: `${r.lines} líneas repetidas en ${r.places.length} lugares: ${r.places.slice(0, 4).map((p) => `${p.file}:${p.line}`).join(' · ')}` }));
 }
+// What a test that only says "it is there" checks, whatever its name promises.
+const ONLY_EXISTS = /^(?:toBeTruthy|toBeDefined|toExist|ok|exist|toBeInTheDocument|toMatchSnapshot|toMatchInlineSnapshot)$/;
+// How many commits changed each file, newest first by position: Map(file → [index of each commit]).
+function history(root) {
+  const r = spawnSync('git', ['log', '-n', '3000', '--no-merges', '--name-only', '--format=%x01'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 20000 }), out = new Map();
+  (r.status === 0 ? r.stdout.split('\x01').slice(1) : []).forEach((c, i) => { for (const f of c.split('\n').filter(Boolean)) out.set(f, [...(out.get(f) || []), i]); });
+  return out;
+}
+const LEFT_BEHIND = 5; // changes of the piece since its test was last touched
+function left(root, files) {
+  const specs = files.filter((x) => x.spec && CODE.test(x.file)), byFile = new Map(files.map((f) => [f.file, f])), used = new Map(), log = specs.length ? history(root) : new Map(), out = [];
+  for (const f of files) if (!f.spec) for (const w of new Set(words(bare(f.text)))) used.set(w, (used.get(w) || 0) + 1);
+  for (const f of specs) {
+    const t = bare(f.text), mine = [...t.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s+['"](\.{1,2}\/[^'"]+)['"]/g)].map((m) => { const b = path.posix.join(path.posix.dirname(f.file), m[2]); const file = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs'].map((x) => b + x).concat(b.replace(/\.[cm]?js$/, '.ts')).find((x) => byFile.has(x)); return { names: m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean), file }; }).filter((m) => m.file && !byFile.get(m.file).spec);
+    // every name it takes from the project is known only by the file that declares it: the function and its test are both dead
+    if (mine.length && !mine.some((m) => ENTRY.test(m.file)) && mine.every((m) => m.names.length && m.names.every((n) => used.get(n) === 1))) out.push({ at: `${f.file}:1`, what: `prueba algo que nadie más usa: ${mine.flatMap((m) => m.names).slice(0, 3).join(', ')} (se van las dos)` });
+    for (const m of t.matchAll(/^[ \t]*(?:it|test)\s*\(\s*(['"`])([^\n]*?)\1\s*\)/gm)) out.push({ at: `${f.file}:${lineAt(t, m.index + m[0].search(/\S/))}`, what: `a medias: «${m[2].slice(0, 80)}» está sin escribir` });
+    const own = mine.find((m) => path.posix.basename(m.file).replace(/\.\w+$/, '') === path.posix.basename(f.file).replace(/\.(?:spec|test)\.\w+$/, '')), last = log.get(f.file)?.[0], since = own && last !== undefined ? (log.get(own.file) || []).filter((i) => i < last).length : 0;
+    if (since >= LEFT_BEHIND) out.push({ at: `${f.file}:1`, what: `quedó atrás: ${path.posix.basename(own.file)} cambió ${since} veces desde la última vez que se tocó esta prueba` });
+  }
+  return out;
+}
 function tests(root, files) {
-  const out = [], bodies = new Map(), exists = (from, to) => { const b = path.join(root, path.dirname(from), to); return ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.vue', '.svelte', '.json', '/index.ts', '/index.js', '/index.tsx'].some((x) => fs.existsSync(b + x)) || (/\.[cm]?js$/.test(to) && fs.existsSync(b.replace(/js$/, 'ts'))); };
+  const out = left(root, files), bodies = new Map(), exists = (from, to) => { const b = path.join(root, path.dirname(from), to); return ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.vue', '.svelte', '.json', '/index.ts', '/index.js', '/index.tsx'].some((x) => fs.existsSync(b + x)) || (/\.[cm]?js$/.test(to) && fs.existsSync(b.replace(/js$/, 'ts'))); };
   for (const f of files.filter((x) => x.spec && CODE.test(x.file))) {
     const t = bare(f.text), at = (i) => `${f.file}:${lineAt(t, i)}`;
     for (const m of t.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)) if (!exists(f.file, m[1])) out.push({ at: at(m.index), what: `prueba de algo que no existe: ${m[1]}` });
@@ -75,6 +97,7 @@ function tests(root, files) {
     for (const m of t.matchAll(/^([ \t]*)(?:it|test)\s*\(\s*(['"`])(.*?)\2\s*,/gm)) {
       const rest = t.slice(m.index + m[0].length), close = rest.search(new RegExp(`^${m[1]}\\}\\s*(?:,\\s*[\\w_]+\\s*)?\\)`, 'm')), line = rest.split('\n')[0], body = /\)\s*;?\s*$/.test(line) && /\}/.test(line) ? line : rest.slice(0, close < 0 ? 4000 : close);
       if (!/expect|assert|should|toThrow|verify|snapshot/i.test(body)) out.push({ at: at(m.index + m[1].length), what: `«${m[3].slice(0, 80)}» no comprueba nada (sin expect)` });
+      else { const checks = [...body.matchAll(/\)\s*(?:\.not)?\.(to\w+)\s*\(|\bassert(?:\.(\w+))?\s*\(/g)].map((x) => x[1] || x[2] || 'ok'); if (checks.length && checks.every((c) => ONLY_EXISTS.test(c))) out.push({ at: at(m.index + m[1].length), what: `a medias: «${m[3].slice(0, 60)}» solo comprueba que existe` }); }
       const key = body.replace(/\s+/g, ' ').trim(); if (key.length < 60) continue;
       if (bodies.has(key)) out.push({ at: at(m.index + m[1].length), what: `«${m[3].slice(0, 60)}» repite la prueba de ${bodies.get(key)}` }); else bodies.set(key, at(m.index + m[1].length));
     }
@@ -104,7 +127,7 @@ function debt(files) {
     return [...marks, ...(!f.spec && rows.length > LONG ? [{ at: `${f.file}:1`, what: `archivo de ${rows.length} líneas` }] : [])]; });
 }
 
-export const PARTS = { dead: 'Código muerto', styles: 'Estilos y clases muertas o repetidas', duplicates: 'Lógica duplicada', tests: 'Pruebas muertas, saltadas o repetidas', boundaries: 'Límites entre módulos cruzados', overengineering: 'Sobreingeniería', debt: 'Deuda anotada y archivos enormes' };
+export const PARTS = { dead: 'Código muerto', styles: 'Estilos y clases muertas o repetidas', duplicates: 'Lógica duplicada', tests: 'Pruebas muertas, a medias, que quedaron atrás o repetidas', boundaries: 'Límites entre módulos cruzados', overengineering: 'Sobreingeniería', debt: 'Deuda anotada y archivos enormes' };
 export function scan(root) {
   const files = read(root);
   return { dead: deadCode(files), styles: styles(files), duplicates: duplicates(files), tests: tests(root, files), boundaries: boundaries(files), overengineering: overengineering(files), debt: debt(files) };

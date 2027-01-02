@@ -36,7 +36,7 @@ const launch = (env, args = [STUB, '--agent', 'codex', '--event', 'Stop']) => {
   return { ...r, out: (() => { try { return JSON.parse(r.stdout.trim().split('\n')[0]); } catch { return null; } })(), ran: fs.existsSync(path.join(dir, 'ran')) };
 };
 // an environment with no other Node anywhere: no nvm, a home and an AppData with nothing in them
-const bare = () => { const h = tmp('bare'); return { NVM_HOME: '', NVM_DIR: path.join(h, 'none'), APPDATA: h, USERPROFILE: h, HOME: h, WAYMARK_HOME: path.join(h, '.waymark'), WAYMARK_NODE: '' }; };
+const bare = () => { const h = tmp('bare'); return { NVM_HOME: '', NVM_DIR: path.join(h, 'none'), APPDATA: h, USERPROFILE: h, HOME: h, WAYMARK_HOME: path.join(h, '.waymark'), WAYMARK_NODE: '', HOMEBREW_PREFIX: path.join(h, 'none') }; };
 
 test('a Node that is new enough runs the hook in the launcher\'s own process, with its arguments, its stdin and its exit code', () => {
   const r = launch({});

@@ -134,6 +134,21 @@ test('check: agents with no adapter (known with hooks, or unknown) are named onc
   clean();
 });
 
+test('an agent the user does not use is put aside once: no card, check or connect proposes it again, until they bring it back', async () => {
+  const { found } = await import(`file://${SCRIPTS}/connect-agents.mjs`), { check } = await import(`file://${SCRIPTS}/waymark.mjs`);
+  const repo = withMemory(repoAt('ignored')), W = (...a) => spawnSync(process.execPath, [path.join(SCRIPTS, 'connect-agents.mjs'), ...a], { encoding: 'utf8' });
+  fs.mkdirSync(at('.codeium', 'windsurf'), { recursive: true });
+  assert.match((await check(repo)).join('\n'), /Windsurf[^]*--ignore/, 'it says how to put it aside');
+  assert.match(W('--ignore', 'nope').stderr, /nope/);
+  assert.equal(W('--ignore', 'windsurf').status, 0);
+  assert.equal(found().some((a) => a.key === 'windsurf'), false);
+  assert.doesNotMatch((await check(repo)).join('\n'), /Windsurf/);
+  assert.doesNotMatch(W().stdout, /^Windsurf/m); assert.match(W().stdout, /windsurf[^\n]*--use/, 'what is aside is said');
+  assert.equal(W('--use', 'windsurf').status, 0);
+  assert.ok(found().some((a) => a.key === 'windsurf'));
+  clean();
+});
+
 test('session card: a new agent that is not prepared is said once; the next session says nothing', () => {
   const repo = withMemory(repoAt('card'));
   write(at('.foo', 'AGENTS.md'), '');

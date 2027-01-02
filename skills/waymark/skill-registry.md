@@ -21,7 +21,7 @@
 | Name | Type | Capability | When | Level | Status | Source |
 |---|---|---|---|---|---|---|
 | `Plan` | agent | plan.implementation | L3 tasks, multi-layer features, shared/core changes | L3 | built-in | - |
-| `judgement` | skill | review.judge, plan.judge | Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out | L2 | installed | - |
+| `judgement` | skill | review.judge, plan.judge | Blind agents judge a plan that names a risk, a decision with several reasonable options, or a finished change in depth; one verdict comes out | L1 | installed | - |
 
 ## dept-architecture
 
@@ -30,7 +30,7 @@
 | `code-health` | skill | code.health | Find debt, crossed boundaries, dead or duplicate code, styles and tests, and over-engineering; report, then clean by groups | L2 | installed | - |
 | `simplify` | built-in | review.simplify | Clean-up pass: reuse, simplification, efficiency | L3 | built-in | - |
 | `Plan` | agent | plan.implementation | L3 tasks, multi-layer features, shared/core changes | L3 | built-in | - |
-| `judgement` | skill | review.judge, plan.judge | Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out | L2 | installed | - |
+| `judgement` | skill | review.judge, plan.judge | Blind agents judge a plan that names a risk, a decision with several reasonable options, or a finished change in depth; one verdict comes out | L1 | installed | - |
 | `angular-cli` | mcp (angular) | docs.library (Angular) + framework.cli | Angular: search_documentation (official docs), get_best_practices, find_examples, ai_tutor, list_projects, onpush_zoneless_migration. Use via library-docs | Q | missing | npx -y @angular/cli mcp |
 
 ## dept-frontend
@@ -89,7 +89,7 @@ _No dedicated skills yet. Use Shared, or propose one (waymark `references/skills
 |---|---|---|---|---|---|---|
 | `code-review` | built-in | review.diff | Review the diff for correctness bugs before declaring done | L2 | built-in | - |
 | `simplify` | built-in | review.simplify | Clean-up pass: reuse, simplification, efficiency | L3 | built-in | - |
-| `judgement` | skill | review.judge, plan.judge | Two agents judge a plan, a decision with no clearly better option, or a finished change that is hard to undo; one verdict comes out | L2 | installed | - |
+| `judgement` | skill | review.judge, plan.judge | Blind agents judge a plan that names a risk, a decision with several reasonable options, or a finished change in depth; one verdict comes out | L1 | installed | - |
 
 ## dept-devops
 

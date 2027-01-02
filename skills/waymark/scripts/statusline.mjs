@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { subagentDir } from './transcript.mjs';
 import { waymarkHome as HOME } from './lib/paths.mjs';
 import { readJson as readJsonFile } from './lib/fs.mjs';
+import { updateShort } from './lib/latest.mjs';
 
 export const quotaFile = () => path.join(HOME(), '.quota.json');
 const startsFile = () => path.join(HOME(), '.quota-starts.json');
@@ -302,7 +303,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
     let st = null;
     try { st = recordStatus(data); } catch {}
     const lines = [];
-    try { lines.push(statusText(data, st)); } catch {}
+    try { lines.push([statusText(data, st), updateShort()].filter(Boolean).join(' · ')); } catch {}
     try { // the user's own status line, after this one
       const next = JSON.parse(fs.readFileSync(path.join(HOME(), 'statusline.json'), 'utf8')).next;
       if (next) { const r = spawnSync(next, { shell: true, input, encoding: 'utf8', timeout: 3000 }); if (r.stdout?.trim()) lines.push(r.stdout.trimEnd()); }

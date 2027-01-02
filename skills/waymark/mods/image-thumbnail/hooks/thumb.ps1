@@ -1,10 +1,6 @@
 # One process for each image, while it waits in the prompt: it says the image's colours (a line of JSON) and then keeps it drawn. The image is never written to disk; only the compiled
 # painter is, once for each version of it, so the next image starts at once.
-param([string]$Id, [string]$Cache = '', [string]$Path = '', [int]$Checks = 0, [switch]$Wsl)
-if ($Wsl) { # started from Linux: the painter is kept on Windows's side, and the end of the input says that who asked is gone
-  $Cache = Join-Path $env:TEMP 'waymark'
-  [void][PowerShell]::Create().AddScript({ $in = [Console]::OpenStandardInput(); $b = New-Object byte[] 64; while ($in.Read($b, 0, 64) -gt 0) {}; [Environment]::Exit(0) }).BeginInvoke()
-}
+param([string]$Id, [string]$Cache = '', [string]$Path = '', [int]$Checks = 0)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $code = [IO.File]::ReadAllText("$PSScriptRoot/painter.cs", [Text.Encoding]::UTF8)
 $made = $false
@@ -20,9 +16,7 @@ if (-not $made) { Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition 
 $img = $null
 if ($Path) { $img = [Drawing.Image]::FromFile($Path) }
 for ($i = 0; $i -lt 5 -and -not $img; $i++) { try { $img = [Windows.Forms.Clipboard]::GetImage() } catch {}; if (-not $img) { Start-Sleep -Milliseconds 80 } }
-function Stop-Here { if ($Wsl) { [Environment]::Exit(0) }; exit 0 } # what listens to the input would keep the process alive
-if (-not $img) { [Console]::Out.WriteLine('{"none":true}'); [Console]::Out.Flush(); Stop-Here }
+if (-not $img) { '{"none":true}'; exit 0 }
 [Console]::Out.WriteLine([Painter]::Grid($img)); [Console]::Out.Flush()
-if (-not $env:WT_SESSION) { Stop-Here } # another terminal: the blocks stay
+if (-not $env:WT_SESSION) { exit 0 } # another terminal: the blocks stay
 [Painter]::Watch($img, "Imagen $Id ", $Checks)
-if ($Wsl) { Stop-Here }

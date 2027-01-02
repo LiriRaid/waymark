@@ -1,7 +1,7 @@
 // Which image the prompt holds, and the process that reads it: one for each image, ended as soon as its mark goes.
 import type { Grid } from './cells'
 
-export type Picture = { id: string; width: number; height: number; grid: Grid; png?: string; draws?: 'always' | 'fullscreen' }
+export type Picture = { id: string; width: number; height: number; grid: Grid }
 type Stream = AsyncIterable<{ stream: string; text: string }> & { return: (value: never) => Promise<unknown> }
 
 const MARK = /\[Image #(\d+)\]/g
@@ -32,7 +32,7 @@ export function follow(changed: (picture: Picture | null) => void) {
       const o = JSON.parse(said.split('\n')[0]!)
       if (o.none) break
       seen = true
-      changed({ id, width: o.width, height: o.height, grid: { bgr: Uint8Array.fromBase64(o.bgr), w: o.w, h: o.h }, png: o.png, draws: o.draws })
+      changed({ id, width: o.width, height: o.height, grid: { bgr: Uint8Array.fromBase64(o.bgr), w: o.w, h: o.h } })
     }
   }
 }

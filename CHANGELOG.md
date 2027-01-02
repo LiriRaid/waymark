@@ -52,8 +52,7 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **Take a task back (ADR 0113).** `waymark recall T5`, or "quita lo que hiciste en la T5", shows what it touched, what was built on it with file and line, and what git does not undo; with your yes, a new commit reverts it and the others stay. The task remains in the records, with who took it back and why.
 - **A package is looked at when it is added (ADR 0114).** Whether it exists, imitates another, has known faults, its license and its age. A dangerous one is asked with its alternative; nothing waits, and only its name and version go out. `waymark deps <name>` answers before choosing. What was found stays in the task's record and order.
 - **An agent you do not use is put aside once (ADR 0108):** `waymark connect --ignore <agent>`; `--use` brings it back.
-- **Windows, macOS and Ubuntu (ADR 0117).** The CI runs the suite on the three, and on each installs the package on an empty home, starts its hooks and takes it out. `waymark doctor` and the guide say what is different on yours.
-- **The pasted image on macOS, Ubuntu and WSL too (ADR 0117).** With `waymark thumbnail on`, Claude Code draws the image itself in Kitty, Ghostty and iTerm2 3.5 or later, and blocks of colour stand for it in other terminals; in Ubuntu inside Windows it is drawn as in Windows Terminal. On Linux it needs `wl-clipboard` or `xclip`; without them everything is as before. Not seen yet by anybody on a Mac, nor in Kitty, Ghostty or iTerm2: simulated there.
+- **Windows, macOS and Ubuntu (ADR 0117).** The CI runs the suite on the three, and on each installs the package on an empty home, starts its hooks and takes it out. `waymark doctor` and the guide say what is different on yours. On macOS it has only run in the CI: nobody has used it on a Mac yet.
 
 **Fixes**
 - On Windows, the notes that go up in the background opened a terminal window for each program they started, and some stayed open.

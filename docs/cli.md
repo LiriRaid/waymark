@@ -27,7 +27,7 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `waymark prepare` | Once per project: finds its typecheck, lint, tests and build, runs each and writes in its memory what works, how long it takes and what already fails. `--no-run` only writes them |
 | `waymark affected [<file>…]` | The tests of what changed and of what uses it, and whether the whole suite is due |
 | `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits (30000) |
-| `waymark thumbnail on` | The image you paste in Claude Code, drawn above the prompt before you send it ([where](#on-each-system)). `off` takes it out; with nothing, says which |
+| `waymark thumbnail on` | The image you paste in Claude Code, drawn above the prompt before you send it. Only on Windows (Windows Terminal). `off` takes it out; with nothing, says which |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |
 | any other | Goes to the install as it is: `waymark tasks`, `waymark check`, `waymark cost`, `waymark evaluate --all`… |
@@ -50,7 +50,7 @@ The commands, the hooks and the records are the same on Windows, macOS and Linux
 | Where the agent's hooks find Node | the `PATH` | the `PATH`; an app opened from the Dock takes it from your shell's profile | the `PATH` | the `PATH` of Ubuntu: install Node there, Windows's is another one |
 | Node kept for the hooks when the active one is old | nvm-windows, or the one that installed Waymark | nvm, or Homebrew's | nvm, or Homebrew's | as in Linux |
 | `waymark look` | Chrome, Edge or Chromium | the ones in `Applications` | Chrome, Edge or Chromium, the snap too | the ones of Ubuntu |
-| The pasted image (`waymark thumbnail on`) | the image in Windows Terminal, blocks of colour in others | the image in Kitty, Ghostty and iTerm2 3.5 or later (there, in Claude Code's full-screen layout), blocks in others | as macOS; it needs `wl-clipboard` (Wayland) or `xclip` (X11) | as Windows, from Windows's clipboard |
+| The image pasted in Claude Code | `waymark thumbnail on`: the image in Windows Terminal, blocks of colour in others | Claude Code's own, in the terminals that draw images | Claude Code's own, in the terminals that draw images: seen in Kitty | as in Linux |
 | `ssh-keygen`, which checks the signature | comes with Windows and with Git | comes with macOS | the package `openssh-client` | as in Linux |
 
 Waymark installed in Windows and in its Ubuntu are two installs, each with its own memory of the user.

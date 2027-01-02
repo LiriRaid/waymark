@@ -34,11 +34,11 @@ test('27: with an old Node active and nothing kept, a hook runs with Homebrew\'s
 
 test('27: the runtimes Homebrew and python.org keep on a Mac are found by their version', async () => {
   const { runtimeFolder } = await lib('runtime.mjs');
-  const at = brew('brew-langs', [['node', '24.1.0', 'bin/node'], ['node@20', '20.11.1', 'bin/node'], ['node-build', '5.0.0', 'bin/node-build'], ['python@3.11', '3.11.9', 'libexec/bin/python'], ['openjdk@17', '17.0.9', 'bin/java'], ['php@8.1', '8.1.29', 'bin/php']]);
+  const at = brew('brew-langs', [['node', '24.1.0', 'bin/node'], ['node@20', '20.11.1', 'bin/node'], ['node-build', '5.0.0', 'bin/node-build'], ['python@3.99', '3.99.9', 'libexec/bin/python'], ['openjdk@99', '99.0.9', 'bin/java'], ['php@8.1', '8.1.29', 'bin/php']]);
   const o = { env: { HOMEBREW_PREFIX: at }, home: path.join(base, 'nobody'), platform: 'darwin' }, opt = (...p) => ({ via: 'homebrew', dir: path.join(at, 'opt', ...p) });
   assert.deepEqual(runtimeFolder('node', (v) => v[0] === 20, o), opt('node@20', 'bin')); assert.deepEqual(runtimeFolder('node', (v) => v[0] === 24, o), opt('node', 'bin'));
   assert.equal(runtimeFolder('node', (v) => v[0] === 5, o), null, 'another formula that starts the same is not Node');
-  assert.deepEqual(runtimeFolder('python', (v) => v[1] === 11, o), opt('python@3.11', 'libexec', 'bin')); assert.deepEqual(runtimeFolder('java', (v) => v[0] === 17, o), opt('openjdk@17', 'bin')); assert.deepEqual(runtimeFolder('php', (v) => v[0] === 8, o), opt('php@8.1', 'bin'));
+  assert.deepEqual(runtimeFolder('python', (v) => v[1] === 99, o), opt('python@3.99', 'libexec', 'bin')); assert.deepEqual(runtimeFolder('java', (v) => v[0] === 99, o), opt('openjdk@99', 'bin')); assert.deepEqual(runtimeFolder('php', (v) => v[0] === 8, o), opt('php@8.1', 'bin'));
   assert.equal(runtimeFolder('node', (v) => v[0] === 20, { ...o, platform: 'win32' }), null, 'Windows has no Homebrew');
 });
 

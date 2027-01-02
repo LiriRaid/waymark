@@ -60,10 +60,10 @@ function findNode() {
       if (isFile(file)) return file;
     }
   }
-  var brews = [process.env.HOMEBREW_PREFIX, '/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew'];
+  var brews = process.env.HOMEBREW_PREFIX ? [process.env.HOMEBREW_PREFIX] : ['/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew'];
   for (var b = 0; b < brews.length; b++) {
-    var own = brews[b] && path.join(brews[b], 'bin', exe);
-    if (own && isFile(own) && major(versionOf(own)) >= MIN) return own;
+    var own = path.join(brews[b], 'bin', exe);
+    if (isFile(own) && major(versionOf(own)) >= MIN) return own;
   }
   return null;
 }

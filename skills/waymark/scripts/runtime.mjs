@@ -228,7 +228,7 @@ const LAYOUTS = ({ env, home, platform }, lang) => {
   const win = platform === 'win32', bin = (d) => (win ? d : path.join(d, 'bin')), sub = (d) => path.join(d, 'bin');
   const asdf = (name) => ['asdf', path.join(env.ASDF_DATA_DIR || path.join(home, '.asdf'), 'installs', name), bin];
   const mise = (name) => ['mise', path.join(env.MISE_DATA_DIR || path.join(home, '.local', 'share', 'mise'), 'installs', name), bin];
-  const brew = win ? [] : [...new Set([env.HOMEBREW_PREFIX, '/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew'].filter(Boolean))].map((p) => path.join(p, 'opt')).map((at) => ['homebrew', at, (d) => path.join(d, ...(lang === 'python' ? ['libexec', 'bin'] : ['bin'])), brewVersion(lang, at)]);
+  const brew = win ? [] : (env.HOMEBREW_PREFIX ? [env.HOMEBREW_PREFIX] : ['/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew']).map((p) => path.join(p, 'opt')).map((at) => ['homebrew', at, (d) => path.join(d, ...(lang === 'python' ? ['libexec', 'bin'] : ['bin'])), brewVersion(lang, at)]);
   const pf = env.ProgramFiles || 'C:\\Program Files', drive = env.SystemDrive ? `${env.SystemDrive}${path.sep}` : 'C:\\';
   return [...{
     node: [

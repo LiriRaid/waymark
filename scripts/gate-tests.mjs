@@ -16,9 +16,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // suite fail differently on each run, by timeouts. Four is what a runner with four cores carries, and a bigger machine has no reason to exceed it.
 export const CONCURRENCY = 4;
 
-// The counters of node's test runner summary ("ℹ tests 419", "ℹ skipped 1", …) → { tests, pass, fail, cancelled, skipped, todo }, or null.
+// The counters of node's test runner summary ("ℹ tests 419", "ℹ skipped 1", …), the last one: a test may print the summary of a suite it ran itself. → { tests, pass, fail, cancelled, skipped, todo }, or null.
 export function summarize(output) {
-  const n = (name) => { const m = String(output).match(new RegExp(`^ℹ ${name} (\\d+)\\s*$`, 'm')); return m ? Number(m[1]) : null; };
+  const n = (name) => { const m = [...String(output).matchAll(new RegExp(`^ℹ ${name} (\\d+)\\s*$`, 'gm'))].pop(); return m ? Number(m[1]) : null; };
   const s = Object.fromEntries(['tests', 'pass', 'fail', 'cancelled', 'skipped', 'todo'].map((k) => [k, n(k)]));
   return Object.values(s).some((v) => v === null) ? null : s;
 }

@@ -35,6 +35,7 @@ test('gate-tests: the summary of the runner is read, and anything but skipped 0,
   assert.equal(G.problems(G.summarize(out({ pass: 9, ['to' + 'do']: 1 }))), '1 todo');
   assert.equal(G.problems(G.summarize(out({ pass: 8, fail: 1, cancelled: 1 }))), '1 failed, 1 cancelled');
   assert.equal(G.problems(G.summarize(out({ tests: 0, pass: 0 }))), 'no test ran');
+  assert.equal(G.problems(G.summarize(`${out({ tests: 16, pass: 16 })}\n✔ a test that ran a suite inside\n${out({ pass: 9, skipped: 1 })}`)), '1 skipped', 'a test that prints the summary of a suite it ran does not hide the one of the run, which is the last');
   assert.match(G.problems(G.summarize('ℹ tests 3')), /no summary/, 'a cut or crashed run has no summary and is not clean');
 });
 

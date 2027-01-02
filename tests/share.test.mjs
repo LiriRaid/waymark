@@ -39,6 +39,14 @@ test('12: what was planted in every field of the records does not reach the text
   for (const break_ of [(q) => { q.note = 'x'; }, (q) => { q.plan = CANARY[2]; }, (q) => { q.stacks = [CANARY[2]]; }, (q) => { q.helped = ['escribí primero la prueba']; }, (q) => { q.rows[0].model = 'sonnet 5.6 en Zorrillo'; }, (q) => { q.rows[0].tasks = '4'; }, (q) => { q.rows[0].done = 87; }, (q) => { q.rows[0].tokens = '4.123.456'; }, (q) => { q.rows[0].missed = [{ id: 'x', share: 10 }]; }, (q) => { q.rows[0].file = 'a.ts'; }, (q) => { q.waymark = 'x'; }]) { const q = structuredClone(ok); break_(q); assert.ok(S.strange(q), String(break_)); assert.throws(() => S.patternText(q), /nothing was prepared/); }
 });
 
+test('27: it says the system, one word of four, which the user may leave out; nothing else of the machine', async () => {
+  const d = project(five()), p = S.buildPatterns([d]), names = ['windows', 'macos', 'linux', 'wsl']; assert.ok(names.includes(p.system), p.system); assert.match(S.patternText(p), new RegExp(`· system: ${p.system}\\b`));
+  const gone = S.without(p, ['system']); assert.equal(gone.system, 'unknown'); assert.equal(S.strange(gone), ''); assert.match(S.patternText(gone), /system: —/); assert.ok(S.strange({ ...p, system: 'Windows 11 de Ana' }));
+  const f = path.join(base, 'fallo.md'); fs.writeFileSync(f, 'El aviso no sale\nPasa siempre.'); assert.match(share(d, ['bug', '--text', f]), new RegExp(`Waymark \\S+ · ${p.system}\n`)); assert.doesNotMatch(share(d, ['bug', '--text', f, '--without', 'system']), / · (?:windows|macos|linux|wsl)\n/);
+  const { triage } = await import(`file://${SCRIPTS}/issues.mjs`); assert.match(triage([{ number: 7, title: 'x', body: S.patternText(p) }]), new RegExp(`\\| ${p.system} \\| #?7`));
+  for (const form of ['bug.yml', 'pattern-report.yml']) assert.match(fs.readFileSync(path.join(ROOT, '.github', 'ISSUE_TEMPLATE', form), 'utf8'), /id: system\n[^]*?options: \[Windows, macOS, Linux, "Linux inside Windows \(WSL\)"/, form);
+});
+
 test('12: the models are named by their public name, and an unknown one is "other"', () => {
   for (const [m, want] of [['claude-opus-5-5', 'opus 5.5'], ['claude-sonnet-5-6', 'sonnet 5.6'], ['gpt-6.1-terra', 'gpt 6.1'], ['gemini-3-pro', 'gemini 3'], ['z-ai/glm-5.1:free', 'glm 5.1'], ['claude-haiku-5-5-20261001', 'haiku 5.5'], ['mi-modelo-privado', 'other'], ['', 'unknown'], [undefined, 'unknown']]) assert.equal(S.modelName(m), want, String(m));
 });

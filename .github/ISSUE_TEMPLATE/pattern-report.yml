@@ -26,6 +26,11 @@ body:
       label: Agent and model
       placeholder: Claude Code · Sonnet 5.6
   - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, macOS, Linux, "Linux inside Windows (WSL)", "I would rather not say"]
+  - type: dropdown
     id: plan
     attributes:
       label: Plan of your account

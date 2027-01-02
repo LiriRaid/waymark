@@ -3,7 +3,7 @@
 // list and of numbers in ranges; a value that is neither stops the whole thing. It is worked out on this machine, once a day, by a process of its own, with no network.
 //   node share.mjs                      the exact text that would be sent, and its code; nothing is sent
 //   node share.mjs --send <code>        sends that text, and only that one, with the user's own GitHub account (public)
-//   node share.mjs --without <part>     leaves a part out (agent, model, plan, window, stack, or a row by its number); --helped / --hindered <way>
+//   node share.mjs --without <part>     leaves a part out (agent, model, plan, window, stack, system, or a row by its number); --helped / --hindered <way>
 //   node share.mjs bug|idea|question --text <file> [--send <code>]   something the user wants to tell, read for what must not leave
 //   node share.mjs never|later|always|off|status · refresh (what the hook starts)
 import fs from 'node:fs';
@@ -20,6 +20,7 @@ import { projectNames, namesIn } from './lib/names.mjs';
 import { findSecrets } from './provenance/secrets.mjs';
 import { waymarkHome, WAYMARK_CMD } from './lib/paths.mjs';
 import { hideWindows } from './lib/hidden.mjs';
+import { systemOf } from './lib/system.mjs';
 import { readJson, writeJson } from './lib/fs.mjs';
 export { tellLine } from './lib/tell.mjs';
 
@@ -33,6 +34,7 @@ const keepShare = (x) => writeJson(stateFile(), { ...readShare(), ...x });
 const known = (dir, ext) => { try { return fs.readdirSync(path.join(HERE, '..', dir)).filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -ext.length)); } catch { return []; } };
 const AGENTS = () => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'agents', 'agents.json'), 'utf8')).agents.map((a) => a.key); } catch { return []; } };
 const TESTIGOS = () => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'routine.json'), 'utf8')).testigos.map((t) => t.id); } catch { return []; } };
+export const SYSTEMS = ['windows', 'macos', 'linux', 'wsl', 'unknown'];
 export const PLANS = ['free', '20', '100', '200', 'team', 'enterprise', 'api', 'unknown'], WAYS = ['tests-first', 'plan-in-order', 'one-judge', 'two-judges', 'code-review', 'recipe', 'errand', 'resume', 'short-path', 'affected-tests'];
 const MODEL = /^(?:(?:opus|sonnet|haiku|fable|mythos|gpt|gemini|glm|kimi|qwen|deepseek|grok|llama|mistral|minimax)(?: \d{1,2}(?:\.\d{1,2})?)?|other|unknown)$/;
 export function modelName(m) {
@@ -70,7 +72,7 @@ export function buildPatterns(roots) {
   }).sort((a, b) => a.agent.localeCompare(b.agent) || a.model.localeCompare(b.model) || a.level - b.level);
   const num = (v) => String(v || '').match(/^\d{1,2}\.\d{1,3}\.\d{1,3}/)?.[0], order = (a, b) => a.split('.').map(Number).reduce((d, x, i) => d || x - Number(b.split('.')[i]), 0);
   const used = [...groups.values()].filter((g) => g.records.length >= MIN_TASKS).flatMap((g) => g.records.map((r) => num(r.inputs?.waymark))).filter(Boolean).sort(order);
-  return { schema: SCHEMA, waymark: num(INSTALLED()) || 'unknown', from: used[0] || 'unknown', plan: accountPlan(), stacks: Object.entries(stacks).filter(([, n]) => n >= MIN_TASKS).map(([s]) => s).sort(), helped: [], hindered: [], rows };
+  return { schema: SCHEMA, waymark: num(INSTALLED()) || 'unknown', from: used[0] || 'unknown', system: systemOf(), plan: accountPlan(), stacks: Object.entries(stacks).filter(([, n]) => n >= MIN_TASKS).map(([s]) => s).sort(), helped: [], hindered: [], rows };
 }
 // The plan of the user's account, when they wrote it in ~/.waymark/preferences.md: "Account plan: 20".
 const accountPlan = () => { let t = ''; try { t = fs.readFileSync(path.join(waymarkHome(), 'preferences.md'), 'utf8'); } catch {} const p = t.match(/^[ \t]*-?[ \t]*Account plan:[ \t]*\$?(\w+)/im)?.[1]?.toLowerCase(); return PLANS.includes(p) ? p : 'unknown'; };
@@ -80,10 +82,11 @@ export function strange(p) {
   const values = (k) => [...RANGE[k].map(([, v]) => v), 'unknown'], pct = (n) => n === null || (Number.isInteger(n) && n >= 0 && n <= 100 && n % 10 === 0), only = (o, keys) => Object.keys(o || {}).find((k) => !keys.includes(k));
   const agents = [...AGENTS(), 'other', 'left out'], bad = (k, v) => `${k}: ${String(typeof v === 'object' ? JSON.stringify(v) : v).slice(0, 40)}`;
   if (!p || typeof p !== 'object') return 'no pattern';
-  const extra = only(p, ['schema', 'waymark', 'from', 'plan', 'stacks', 'helped', 'hindered', 'rows']); if (extra) return `a field it does not know (${extra.slice(0, 30)})`;
+  const extra = only(p, ['schema', 'waymark', 'from', 'system', 'plan', 'stacks', 'helped', 'hindered', 'rows']); if (extra) return `a field it does not know (${extra.slice(0, 30)})`;
   if (p.schema !== SCHEMA) return bad('schema', p.schema);
   for (const k of ['waymark', 'from']) if (!/^(?:\d{1,2}\.\d{1,3}\.\d{1,3}|unknown)$/.test(p[k])) return bad(k, p[k]);
   if (!PLANS.includes(p.plan)) return bad('plan', p.plan);
+  if (!SYSTEMS.includes(p.system)) return bad('system', p.system);
   const stacks = known('stacks', '.md');
   for (const [k, list] of [['stacks', stacks], ['helped', WAYS], ['hindered', WAYS]]) { if (!Array.isArray(p[k])) return bad(k, p[k]); const x = p[k].find((v) => !list.includes(v)); if (x !== undefined) return bad(k, x); }
   if (!Array.isArray(p.rows)) return bad('rows', p.rows);
@@ -106,7 +109,7 @@ export function patternText(p) {
   if (why) throw new Error(`a pattern holds only values of a list and numbers in ranges, and this one has ${why}; nothing was prepared`);
   const cell = (v, unit = '') => (v === null || v === 'unknown' ? '—' : `${v}${unit}`);
   return [MARK, 'How the work went with Waymark: numbers in ranges and values of a list, five tasks or more behind each row. No code, prompt, file, project or company.', '',
-    `Waymark ${p.waymark}${p.from !== 'unknown' && p.from !== p.waymark ? `, with tasks since ${p.from}` : ''} · account plan: ${p.plan} · stacks: ${p.stacks.join(', ') || '—'}`, ...(p.helped.length ? [`Helped: ${p.helped.join(', ')}`] : []), ...(p.hindered.length ? [`Got in the way: ${p.hindered.join(', ')}`] : []), '',
+    `Waymark ${p.waymark}${p.from !== 'unknown' && p.from !== p.waymark ? `, with tasks since ${p.from}` : ''} · system: ${cell(p.system)} · account plan: ${p.plan} · stacks: ${p.stacks.join(', ') || '—'}`, ...(p.helped.length ? [`Helped: ${p.helped.join(', ')}`] : []), ...(p.hindered.length ? [`Got in the way: ${p.hindered.join(', ')}`] : []), '',
     '| Agent | Model | Level | Tasks | Done | Corrections per task | Minutes | Tokens | 5 h window | Most missed |', '|---|---|---|---|---|---|---|---|---|---|',
     ...p.rows.map((r) => `| ${r.agent} | ${r.model} | L${r.level} | ${r.tasks} | ${cell(r.done, ' %')} | ${cell(r.corrections)} | ${cell(r.minutes)} | ${cell(r.tokens)} | ${cell(r.window, ' %')} | ${r.missed.map((m) => `${m.id} ${m.share} %`).join(', ') || '—'} |`), '',
     '<details><summary>The same, for a program</summary>', '', '```json', JSON.stringify(p), '```', '</details>'].join('\n');
@@ -117,7 +120,7 @@ export function readPattern(body) { const m = String(body || '').replace(/\r/g, 
 export function without(p, parts) {
   const q = structuredClone(p), gone = new Set(parts.map(Number).filter((n) => n > 0));
   q.rows = q.rows.filter((_, i) => !gone.has(i + 1));
-  for (const x of parts) { if (x === 'agent' || x === 'model') q.rows.forEach((r) => { r[x] = 'left out'; }); if (x === 'window') q.rows.forEach((r) => { r.window = 'unknown'; }); if (x === 'plan') q.plan = 'unknown'; if (x === 'stack') q.stacks = []; }
+  for (const x of parts) { if (x === 'agent' || x === 'model') q.rows.forEach((r) => { r[x] = 'left out'; }); if (x === 'window') q.rows.forEach((r) => { r.window = 'unknown'; }); if (x === 'plan') q.plan = 'unknown'; if (x === 'system') q.system = 'unknown'; if (x === 'stack') q.stacks = []; }
   return q;
 }
 export const codeOf = (title, body) => crypto.createHash('sha256').update(`${title}\n${body}`).digest('hex').slice(0, 8);
@@ -203,8 +206,8 @@ export async function main(argv = process.argv.slice(2), say = console.log) {
     if (!text) { say(`share: write it in a file first, in the user's words and with nothing of their project: share ${cmd} --text <file>. The first line is the title.`); return 1; }
     const bad = mustNotLeave(text);
     if (bad.length) { say(`share: nothing was prepared. These lines hold what must not leave the machine; say it without it:\n${bad.map((b) => `- line ${b.line}: ${b.why}`).join('\n')}`); return 1; }
-    const [head, ...rest] = text.split('\n'), title = `[${KINDS[cmd].tag}] ${head.replace(/^#+\s*/, '').slice(0, 120)}`, body = `${rest.join('\n').trim() || head}\n\nWaymark ${INSTALLED()}`;
-    return deliver(title, body, code, say, `share ${cmd} --text "${file}"`, () => create(title, body, KINDS[cmd].label), `${cmd}.yml`);
+    const [head, ...rest] = text.split('\n'), title = `[${KINDS[cmd].tag}] ${head.replace(/^#+\s*/, '').slice(0, 120)}`, body = `${rest.join('\n').trim() || head}\n\nWaymark ${INSTALLED()}${all('--without').includes('system') ? '' : ` · ${systemOf()}`}`;
+    return deliver(title, body, code, say, `share ${cmd} --text "${file}"${all('--without').includes('system') ? ' --without system' : ''}`, () => create(title, body, KINDS[cmd].label), `${cmd}.yml`);
   }
   if (cmd) { say(`share: unknown "${cmd}"`); return 1; }
   let p = buildPatterns(roots);

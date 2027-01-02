@@ -18,6 +18,7 @@ Waymark was written on Windows and its suite also ran on Ubuntu, in a CI with no
 8. **Each system installs the package once** (`scripts/install-proof.mjs`): packed, installed on an empty home whose path has spaces, its manifest signed and checked with that system's `ssh-keygen`, a hook started as the agent starts it, and the uninstall. It touches nothing of the machine, so anybody can run it.
 9. **The pasted image (ADR 0116) stays for Windows only.** Claude Code 2.1.358 shows its own in a terminal that draws images: seen in Kitty on Ubuntu, where ours was the second one. `waymark thumbnail on` says so elsewhere and writes nothing. On a Mac nobody has looked; what its users report decides.
 10. **The process of an image is ended, not awaited.** The mod waited for its next word to leave, and a painter with nothing to draw says none: each image left one alive.
+11. **What people share says their system** (ADR 0111): one word of four, shown before it is sent, and `--without system` leaves it out. macOS is decided with what its users tell.
 
 ## Alternatives considered
 
@@ -33,4 +34,4 @@ Waymark was written on Windows and its suite also ran on Ubuntu, in a CI with no
 - A real session on Ubuntu 24.04 (Sonnet 5.6, a small task and a medium one) went through the whole routine: 339 of 339 tests, both orders complete.
 - Homebrew, python.org and the snap are checked with folders made for the test, not with the programs themselves.
 
-Specs: `tests/systems.test.mjs`, `tests/gate.test.mjs`, `tests/thumbnail.test.mjs`.
+Specs: `tests/systems.test.mjs`, `tests/gate.test.mjs`, `tests/thumbnail.test.mjs`, `tests/share.test.mjs`.

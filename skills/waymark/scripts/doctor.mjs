@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { systemLine } from './lib/system.mjs';
+import { thumbnailOn } from './thumbnail.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SKILLS = path.resolve(HERE, '..', '..');
 const spanish = (env = process.env) => /^es/i.test(env.WAYMARK_LANG || env.LC_ALL || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale);
@@ -58,12 +60,14 @@ export async function doctor({ cwd = process.cwd(), full = false, say = console.
   say(missing.length ? `✘ ${t(`${missing.length} archivo(s) no coinciden con la versión publicada: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? '…' : ''}`, `${missing.length} file(s) differ from the published version: ${missing.slice(0, 4).join(', ')}${missing.length > 4 ? '…' : ''}`)}\n    → waymark install`
     : `✔ ${t(`Archivos: ${r.checked} completos`, `Files: ${r.checked} complete`)}`);
   say(sig === 'signed' ? `✔ ${t('Firma válida', 'Signature valid')}` : sig === 'unchecked' ? `• ${t('Firma sin comprobar: falta ssh-keygen en este equipo', 'Signature not checked: ssh-keygen is missing here')}` : `✘ ${t('La firma no es válida', 'The signature is not valid')} (${sig})\n    → waymark install`);
+  const system = systemLine(es, { thumbnail: thumbnailOn() });
+  say(`• ${system.line}`);
   say(t('  Revisando los hooks, tus agentes y este proyecto…', '  Looking at the hooks, your agents and this project…'));
   const items = await check(cwd), lines = items.map((i) => plain(i, es));
   const show = (l) => `${l.text}${l.command ? `\n    → ${l.command}` : ''}`;
   for (const l of lines.filter((x) => x.problem)) say(`✘ ${show(l)}`);
   if (!lines.some((l) => l.problem)) say(`✔ ${t('Hooks y agentes responden', 'Hooks and agents answer')}`);
-  const advice = lines.filter((l) => !l.problem);
+  const advice = [...(system.advice ? [system.advice] : []), ...lines.filter((l) => !l.problem)];
   if (advice.length) say(`\n${t('Recomendaciones (nada urgente):', 'Advice (nothing urgent):')}\n${advice.map((l) => `• ${show(l)}`).join('\n')}`);
   if (full && items.length) say(`\n${t('Detalle, como lo lee tu agente:', 'Detail, as your agent reads it:')}\n${items.map((i) => `- ${i}`).join('\n')}`);
   const broken = missing.length > 0 || !/^(?:signed|unchecked)$/.test(sig) || lines.some((l) => l.problem && /^hooks/.test(items[lines.indexOf(l)]));

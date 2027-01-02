@@ -129,7 +129,12 @@ git clone --depth 1 https://github.com/LiriRaid/waymark "<tmp>/waymark"
 
 No git? Download `https://github.com/LiriRaid/waymark/archive/refs/heads/main.zip` and extract it. If the user gave you a local path to the repository, use that instead.
 
-Requirement check: `node --version` must be 18 or newer. Node is required: the skill links (§5), the hooks, the status line, `sync.mjs` and every `waymark.mjs` command run on it. If Node is missing, stop and tell the user to install it first (nodejs.org, or `winget install OpenJS.NodeJS.LTS`, `brew install node`).
+Requirement check: `node --version` must be 18 or newer. Node is required: the skill links (§5), the hooks, the status line, `sync.mjs` and every `waymark.mjs` command run on it. If Node is missing, stop and tell the user to install it first (nodejs.org, or `winget install OpenJS.NodeJS.LTS`, `brew install node`; on Ubuntu, nvm or NodeSource: the `nodejs` of its own repositories comes with no `npm`).
+
+What is different on each system (`docs/cli.md` → *On each system*, `docs/adr/0117`):
+- **macOS:** an app opened from the Dock takes its `PATH` from the shell's profile. If its hooks do not answer (`waymark doctor`), the line that puts Node on the `PATH` belongs in `~/.zprofile` or `~/.zshrc`, not in a file only some terminals read.
+- **Ubuntu and other Linux:** `ssh-keygen` (package `openssh-client`) checks the signature; without it the files are still checked against the manifest.
+- **WSL:** an agent that runs in Ubuntu needs Node and Waymark installed in Ubuntu. What is installed in Windows is another install.
 
 `waymark.mjs` is a script, not a program on the `PATH`: typed bare in a terminal it is "not found". Every command in this file runs as `node "<skills-dir>/waymark/scripts/waymark.mjs" <command>`; the session card prints that command once, as `W`, for the agent. No launcher is installed: nothing is written outside `<skills-dir>` and the agents' own files, and `tests/docs.test.mjs` fails if a document shows the bare name as a command.
 

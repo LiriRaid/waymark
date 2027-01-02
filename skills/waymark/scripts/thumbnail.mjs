@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settingsFile } from './install-hooks.mjs';
 import { slash } from './lib/paths.mjs';
+import { imageHere } from './lib/system.mjs';
 
 const MOD = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'mods', 'image-thumbnail');
 export const thumbnailDir = () => path.join(path.dirname(settingsFile('claude')), 'skills', 'waymark-image-thumbnail');
@@ -16,7 +17,11 @@ const on = () => { off(); fs.cpSync(MOD, thumbnailDir(), { recursive: true }); }
 export function main(args) {
   const [what] = args;
   if (what === '--refresh') { if (thumbnailOn()) on(); return 0; }
-  if (what === 'on') { on(); console.log(`thumbnail: on (${slash(thumbnailDir())}). It works from the next session of Claude Code in Windows Terminal; in another terminal of Windows it is drawn in blocks. Off: waymark thumbnail off`); return 0; }
+  if (what === 'on') {
+    const image = imageHere(); on();
+    console.log(`thumbnail: on (${slash(thumbnailDir())}). It works from the next session of Claude Code: ${image.text[1]}. Off: waymark thumbnail off${image.missing ? `\nNothing here reads an image from the clipboard yet, so nothing will be drawn: ${image.missing}` : ''}`);
+    return 0;
+  }
   if (what === 'off' || what === '--off') { const was = thumbnailOn(); off(); console.log(`thumbnail: off${was ? ' (from the next session)' : ''}`); return 0; }
   console.log(`thumbnail: ${thumbnailOn() ? 'on' : 'off'} · the image you paste in Claude Code, seen above the prompt before you send it. Usage: waymark thumbnail on | off`);
   return what ? 1 : 0;

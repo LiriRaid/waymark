@@ -151,7 +151,7 @@ Coming soon, no adapter yet (nothing is recorded or checked there): Windsurf (no
 | **pnpm** | `pnpm dlx @liriraid/waymark install` |
 | **npm** | `npx @liriraid/waymark install` |
 
-It finds your agents (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), checks its own files against the signed manifest, shows you the plan, asks, makes a backup and installs. Open new sessions when it ends.
+It works the same on Windows, macOS and Linux, with Node 18 or newer ([what changes on each](docs/cli.md#on-each-system)). It finds your agents (Claude Code, Codex, OpenCode, Gemini CLI, Cursor…), checks its own files against the signed manifest, shows you the plan, asks, makes a backup and installs. Open new sessions when it ends.
 
 After that, from any terminal:
 

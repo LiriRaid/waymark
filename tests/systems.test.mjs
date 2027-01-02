@@ -74,3 +74,14 @@ if (process.platform !== 'win32') test('27: a locked key never takes the termina
   const r = spawnSync('script', process.platform === 'darwin' ? ['-q', '/dev/null', process.execPath, run] : ['-qec', `"${process.execPath}" "${run}"`, '/dev/null'], { encoding: 'utf8', timeout: 30000, input: '' });
   const said = JSON.parse(fs.readFileSync(out, 'utf8')); assert.equal(said.state, 'locked'); assert.ok(said.ms < 5000, `${said.ms} ms`); assert.doesNotMatch(r.stdout, /passphrase/i);
 });
+
+test('27: the doctor says the system and what is its own there, and what is missing only to who uses it', async () => {
+  const { systemOf, systemLine, imageHere } = await lib('lib/system.mjs'), bin = path.join(base, 'clip'), on = { platform: 'linux', release: '6.8.0-generic' };
+  assert.deepEqual([['win32', {}], ['darwin', {}], ['linux', {}], ['linux', { WSL_DISTRO_NAME: 'Ubuntu' }]].map(([platform, env]) => systemOf({ platform, env, release: '6.8.0-generic' })), ['windows', 'macos', 'linux', 'wsl']);
+  assert.equal(systemOf({ platform: 'linux', env: {}, release: '6.6.87.2-microsoft-standard-WSL2' }), 'wsl');
+  const none = { ...on, env: { PATH: bin, WAYLAND_DISPLAY: 'wayland-0' } }; assert.equal(imageHere(none).missing, 'sudo apt install wl-clipboard'); assert.equal(imageHere({ ...on, env: { PATH: bin, DISPLAY: ':0' } }).missing, 'sudo apt install xclip');
+  assert.equal(systemLine(true, { ...none, thumbnail: true }).advice.command, 'sudo apt install wl-clipboard'); assert.equal(systemLine(true, none).advice, null, 'the image is off: nothing is missing');
+  file(path.join(bin, 'wl-paste')); assert.equal(systemLine(true, { ...none, thumbnail: true }).advice, null);
+  assert.match(systemLine(true, { platform: 'darwin', env: {} }).line, /^Sistema: macOS\..*Kitty, Ghostty e iTerm2 3\.5/); assert.match(systemLine(false, { ...on, env: { WSL_DISTRO_NAME: 'U' } }).line, /^System: Linux \(WSL\)\..*Windows Terminal/);
+  const { doctor } = await lib('doctor.mjs'), said = []; await doctor({ es: true, check: async () => [], say: (s) => said.push(s) }); assert.match(said.join('\n'), /^• Sistema: /m);
+});

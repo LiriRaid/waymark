@@ -1,13 +1,14 @@
-// Waymark 2.0.25 · point 24 (docs/adr/0116): the pasted image above the prompt. Its blocks and sizes, its process, which draws the image again each time the terminal writes over it,
+// Waymark 2.0.25 · points 24 and 27 (docs/adr/0116, 0117): the pasted image above the prompt. Its blocks and sizes, its process, which draws the image again each time the terminal writes over it,
 // and the command that turns it on and off. Run: node --test tests/thumbnail.test.mjs
 import './helpers/isolate.mjs'; // first: no test touches the real home or inherits the session's environment
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), MOD = path.join(ROOT, 'skills', 'waymark', 'mods', 'image-thumbnail'), base = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-thumb-'));
@@ -55,6 +56,67 @@ c.on('close', () => { fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify({ 
   assert.equal(fs.readdirSync(path.join(base, 'cache')).filter((f) => /^thumbnail-[0-9A-F]{16}\.dll$/.test(f)).length, 1, 'compiled once, and only that is on disk'); assert.equal(fs.readdirSync(path.join(base, 'cache')).length, 1);
 });
 
+if (process.platform === 'win32') test('27: asked from Ubuntu, in WSL, it ends by itself where there is nothing to keep drawn', async () => {
+  const image = path.join(base, 'wsl.png'), temp = path.join(base, 'temp'); fs.writeFileSync(image, picture(400, 240)); fs.mkdirSync(temp);
+  const go = async (file) => { const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(MOD, 'hooks', 'thumb.ps1'), '-Id', '1', '-Wsl', '-Path', file], { windowsHide: true, env: { ...process.env, TEMP: temp, WT_SESSION: '' } }); let said = ''; c.stdout.on('data', (d) => { said += d; });
+    const late = setTimeout(() => c.kill(), 30000), code = await new Promise((r) => c.on('exit', (x, signal) => r(signal || x))); clearTimeout(late); return { code, said }; };
+  const r = await go(image); assert.equal(r.code, 0, 'it was left alive'); assert.equal(JSON.parse(r.said.split('\n')[0]).width, 400);
+});
+
+// ---- macOS and Linux (point 27, docs/adr/0117) ----
+const T = await import(pathToFileURL(path.join(MOD, 'hooks', 'thumb.mjs')).href);
+test('27: the image of macOS and Linux is read whatever kind of PNG it is, and says the same as on Windows', () => {
+  const o = T.describe(picture(400, 240)), bgr = Buffer.from(o.bgr, 'base64'), point = (x) => [...bgr.subarray((50 * o.w + x) * 3, (50 * o.w + x) * 3 + 3)];
+  assert.deepEqual([o.width, o.height, o.w, o.h, o.png], [400, 240, 186, 112, undefined]); assert.deepEqual([point(20), point(160)], [[0, 0, 220], [220, 0, 0]], 'blue, green, red');
+  // [colour, depth, extra chunks, each row with its filter] of a 4 × 2 image that is red, red, blue, blue in every row
+  const png = (colour, depth, rows, ...more) => { const h = Buffer.alloc(13); h.writeUInt32BE(4); h.writeUInt32BE(2, 4); h[8] = depth; h[9] = colour; return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', h), ...more, chunk('IDAT', zlib.deflateSync(Buffer.from(rows.flat()))), chunk('IEND', Buffer.alloc(0))]); };
+  const R = [200, 0, 0], B = [0, 0, 200], want = [...R, ...R, ...B, ...B, ...R, ...R, ...B, ...B], plte = chunk('PLTE', Buffer.from([...R, ...B]));
+  const less = (a, b) => a.map((v, i) => (v - b[i]) & 255), flat = [...R, ...R, ...B, ...B], zero = Array(12).fill(0);
+  for (const [name, file] of Object.entries({
+    'no filter, then up': png(2, 8, [[0, ...flat], [2, ...zero]]), 'left, then Paeth': png(2, 8, [[1, ...R, ...less(R, R), ...less(B, R), ...less(B, B)], [4, ...zero]]),
+    'average': png(2, 8, [[0, ...flat], [3, ...flat.map((v, i) => (v - ((i < 3 ? 0 : flat[i - 3]) + v >> 1)) & 255)]]), 'with transparency': png(6, 8, [[0, ...R, 255, ...R, 255, ...B, 255, ...B, 255], [0, ...R, 255, ...R, 255, ...B, 255, ...B, 255]]),
+    '16 bits': png(2, 16, Array(2).fill([0, ...flat.flatMap((v) => [v, 0])])), 'palette of 8': png(3, 8, Array(2).fill([0, 0, 0, 1, 1]), plte), 'palette of 1': png(3, 1, Array(2).fill([0, 0b00110000]), plte),
+  })) assert.deepEqual([...T.decode(file).rgb], want, name);
+  assert.deepEqual([...T.decode(png(0, 2, Array(2).fill([0, 0b00011011]))).rgb].filter((_, i) => i % 3 === 0), [0, 85, 170, 255, 0, 85, 170, 255], 'greys of 2 bits');
+  for (const bad of [null, Buffer.from('no'), picture(4, 2).subarray(0, 50)]) assert.deepEqual(T.describe(bad), { none: true });
+});
+
+test('27: the image itself goes only where Claude Code draws it, and never larger than it takes', () => {
+  for (const env of [{ KITTY_WINDOW_ID: '1' }, { TERM: 'xterm-kitty' }, { TERM: 'xterm-ghostty' }, { TERM_PROGRAM: 'ghostty' }]) assert.equal(T.draws(env), 'always', JSON.stringify(env));
+  const iterm = (v) => T.draws({ TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: v }); assert.deepEqual([iterm('3.5.0'), iterm('3.10.2'), iterm('4.0'), iterm('3.4.23')], ['fullscreen', 'fullscreen', 'fullscreen', '']);
+  for (const env of [{}, { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal' }, { TERM_PROGRAM: 'vscode' }, { KITTY_WINDOW_ID: '1', TMUX: '/tmp/x' }]) assert.equal(T.draws(env), '', JSON.stringify(env));
+  const own = picture(400, 240); assert.equal(T.describe(own, 'always').png, own.toString('base64'), 'a small one goes as it is');
+  const noise = { width: 2600, height: 1500, rgb: crypto.randomBytes(2600 * 1500 * 3) }, large = T.describe(T.encode(noise), 'always'), sent = Buffer.from(large.png, 'base64');
+  assert.ok(sent.length <= 2 * 1024 * 1024, `${sent.length}`); const small = T.decode(sent); assert.ok(small.width > 400 && Math.abs(small.width / small.height - 2600 / 1500) < 0.02, `${small.width}×${small.height}`);
+});
+
+test('27: each system reads its own clipboard, and with no program for it there is no image', () => {
+  const of = (platform, env) => T.readers({ platform, env }).map(([program]) => program);
+  assert.deepEqual([of('darwin', {}), of('linux', { WAYLAND_DISPLAY: 'wayland-0', DISPLAY: ':0' }), of('linux', { DISPLAY: ':0' }), of('linux', {})], [['osascript'], ['wl-paste', 'xclip'], ['xclip'], []]);
+  const [, , bytes] = T.readers({ platform: 'darwin', env: {} })[0]; assert.deepEqual(bytes(Buffer.from('«data PNGf89504E470D0A1A0A»\n')), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), 'what osascript answers');
+  const none = path.join(base, 'empty'); fs.mkdirSync(none); assert.equal(T.fromClipboard({ platform: 'linux', env: { PATH: none, DISPLAY: ':0', WAYLAND_DISPLAY: 'w' } }), null);
+});
+// programs of a test are shell scripts, which Windows does not start
+if (process.platform !== 'win32') test('27: the whole process: the program of the clipboard answers, and the image is said in one line with nothing left on disk', () => {
+  const bin = path.join(base, 'bin'), image = path.join(base, 'copied.png'), at = path.join(base, 'work'), mac = process.platform === 'darwin'; fs.mkdirSync(bin); fs.mkdirSync(at); fs.writeFileSync(image, picture(400, 240));
+  fs.writeFileSync(path.join(bin, mac ? 'osascript' : 'xclip'), mac ? `#!/bin/sh\nprintf '«data PNGf%s»\\n' "$(xxd -p "${image}" | tr -d '\\n' | tr a-f A-F)"\n` : `#!/bin/sh\ncat "${image}"\n`, { mode: 0o755 });
+  const go = (PATH) => spawnSync(process.execPath, [path.join(MOD, 'hooks', 'thumb.mjs'), '1'], { cwd: at, encoding: 'utf8', env: { HOME: at, TMPDIR: at, PATH, DISPLAY: ':0', TERM: 'xterm-kitty' } });
+  const o = JSON.parse(go(`${bin}:/usr/bin:/bin`).stdout); assert.deepEqual([o.width, o.height, o.draws, o.png], [400, 240, 'always', picture(400, 240).toString('base64')]);
+  assert.deepEqual(JSON.parse(go(at).stdout), { none: true }); assert.deepEqual(fs.readdirSync(at), []);
+});
+
+test('27: an image whose mark goes takes its process with it, though the process says nothing more', async () => {
+  Uint8Array.fromBase64 ??= (s) => new Uint8Array(Buffer.from(s, 'base64')); // the engine has it, and Node from 25
+  const copy = path.join(base, 'follow.mts'); fs.copyFileSync(path.join(MOD, 'hooks', 'follow.ts'), copy); const { follow } = await import(pathToFileURL(copy).href);
+  const alive = new Set(), seen = [], tick = () => new Promise((r) => setTimeout(r, 5));
+  // a process that says its line in two pieces and then waits, as the painter does while nothing changes
+  const start = async (id) => { alive.add(id); let end; const over = new Promise((r) => { end = r; }), line = `${JSON.stringify({ width: Number(id), height: 2, w: 1, h: 1, bgr: 'AAAA' })}\n`, pieces = [line.slice(0, 9), line.slice(9)];
+    return { next: () => (pieces.length ? Promise.resolve({ value: { stream: 'stdout', text: pieces.shift() }, done: false }) : over.then(() => ({ done: true }))), return: async () => { alive.delete(id); end(); return { done: true }; }, [Symbol.asyncIterator]() { return this; } }; };
+  const hear = follow((p) => seen.push(p?.width ?? null)), say = async (text) => { void hear(text, start); await tick(); };
+  await say('mira [Image #1]'); await say('mira [Image #1] esto'); assert.deepEqual([[...alive], seen], [['1'], [null, 1]], 'one process for an image, whatever is typed after it');
+  await say('[Image #1] [Image #2]'); assert.deepEqual([...alive], ['2']); await say('sin imagen'); assert.deepEqual([...alive], []); assert.deepEqual(seen, [null, 1, null, 2, null]);
+});
+
 // ---- the command ----
 const SCRIPTS = path.join(ROOT, 'skills', 'waymark', 'scripts'), user = path.join(base, 'user');
 const env = { ...process.env, WAYMARK_HOME: path.join(user, '.waymark'), WAYMARK_AGENTS_HOME: user, CLAUDE_CONFIG_DIR: '' }, at = path.join(user, '.claude', 'skills', 'waymark-image-thumbnail');
@@ -63,7 +125,7 @@ test('24: it is off until the user asks for it; on and off touch only its own fo
   fs.mkdirSync(path.join(user, '.claude', 'skills', 'mia'), { recursive: true });
   assert.match(cmd('waymark.mjs', 'thumbnail'), /^0 .*\boff\b/); assert.ok(!fs.existsSync(at));
   assert.match(cmd('waymark.mjs', 'thumbnail', 'on'), /^0 .*next session/s);
-  for (const f of ['.claude-plugin/plugin.json', 'hooks/hooks.json', 'hooks/register.tsx', 'hooks/thumb.ps1']) assert.equal(fs.readFileSync(path.join(at, f), 'utf8'), fs.readFileSync(path.join(MOD, f), 'utf8'), f);
+  for (const f of ['.claude-plugin/plugin.json', 'hooks/hooks.json', 'hooks/register.tsx', 'hooks/follow.ts', 'hooks/thumb.ps1', 'hooks/thumb.mjs']) assert.equal(fs.readFileSync(path.join(at, f), 'utf8'), fs.readFileSync(path.join(MOD, f), 'utf8'), f);
   assert.match(cmd('waymark.mjs', 'thumbnail'), /\bon\b/);
   fs.writeFileSync(path.join(at, 'hooks', 'thumb.ps1'), 'viejo'); cmd('thumbnail.mjs', '--refresh');
   assert.equal(fs.readFileSync(path.join(at, 'hooks', 'thumb.ps1'), 'utf8'), fs.readFileSync(path.join(MOD, 'hooks', 'thumb.ps1'), 'utf8'), 'an update brings the new one to who has it on');

@@ -13,6 +13,7 @@ What the first real tasks of 2.0.25 showed, put right. Each fix has a test that 
 - **What you keep out of git is not asked for again (ADR 0119).** Once a close says that a file or a folder stays out of git, no later task asks for its commit, until git follows it.
 - **"¿Por dónde voy?" shows only what is pending (ADR 0119).** An open task that only waited for its release leaves when a release holds it, and one that another task took up leaves for it; the next session says so in a line. Their records stay whole.
 - **Tasks are named by what they did (ADR 0119).** The lists show the title of the close instead of a long context, a task left open for several turns is one line, and the app's own notices are not recorded as questions of yours.
+- **Plans and closes show one thing a line.** "Lo que se pide", "Objetivo", "Riesgo", "Resultado" and the rest were joined in one paragraph by the viewers of Markdown. Each is its own now; the plans already written read the same.
 - **Changes made from the terminal are seen on any line of the command,** and also when the same command writes Waymark's own memory.
 
 **Not proven yet**

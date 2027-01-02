@@ -149,15 +149,15 @@ const sha = (t) => crypto.createHash('sha256').update(t.replace(/\n\*\*Receta\*\
 
 const subLine = (s) => { const notes = [s.after && `después de ${s.after}`, s.added && 'añadido', s.reopened && s.state !== 'done' && `reabierta: ${s.reopened}`, s.state === 'waiting' && 'espera tu prueba'].filter(Boolean).join(', '); return [`- [${s.state === 'done' ? 'x' : ' '}] **${s.id} · ${s.title}**${notes ? ` (${notes})` : ''}${s.state === 'failed' ? ' — ✘' : ''}${s.proof ? ` — ${s.proof}` : ''}`, ...[['Qué se hace', s.what], ['Dónde', s.where], ['Listo cuando', s.done], ['Prueba', s.test]].filter(([, v]) => v).map(([k, v]) => `  - ${k}: ${v}`), ...(s.more || [])].join('\n'); };
 const mark = (j) => (j.state === 'done' ? '✔ ' : j.state === 'failed' ? '✘ ' : '');
-// What has not happened yet is not written: a part with nothing in it does not appear.
+// What has not happened yet is not written: a part with nothing in it does not appear. Each field is a paragraph: two lines together are joined in one by a Markdown viewer.
 function render(p) {
-  const field = (k, v) => (v ? `**${k}:** ${v}` : null), section = (k, l) => (l?.length ? `\n**${k}**\n${l.map((x) => (/^\s*- /.test(x) ? x : `- ${x}`)).join('\n')}` : null);
+  const field = (k, v) => (v ? `\n**${k}:** ${v}` : null), section = (k, l) => (l?.length ? `\n**${k}**\n${l.map((x) => (/^\s*- /.test(x) ? x : `- ${x}`)).join('\n')}` : null);
   return `${[`# ${p.id} · ${p.title || 'sin título'}`, field('Por', p.by), field('Lo que se pide', p.asked), field('De qué va', p.about), field('Objetivo', p.goal), field('No cambia', p.keeps), field('Se cumple cuando', p.doneWhen), field('Riesgo', p.risk),
-    ...(p.subtasks.length ? [] : [p.what && `- Qué se hace: ${p.what}`, p.where && `- Dónde: ${p.where}`, p.done && `- Listo cuando: ${p.done}`]),
+    ...(p.subtasks.length ? [] : [(p.what || p.where || p.done) && '\n', p.what && `- Qué se hace: ${p.what}`, p.where && `- Dónde: ${p.where}`, p.done && `- Listo cuando: ${p.done}`]),
     p.result ? `\n**Resultado:** ${/^hecho/i.test(p.result) ? '✔' : /^(?:bloqueado|retirada)/i.test(p.result) ? '✘' : '▶'} ${p.result.replace(/^[✔✘▶]\s*/, '')}` : null, field('Qué cambió', p.changed),
     section('Tareas', p.subtasks.map(subLine)), section('Decisiones', p.decisions.map((d) => `${d.kind === 'ask' ? 'Necesito que elijas' : 'Decidí'}: ${d.text}`)), section('Dependencias', p.deps),
     section('Lo que revisó el juez', p.points.map((j) => `${mark(j)}**${j.id}** · ${j.text}${j.evidence ? ` — ${j.evidence}` : ''}`)), section('Evidencia', p.evidence), section('Aprendido', p.learned), section('Sigue', p.next), section('Receta', p.recipe),
-    section('Commits', p.commits), section('Archivos', p.files), section('Tus mensajes', p.messages), ...p.notes.map(([k, v]) => `\n**${k}**\n${v}`)].filter((x) => x !== null && x !== undefined && x !== '').join('\n')}\n`;
+    section('Commits', p.commits), section('Archivos', p.files), section('Tus mensajes', p.messages), ...p.notes.map(([k, v]) => `\n**${k}**\n${v}`)].filter((x) => x !== null && x !== undefined && x !== '').join('\n').replace(/\n{3,}/g, '\n\n')}\n`;
 }
 
 // What the reader does not know stays as it was written, under *Notas*.

@@ -17,13 +17,18 @@ Two readings that change the result, or evidence against the user's layer → as
 **Close every change with** (task ID from the hook), once, last, after code-review and its findings; a step only the user can do: ask and wait, no Cierre; a migration: ask, on a yes run it:
 ```
 ## Cierre · <YYYY-MM-DD · T<n>[a-z]> · <title>
+
 **Resultado:** ✔ hecho | ✘ bloqueado (<why>)
+
 **Qué cambió:** <one or two sentences for the user>
+
 **Evidencia**
 - Observado: <what you saw>
 - Por comprobar: <what, and how, in one line>
+
 **Aprendido**
 - <decision ← evidence; ≤200 characters>
+
 **Sigue**
 - <next step>
 ```

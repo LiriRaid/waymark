@@ -5,11 +5,17 @@ In the user's language. The plan is written once, in the task's work order (`.wa
 ## The plan, before the first change
 ```
 # T<n> · <title of the parent task>
+
 **Lo que se pide:** <the user's words>
+
 **De qué va:** <one or two sentences>
+
 **Objetivo:** <what is different for the user>
+
 **No cambia:** <behavior and contracts to keep>
+
 **Se cumple cuando:** <how the whole is checked>
+
 **Riesgo:** <which, for whom | ninguno ← why>
 
 **Tareas**

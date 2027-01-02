@@ -57,6 +57,11 @@ test('27: Ubuntu\'s Chromium is a snap, which cannot see /tmp: its profile goes 
   assert.equal(profileBase(own, o), '/tmp'); assert.equal(profileBase('/Applications/Chromium.app/Contents/MacOS/Chromium', { ...o, platform: 'darwin' }), '/tmp');
 });
 
+test('27: the browser of a Mac is found in its applications, and an empty WAYMARK_CHROMIUM says there is none to use', async () => {
+  const { chromiumPath } = await lib('lib/chromium.mjs'), home = path.join(base, 'mac'), chrome = file(path.join(home, 'Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'));
+  assert.ok(chromiumPath({ HOME: home, PATH: '' }, 'darwin')); assert.equal(chromiumPath({ HOME: home, PATH: '', WAYMARK_CHROMIUM: '' }, 'darwin'), null); assert.equal(chromiumPath({ HOME: home, PATH: '', WAYMARK_CHROMIUM: chrome }, 'darwin'), chrome);
+});
+
 test('27: the sessions of Gemini are found where its folders keep their capitals', async () => {
   const home = path.join(base, 'gemini'), old = process.env.GEMINI_CLI_HOME; process.env.GEMINI_CLI_HOME = home;
   try {
@@ -71,8 +76,8 @@ if (process.platform !== 'win32') test('27: a locked key never takes the termina
   const key = path.join(base, 'locked.key'), run = path.join(base, 'sign.mjs'), out = path.join(base, 'signed.json');
   assert.equal(spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', 'a secret', '-f', key]).status, 0);
   file(run, `import fs from 'node:fs'; import { signData } from ${JSON.stringify(pathToFileURL(path.join(SCRIPTS, 'sign.mjs')).href)}; const t = Date.now(), r = signData('x', 'waymark-anchor', ${JSON.stringify(key)}); fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify({ state: r.state, ms: Date.now() - t }));`);
-  const r = spawnSync('script', process.platform === 'darwin' ? ['-q', '/dev/null', process.execPath, run] : ['-qec', `"${process.execPath}" "${run}"`, '/dev/null'], { encoding: 'utf8', timeout: 30000, input: '' });
-  const said = JSON.parse(fs.readFileSync(out, 'utf8')); assert.equal(said.state, 'locked'); assert.ok(said.ms < 5000, `${said.ms} ms`); assert.doesNotMatch(r.stdout, /passphrase/i);
+  const r = spawnSync('script', process.platform === 'darwin' ? ['-q', '/dev/null', process.execPath, run] : ['-qec', `"${process.execPath}" "${run}"`, '/dev/null'], { encoding: 'utf8', timeout: 30000, stdio: [fs.openSync(file(path.join(base, 'nothing'))), 'pipe', 'pipe'] }); // a file: macOS's `script` takes no pipe or socket as its input
+  assert.ok(fs.existsSync(out), `${r.stdout}${r.stderr}`); const said = JSON.parse(fs.readFileSync(out, 'utf8')); assert.equal(said.state, 'locked'); assert.ok(said.ms < 5000, `${said.ms} ms`); assert.doesNotMatch(r.stdout, /passphrase/i);
 });
 
 test('27: the doctor says the system and what is its own there', async () => {

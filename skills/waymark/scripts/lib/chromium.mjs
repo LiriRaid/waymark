@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// → the program's path, or null.
+// → the program's path, or null. WAYMARK_CHROMIUM names another one; empty, there is none to use.
 export function chromiumPath(env = process.env, platform = process.platform) {
+  if (env.WAYMARK_CHROMIUM === '') return null;
   const at = [];
   if (platform === 'win32') {
     for (const base of [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA]) if (base) at.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'), path.join(base, 'Chromium', 'Application', 'chrome.exe'), path.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));

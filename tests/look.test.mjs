@@ -19,7 +19,7 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 test('the provider: ego, then the agent\'s own browser, then Playwright, then the browser of the machine, else none', () => {
   const root = path.join(tmp, 'p'), bin = path.join(tmp, 'bin'), chrome = path.join(tmp, 'chrome.exe');
   fs.mkdirSync(root); fs.mkdirSync(bin); fs.writeFileSync(chrome, '');
-  const env = { PATH: '' };
+  const env = { PATH: '', WAYMARK_CHROMIUM: '' };
   assert.equal(E.eyesProvider({ root, env }), null);
   assert.equal(E.eyesProvider({ root, env: { ...env, WAYMARK_CHROMIUM: chrome } }), 'chromium');
   fs.writeFileSync(path.join(root, 'package.json'), '{"devDependencies":{"playwright":"1"}}');

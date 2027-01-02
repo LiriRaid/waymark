@@ -172,7 +172,7 @@
   "waymark/scripts/lib/bootstrap.mjs": "d54f39a42de02d0b0838cd7750031fc30c1e009a85437b4b8f5bae1ec0ada7cc",
   "waymark/scripts/lib/browse.mjs": "c515b6faccc7a89161dbbeb34318531df1cd439e89135aae1591fd415ebb7086",
   "waymark/scripts/lib/card.mjs": "a845e9dc0cdb2399d106e4fed58c369d4b19b63b58c527776f593087c8ddbfd7",
-  "waymark/scripts/lib/chromium.mjs": "e77f02dee09276d7f1ca5d1bf456f48dbe5f90c307e2466520bbcaa813a1f2f2",
+  "waymark/scripts/lib/chromium.mjs": "33c97ca81288956dd8977b93a2316a0ace7b5a0562dc674a229dfb3a2ca746fa",
   "waymark/scripts/lib/comments.mjs": "e7f24f21b51b46816e0384a77b26e883c58c03965734f24585788c2d953185c3",
   "waymark/scripts/lib/declared.mjs": "db47e8b355cdd92a08950aa0be132d7bd03df5b556e1802f589f5a303e0da2f7",
   "waymark/scripts/lib/denied.mjs": "5bb2310ba2a80347f4084023c9afc56fa6de8194f1183614272bca16bded34aa",

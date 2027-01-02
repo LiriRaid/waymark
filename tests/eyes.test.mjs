@@ -97,7 +97,7 @@ test('8: the panel of the agent is a provider too: a measuring script or a click
 test('8: the provider is what the machine has: ego first, Playwright where the project declares it, else none', () => {
   const bin = fs.mkdtempSync(path.join(home, 'bin-'));
   const proj = fs.mkdtempSync(path.join(home, 'proj-'));
-  const env = { PATH: bin, Path: bin, HOME: home, USERPROFILE: home };
+  const env = { PATH: bin, Path: bin, HOME: home, USERPROFILE: home, WAYMARK_CHROMIUM: '' };
   assert.equal(Eyes.eyesProvider({ root: proj, env }), null, 'nothing on PATH, nothing declared');
   fs.writeFileSync(path.join(proj, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '1.50.0' } }));
   assert.equal(Eyes.eyesProvider({ root: proj, env }), 'playwright');
@@ -549,7 +549,7 @@ test('2.0.20 point 15: the card records an ego run without its skill and a Cierr
 });
 
 test('2.0.20 review: no HOME means no ego; the ego skill is read by name only; read earlier in the task counts; a counted look keeps its local port', () => {
-  assert.equal(Eyes.eyesProvider({ root: '/nowhere', env: { PATH: '' } }), null, 'no HOME and no ego on the PATH: no provider (it was "ego")');
+  assert.equal(Eyes.eyesProvider({ root: '/nowhere', env: { PATH: '', WAYMARK_CHROMIUM: '' } }), null, 'no HOME and no ego on the PATH: no provider (it was "ego")');
   assert.equal(Eyes.egoOffPath({ PATH: '' }), false);
   assert.equal(Eyes.egoCommand({ PATH: '' }), 'ego-browser');
   const sh = (command) => ({ name: 'Bash', input: { command } });

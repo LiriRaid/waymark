@@ -11,8 +11,9 @@ export const SIG = 'skills/waymark/MANIFEST.json.sig';
 export const PASSES = ['default', 'serial', 'copy']; // the names of gate-tests.mjs --pass
 const isRelease = (ref) => /^refs\/tags\/v/.test(ref);
 
-// `main` and a release owe the three passes on both systems; develop and a pull request, one on Windows, where a pass is slowest.
-export const passesFor = ({ ref }) => [...PASSES.map((pass) => ({ os: 'ubuntu-latest', pass })), ...(ref === 'refs/heads/main' || isRelease(ref) ? PASSES : PASSES.slice(0, 1)).map((pass) => ({ os: 'windows-latest', pass }))];
+// `main` and a release owe the three passes on the three systems; develop and a pull request, the three on Ubuntu and one on Windows, where a pass is slowest, and on macOS, whose machines are few.
+export const SYSTEMS = ['ubuntu-latest', 'windows-latest', 'macos-latest'];
+export const passesFor = ({ ref }) => SYSTEMS.flatMap((os, i) => (i === 0 || ref === 'refs/heads/main' || isRelease(ref) ? PASSES : PASSES.slice(0, 1)).map((pass) => ({ os, pass })));
 
 // files: what the tagged commit changes; runs: the runs of this workflow on its parent, newest first (null: they could not be read). → { proven, why }
 export function proof({ files, parents, onMain, runs }) {

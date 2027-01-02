@@ -64,7 +64,7 @@ test('ci: verify.yml runs the gate and verify on push, pull request and tag, in 
   assert.match(y, /permissions:\s*\n\s+contents: read/, 'a read-only token');
 });
 
-// 2.0.25 point 1 (docs/adr/0094): the passes run beside each other, one job each; a branch keeps one pass on Windows, `main` and a release run the three on both.
+// 2.0.25 points 1 and 27 (docs/adr/0094, 0117): the passes run beside each other, one job each; a branch keeps one pass on Windows and one on macOS, `main` and a release run the three on the three systems.
 const YML = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'verify.yml'), 'utf8');
 const job = (name) => YML.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|$)`))?.[1] || '';
 test('ci: push runs on main, on develop (2.0.20 point 5) and on tags; a commit that only signs the manifest runs no suite on main', () => {
@@ -79,9 +79,16 @@ test('ci: each pass of the suite is a job of its own, and every event runs the p
   assert.match(job('verify'), /matrix:\s*\n\s+include: \$\{\{ fromJSON\(needs\.plan\.outputs\.passes\) \}\}/);
   assert.match(job('verify'), /node scripts\/gate-tests\.mjs --pass=\$\{\{ matrix\.pass \}\}/);
   const on = (ref, event) => passesFor({ ref, event }).map((x) => `${x.os.split('-')[0]}:${x.pass}`);
-  const linux = PASSES.map((p) => `ubuntu:${p}`), windows = PASSES.map((p) => `windows:${p}`);
-  for (const [ref, event] of [['refs/heads/main', 'push'], ['refs/tags/v9.9.9', 'push']]) assert.deepEqual(on(ref, event).sort(), [...linux, ...windows].sort(), ref);
-  for (const [ref, event] of [['refs/heads/develop', 'push'], ['refs/pull/3/merge', 'pull_request']]) assert.deepEqual(on(ref, event).sort(), [...linux, `windows:${PASSES[0]}`].sort(), ref);
+  const [linux, windows, mac] = ['ubuntu', 'windows', 'macos'].map((os) => PASSES.map((p) => `${os}:${p}`));
+  for (const [ref, event] of [['refs/heads/main', 'push'], ['refs/tags/v9.9.9', 'push']]) assert.deepEqual(on(ref, event).sort(), [...linux, ...windows, ...mac].sort(), ref);
+  for (const [ref, event] of [['refs/heads/develop', 'push'], ['refs/pull/3/merge', 'pull_request']]) assert.deepEqual(on(ref, event).sort(), [...linux, windows[0], mac[0]].sort(), ref);
+});
+
+test('27: every system proves the package and a new install from it, once: with the first pass', () => {
+  const verify = job('verify');
+  assert.match(verify, /if: matrix\.pass == 'default'\n\s+run: node scripts\/install-proof\.mjs/);
+  assert.match(verify, /npm pack --dry-run && node cli\/waymark\.mjs version/);
+  assert.match(verify, /runs-on: \$\{\{ matrix\.os \}\}/); assert.match(verify, /fail-fast: false/, 'a system that fails does not hide the others');
 });
 
 test('release: a tag whose commit only signs the manifest over a commit `main` proved repeats no suite; anything else runs it', async () => {

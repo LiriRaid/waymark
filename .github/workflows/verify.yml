@@ -63,6 +63,9 @@ jobs:
         run: node scripts/gate-tests.mjs --pass=${{ matrix.pass }}
       - name: the npm package packs, and its program starts
         run: npm pack --dry-run && node cli/waymark.mjs version
+      - name: a new install from the package, its hooks and its uninstall
+        if: matrix.pass == 'default'
+        run: node scripts/install-proof.mjs
       - name: the chain of the records
         run: node skills/waymark/scripts/waymark.mjs verify
       - name: the files against the manifest

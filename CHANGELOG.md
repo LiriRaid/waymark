@@ -52,6 +52,7 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - **Take a task back (ADR 0113).** `waymark recall T5`, or "quita lo que hiciste en la T5", shows what it touched, what was built on it with file and line, and what git does not undo; with your yes, a new commit reverts it and the others stay. The task remains in the records, with who took it back and why.
 - **A package is looked at when it is added (ADR 0114).** Whether it exists, imitates another, has known faults, its license and its age. A dangerous one is asked with its alternative; nothing waits, and only its name and version go out. `waymark deps <name>` answers before choosing. What was found stays in the task's record and order.
 - **An agent you do not use is put aside once (ADR 0108):** `waymark connect --ignore <agent>`; `--use` brings it back.
+- **Windows, macOS and Ubuntu (ADR 0117).** The CI runs the suite on the three, and on each installs the package on an empty home, starts its hooks and takes it out.
 
 **Fixes**
 - On Windows, the notes that go up in the background opened a terminal window for each program they started, and some stayed open.

@@ -1,6 +1,6 @@
 {
   "name": "@liriraid/waymark",
-  "version": "2.0.25-dev",
+  "version": "2.0.25",
   "description": "The supply chain of AI-agent work: provenance, evidence and verification for every change a coding agent makes.",
   "license": "MIT",
   "bin": {

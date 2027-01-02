@@ -35,7 +35,7 @@ What it records, and where each statement is tested:
 | Evidence is checked against the task's tool calls; a fact no call shows is marked | `tests/supply-chain.test.mjs` |
 | Each record pins the rules that governed it (department, procedures, `routine.json`, profiles) by hash | `tests/verify.test.mjs` |
 | The cost of each task is split into routine, work and reply | `tests/hooks.test.mjs`, `docs/audit-context.md` |
-| The review is required where the risk is: L3, a sensitive path, many files or lines | `tests/risk.test.mjs` |
+| The review is asked for where the risk is: one the plan names, or a sensitive path; never by the number of files | `tests/risk.test.mjs` |
 | Reading or editing secret-bearing paths stops until you allow it, where the agent's hook runs before the tool | `tests/guard.test.mjs`, `tests/asks.test.mjs` |
 | `node "<skills-dir>/waymark/scripts/waymark.mjs" verify` checks the chain, the installed files against `MANIFEST.json` and the release signature; `attest` exports one task | `tests/verify.test.mjs` |
 | Stack profiles for 14 stack profiles (plus a generic one) and 6 architectures, measured on eight outside repositories | `skills/waymark/stacks`, `tests/external.test.mjs` |
@@ -67,9 +67,9 @@ A software supply chain tracks how an artifact was built: its inputs, the steps 
 
 How good is it, in numbers: `node "<skills-dir>/waymark/scripts/waymark.mjs" scorecard` (from this repository's root) scores Waymark against 13 weighted criteria, from the provenance and tamper evidence of the chain to token cost, agnosticism, reuse of earlier evidence and tasks done as asked. Every check is a file, a pattern, a command's exit or a number measured from the records; what is not built scores 0 and names the plan point that adds it, and the total is never rounded up. The weights, checks and thresholds are locked by a hash in [`docs/adr/0028-scorecard.md`](docs/adr/0028-scorecard.md), so the target cannot move without a new decision record.
 
-Where it stands for the 2.0.24 build (2026-12-29, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 8.9, 9.9, 11.1, 11.2, 13.1, 13.5 and 13.6); the 2.0.23 build measured 93 % with tasks of its own. The total is never rounded up.
+Where it stands for the 2.0.25 build (2027-01-01, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 5.1, 8.9, 9.9, 11.1, 11.2, 13.1 and 13.6). The total is never rounded up.
 
-What it is not: an SBOM or a dependency audit. Dependencies are `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
+What it is not: an SBOM or a dependency audit. A package a task adds is looked at once (`waymark deps`), and the rest is `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
 
 ### Next to the supply-chain frameworks
 
@@ -201,6 +201,8 @@ Run the same command over it: no need to uninstall first. It replaces the old sk
 
 From 2.0.24: one department, `dept-review`, decides how deep a plan, a decision or a finished change is judged; the look at the screen works with ego, your agent's own browser, Playwright, or the Chrome, Edge or Chromium you have; and `waymark doctor` tells you the state in plain words.
 
+From 2.0.25: each task has a work order that says what was asked, its plan, how far it went and what proved it, so another session or agent goes on at the exact point; a judge only for a risk that can be named; `waymark trace` follows a task to npm and back, and `waymark recall` takes one back; and it is proven on Windows, macOS and Ubuntu at every change.
+
 ### With your agent
 
 If you prefer that your agent does it, or npm is not available, tell it:
@@ -293,8 +295,8 @@ Three layers keep the agent on track, without an orchestrator: each skill's `des
 |---|---|---|
 | L0 | a color, a text, a typo | nothing, done directly |
 | L1 | understood, one behavior, low risk, however many files | a one-line plan · short Entry · department Quick ref · gates without build |
-| L2 | several steps or a decision: new screen, endpoint, integration | full Entry · a plan, judged by one agent · department rules and skills · gates + build · review when risky |
-| L3 | refactor, migration, new module, more than a session | L2 + `dept-architecture` + the plan in a file, judged by two + ADR |
+| L2 | several steps or a decision: new screen, endpoint, integration | full Entry · a plan, judged by one agent when it names a risk or has to choose · department rules and skills · gates + build · review when risky |
+| L3 | refactor, migration, new module, more than a session | L2 + `dept-architecture` + the plan by stages, judged by two when it names a risk + ADR |
 
 ## What's inside
 

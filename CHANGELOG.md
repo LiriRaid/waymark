@@ -2,8 +2,8 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
-## 2.0.25 — in progress
-Faster releases, a routine that closes in ✔, plans and closes that are read at a glance, and one work order per task.
+## 2.0.25 — A work order per task, a routine that closes in ✔, and the same on Windows, macOS and Ubuntu
+Faster releases, plans and closes that are read at a glance, and work that goes on in another session, with another agent or while you are away. Every improvement was tried in real sessions, in projects made for it, before it was written here; what was not is in *Not proven yet*.
 
 **Improvements**
 - **No project names another (ADR 0093).** What your agent took as reference is described, never named, in files, commits, pull requests and documents. The names stay on your machine (`~/.waymark/projects.md`, and your own list in `~/.waymark/project-names.md`). Waymark tells the agent the file and the line; it stops nothing, and inside a project its own name is normal.
@@ -85,7 +85,16 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - On Ubuntu, `waymark look` never started the Chromium of the system, which is a snap and cannot see `/tmp` (ADR 0117).
 - On a Mac, a file written in `/private/tmp` or `/var/folders` counted as a change of the project (ADR 0117).
 - On macOS and Linux, the sessions of Gemini CLI were not found in a folder with capital letters.
+- The last check of the suite read the count of a suite that a test ran inside, so it would not have noticed a skipped test.
 - The process that keeps a pasted image drawn went on after its mark was gone, one for each image, until Claude Code closed (ADR 0117).
+
+**Not proven yet**
+- The release itself: how long a tag takes to reach npm, and publishing with no token. This one is the first.
+- The notice of a new version in the desktop app and in VS Code, and `waymark reinstall` on a machine in use: simulated.
+- macOS: the suite, the install and the hooks run there in the CI; nobody has worked on a Mac with it yet.
+- On Codex: an errand, and taking a task back. Going on with a task of Claude Code there is proven; the way back is not.
+- Less use of tokens in a long session, and less time with a recipe: measured, and **not seen**. Fewer repeated mistakes, yes.
+- A week of real use: it starts when this version is installed.
 
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.

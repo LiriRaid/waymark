@@ -26,7 +26,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, topOf, addedPaths } from './lib/git.mjs';
-import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
+import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, imagesIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
 import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
@@ -1622,6 +1622,7 @@ function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quic
   try { ctx.procLate = [...procLate(h.session_id, taskStart(records, h.session_id))]; } catch {} // handed when the department loaded after the first change
   ctx.sessionDepts = records.filter((r) => r.session === h.session_id).flatMap((r) => r.department?.invoked || []); // loaded earlier in this session
   ctx.taskPrompts = asksIn(task);
+  ctx.taskImages = imagesIn(task);
   ctx.pedido = pedidoItems(task); // the numbered items of the Pedido line the agent wrote (L2+): what the Cierre owes an answer to
   ctx.inputs = turnInputs(taskLines(lines, { prompts: 1 }), cwd, agent.instructions);
   if (!quick) try { const e = engramInput(); if (e) ctx.inputs.engram = e; } catch {} // the learned layer's version (docs/adr/0036); a record without engram keeps its old shape
@@ -1676,7 +1677,7 @@ function keepOrder({ agent, cwd, home, ctx, h, level, files = [] }) {
   const next = o?.next || ctx.ids?.next, named = ctx.offered && taskOpenId(home, ctx.offered) && (ctx.goesOn || (ctx.taskTexts || []).some((t) => t.includes(ctx.offered) || new RegExp(`\\bT${String(ctx.offered).match(/T(\d+)/)[1]}\\.\\d`).test(t)));
   const id = named ? ctx.offered : next;
   adoptPlans(home.dir);
-  return id ? writeOrder(home.dir, { id, level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, files: orderFiles(files, home.root), by: orderBy(agent.name, ctx.inputs?.model) }) : null;
+  return id ? writeOrder(home.dir, { id, level, prompts: ctx.taskPrompts, images: ctx.taskImages, texts: ctx.taskTexts, files: orderFiles(files, home.root), by: orderBy(agent.name, ctx.inputs?.model) }) : null;
 }
 const taskOpenId = (home, id) => fs.existsSync(orderFile(home.dir, id) || ''); // a follow-up goes on in the order of its task
 // What a task in progress still owes, read as the end of the turn would read it now (docs/adr/0095): asked by the pre-tool hook when the agent checks its work after changing
@@ -1873,7 +1874,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         if (left.length && !process.env.WAYMARK_NO_REFRESH) startLook(h.session_id);
       } catch (e) { logHookError('stop-hook deps', e); }
       try { // the task's work order, whole: its hash goes in the record, so a change made after shows (docs/adr/0100)
-        if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const mine = openTurn(cwd, h.session_id)?.next; if (mine && mine.replace(/[a-z]$/, '') !== rec.id.replace(/[a-z]$/, '') && !records.some((r) => r.id === mine)) joinOrder(home.dir, mine, rec.id, [...(ctx.taskTexts || []), h.last_assistant_message || '']); /* a correction that opened an order of its own */ const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, deps: (rec.dependencies || []).map(depRow), result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
+        if (home.dir && !home.legacy && rec.id && Number(rec.level) >= 1) { adoptPlans(home.dir); const mine = openTurn(cwd, h.session_id)?.next; if (mine && mine.replace(/[a-z]$/, '') !== rec.id.replace(/[a-z]$/, '') && !records.some((r) => r.id === mine)) joinOrder(home.dir, mine, rec.id, [...(ctx.taskTexts || []), h.last_assistant_message || '']); /* a correction that opened an order of its own */ const o = writeOrder(home.dir, { id: rec.id, level: rec.level, prompts: ctx.taskPrompts, images: ctx.taskImages, texts: ctx.taskTexts, reply: h.last_assistant_message, files: orderFiles(gaps.changed, home.root), commits: ctx.commits, deps: (rec.dependencies || []).map(depRow), result: orderResult(rec), by: orderBy(agent.name, ctx.inputs?.model) }); if (o) rec.order = { file: path.basename(o.file), sha: o.sha }; const a = shareAnswer(ctx.decisions); if (a && !sharePref(home.memory)) setShare(home.memory, a.value === 'yes' ? 'yes' : 'no', a.chosen); }
       } catch (e) { logHookError('stop-hook order', e); }
       try { // the patterns of how it went: worked out once a day by a process of its own, with no network unless the user said "always"
         if (shareAnswered(ctx.decisions) === 'never') setMode('never');

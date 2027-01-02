@@ -29,6 +29,7 @@
 //   node waymark.mjs stack-new <path>       draft a stack profile for a repository with none, from its manifests, scripts and CI (docs/adr/0039)
 //   node waymark.mjs orders [share "<task ID>" [--write] | share yes|no]   the open work orders; the clean copy of one for the project (docs/adr/0100)
 //   node waymark.mjs prepare [--no-run] [--again]   the project's card: its commands found, run once and timed, what already fails, a test as model (prepare.mjs)
+//   node waymark.mjs thumbnail [on | off]   the image pasted in Claude Code, seen above the prompt before it is sent (thumbnail.mjs, optional)
 //   node waymark.mjs affected [<file>…]    the tests of what changed and of what uses it (none: the files git sees changed), and why the whole suite is due, if it is
 //   node waymark.mjs gates [--apply]        empty the Quality gates rows that cannot be right (a cut command); the plan without --apply
 //   node waymark.mjs copy [<ref>] | --remove <path> | --clean [--apply]  a clean copy of the repo in a short folder Waymark owns (~/.waymark/tmp), its removal, and the folders nobody removed (docs/adr/0046)
@@ -588,6 +589,9 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
   } else if (sub === 'look') {
     const { main } = await import('./look.mjs');
     process.exitCode = await main(rest);
+  } else if (sub === 'thumbnail') {
+    const { main } = await import('./thumbnail.mjs');
+    process.exitCode = main(rest);
   } else if (sub === 'memory') {
     console.log(memorySection(process.cwd(), rest.join(' ')));
   } else if (sub === 'incidents') {

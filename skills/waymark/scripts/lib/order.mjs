@@ -168,7 +168,7 @@ function keepLoose(p) {
 }
 // Writes the order of a task from what it already said: `texts` the agent's own (the plan, its progress), `reply` its close, `prompts` the user's words. What an earlier turn or session wrote stays; only
 // what these texts say again changes. A task with no plan leaves its ask and its result. → { file, sha, text }
-export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply = '', files = [], commits = [], deps = [], result = null, by = '', at = Date.now() }) {
+export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply = '', files = [], commits = [], deps = [], result = null, by = '', images = [], at = Date.now() }) {
   const file = orderFile(dir, id), n = numberOf(id);
   if (!file) return null;
   const was = read(file), before = was ? keepLoose(readPlan(was, n, true)) : null, p = readPlan([before ? render(before) : '', ...texts, reply].filter(Boolean).join('\n\n'), n);
@@ -188,11 +188,31 @@ export function writeOrder(dir, { id, level = 1, prompts = [], texts = [], reply
   p.result = result === 'hecho' && p.subtasks.some((s) => s.state !== 'done') ? `parcial (faltan ${p.subtasks.filter((s) => s.state !== 'done').map((s) => s.id).join(', ')})` : result ? (p.result && p.result.startsWith(result) ? p.result : result) : before?.result;
   if (!p.result) delete p.result;
   const joined = result ? joinLetters(file, p) : [];
+  try { const kept = keepImages(file, images, at); if (kept.length) p.notes = [...p.notes.filter(([k]) => k !== 'Imágenes'), ['Imágenes', kept.map((f) => `- ${f}`).join('\n')]]; } catch {} // a help for who takes the task up: never in the way of the order
   const text = maskSecrets(render(p));
   if (/^hecho/i.test(p.result || '')) dropStep(dir, id);
   if (text !== was) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, text); fs.renameSync(`${file}.tmp`, file); }
   for (const f of joined) fs.rmSync(f, { force: true });
   return { file, sha: sha(text), text };
+}
+// The images the user sent in the task, beside its order so another session or agent has them too; on this machine, like the order, and for a month. The same one is kept once. → their names
+const IMAGE_DAYS = 30, IMAGES = 8, IMAGE_MAX = 8 * 1024 * 1024, KIND = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+function keepImages(file, images, at) {
+  const dir = path.dirname(file), stem = path.basename(file, '.md'), mine = new RegExp(`^${stem}-(\\d+)\\.(?:png|jpg|webp|gif)$`);
+  let names = []; try { names = fs.readdirSync(dir); } catch {}
+  const own = names.filter((f) => mine.test(f)).sort((a, b) => a.match(mine)[1] - b.match(mine)[1]);
+  if (!images.length) return own;
+  const sizes = new Map(own.map((f) => [f, fs.statSync(path.join(dir, f)).size]));
+  for (const { type, data } of images) {
+    const size = Buffer.byteLength(data, 'base64');
+    if (!KIND[type] || size > IMAGE_MAX || own.length >= IMAGES) continue;
+    const bytes = Buffer.from(data, 'base64');
+    if (own.some((f) => sizes.get(f) === bytes.length && fs.readFileSync(path.join(dir, f)).equals(bytes))) continue;
+    if (!own.length) for (const f of names) if (/-T\d+-\d+\.(?:png|jpg|webp|gif)$/.test(f) && at - fs.statSync(path.join(dir, f)).mtimeMs > IMAGE_DAYS * 86400000) fs.rmSync(path.join(dir, f), { force: true });
+    const name = `${stem}-${own.length + 1}.${KIND[type]}`;
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), bytes); own.push(name); sizes.set(name, bytes.length);
+  }
+  return own;
 }
 // A correction closes in the order of its task (T5b in T5): what it changed, proved and taught goes after what was there, and said again it takes its own place.
 function goOn(p, before, name, reply) {

@@ -165,6 +165,7 @@ export async function apply(p, { src = SRC, say = () => {}, now = new Date() } =
     }
   }
   step('sync', run(dest, 'sync.mjs'));
+  if (!hosted) step('thumbnail', run(dest, 'thumbnail.mjs', ['--refresh'])); // only where the user has it on
   step('verify', await matches(dest, true));
   return { ok: !failed.length, backup: bk, failed };
 }

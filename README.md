@@ -521,6 +521,7 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0113 · A task is taken back without throwing the others away](docs/adr/0113-a-task-is-taken-back-without-throwing-the-others-away.md)
 - [0114 · A package is looked at before it is trusted, and nobody waits for it](docs/adr/0114-a-package-is-looked-at-before-it-is-trusted.md)
 - [0115 · A small task shows its test failing, and leaves its commands](docs/adr/0115-a-small-task-shows-its-test-failing-and-leaves-its-commands.md)
+- [0116 · The pasted image is seen before it is sent](docs/adr/0116-the-pasted-image-is-seen-before-it-is-sent.md)
 <!-- adr-index:end -->
 
 ## Contributing back

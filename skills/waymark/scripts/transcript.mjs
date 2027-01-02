@@ -40,6 +40,11 @@ export const queuedText = (d) => {
   const text = promptText({ message: { content: a.prompt } }).trim();
   return /^<(?:task-notification|system-reminder|command-|local-command)/.test(text) ? '' : text;
 };
+// The images the user sent in these lines, in order: theirs, never one a tool read. → [{ type, data }]
+export const imagesIn = (lines) => lines.flatMap((d) => {
+  const c = d.type === 'user' && !d.isSidechain && !d.isMeta ? d.message?.content : d.type === 'attachment' && !d.isSidechain && d.attachment?.type === 'queued_command' ? d.attachment.prompt : null;
+  return !Array.isArray(c) || c.some((x) => x.type === 'tool_result') ? [] : c.filter((x) => x.type === 'image' && x.source?.type === 'base64' && x.source.data).map((x) => ({ type: x.source.media_type, data: x.source.data }));
+});
 // Every ask of these lines, in order: the prompts and what was sent in the middle.
 export const asksIn = (lines) => lines.map((d) => (isPrompt(d) ? promptText(d) : queuedText(d))).filter(Boolean);
 export const isPrompt = (d) => {

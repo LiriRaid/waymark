@@ -27,6 +27,7 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `waymark prepare` | Once per project: finds its typecheck, lint, tests and build, runs each and writes in its memory what works, how long it takes and what already fails. `--no-run` only writes them |
 | `waymark affected [<file>…]` | The tests of what changed and of what uses it, and whether the whole suite is due |
 | `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits (30000) |
+| `waymark thumbnail on` | The image you paste in Claude Code, drawn above the prompt before you send it (Windows Terminal). `off` takes it out; with nothing, says which |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |
 | any other | Goes to the install as it is: `waymark tasks`, `waymark check`, `waymark cost`, `waymark evaluate --all`… |

@@ -11,6 +11,7 @@ import { readTaskRecords } from './records.mjs';
 import { taskIds, openFile, readOpen } from './tasks.mjs';
 import { followUps } from './derive.mjs';
 import { confirmOrder, ownedCell, planRows, unjudgedRows } from './rows.mjs';
+import { appNotice, titleOf } from './title.mjs';
 
 // Turns that started and never reached the end-of-turn hook (quota ran out, the agent crashed): .waymark/open.json, one
 // entry per session (read by tasks.mjs), written by the per-prompt hook and removed when the turn ends.
@@ -50,40 +51,6 @@ export function expireOpen(home, session, now = new Date(), maxAge = INTERRUPTED
   }
   if (Object.keys(open).length) fs.writeFileSync(file, JSON.stringify(open, null, 1)); else fs.rmSync(file, { force: true });
   return gone.map(([, o]) => o);
-}
-
-// The handoff: .waymark/next-prompt.md carries what a task left for whoever starts next (the ✔/▶ steps of its Aprendido, what a parcial is missing), so any
-// agent or account finds it in the card, in place of a long note in one agent's own memory. The context brake keeps the user's held message in the same file:
-// that one is never overwritten. A close with nothing to hand over takes a stale handoff away. → 'written' | 'removed' | 'kept' | ''.
-const RELAY_FILE = 'next-prompt.md', RELAY_CHARS = 600, RELAY_DAYS = 7;
-export const RELAY_MARK = '<!-- handoff ';
-const STEPS = /[✔▶]\s*\d/;
-export function writeRelay(home, rec) {
-  if (!home?.dir || home.legacy || !rec?.id) return '';
-  const file = path.join(home.dir, RELAY_FILE);
-  let current = '';
-  try { current = fs.readFileSync(file, 'utf8'); } catch {}
-  if (current && !current.startsWith(RELAY_MARK)) return 'kept'; // the user's own words, held by the brake
-  const cierre = String(rec.cierre || '').replace(/\*\*|__/g, ''), learned = aprendidoOf(cierre);
-  const result = cierre.match(/Resultado:[ \t]*([^\n]*)/i)?.[1]?.trim() || rec.outcome?.result || '';
-  if (!(/^(?:parcial|bloqueado)/i.test(result) || STEPS.test(learned))) {
-    // only the close of the task the handoff is about takes it away: another task's (or another session's) clean close leaves the steps for whoever starts next
-    if (!current || base(current.match(/^<!-- handoff · (\d{4}-\d\d-\d\d · T\d+[a-z]?) ·/)?.[1] || '') !== base(rec.id)) return '';
-    fs.rmSync(file, { force: true });
-    return 'removed';
-  }
-  const body = clip(`Relevo de ${rec.id} · ${clip(result, 160)}\nAprendido: ${learned}`, RELAY_CHARS);
-  fs.writeFileSync(file, `${RELAY_MARK}· ${rec.id} · ${rec.at || new Date().toISOString()} -->\n${body}\n`);
-  return 'written';
-}
-// The handoff text, or '' when there is none or it is over RELAY_DAYS old; reading it removes nothing (the next session, whichever agent, finds it too).
-export function readRelay(home, now = Date.now()) {
-  if (!home?.dir || home.legacy) return '';
-  try {
-    const file = path.join(home.dir, RELAY_FILE), text = fs.readFileSync(file, 'utf8');
-    if (!text.startsWith(RELAY_MARK) || now - fs.statSync(file).mtimeMs > RELAY_DAYS * 86400000) return '';
-    return text.replace(/^<!--[^\n]*-->\n/, '').trim();
-  } catch { return ''; }
 }
 
 const TASK_CHARS = 300, TASKS_CHARS = 3000; // per task line and whole file: the detail stays in memory.md and the records
@@ -183,6 +150,15 @@ export function confirmTasks(home, ids, { note = '', now = new Date(), agent = n
   return confirmed;
 }
 
+// The tasks with an open (▶) line.
+export function openTaskIds(home) {
+  let text = '';
+  try { text = fs.readFileSync(home.memory, 'utf8'); } catch {}
+  return (('\n' + text).match(WIP)?.[2] || '').split('\n').map((l) => l.match(HOOK_LINE)).filter((m) => m?.[1] === '▶').map((m) => m[2]);
+}
+// Their lines leave Work in progress for history.md, whole.
+export const dropTaskLines = (home, ids, label) => rewriteWip(home, { label, done: new Set(ids) });
+
 // Tidies Work in progress without writing a task line (also run by hand: `waymark.mjs tidy`). An open line whose task's newest record says hecho
 // leaves too, as writeTaskLine would leave it today: `records` are read only when asked (the hand-run tidy), never on a close. → true when it changed.
 export function tidyWip(home, now = new Date(), { records = null } = {}) {
@@ -263,10 +239,10 @@ export function tasksMarkdown(home, now = new Date()) {
   const result = (r, later = []) => (r.recalled ? `retirada${r.recalled.by ? ` por ${r.recalled.by.split(' · ').at(-1)}` : ''}` : r.fromCommit ? `solo commit${((es) => (es.length ? (es.some((e) => e.secrets) ? ' ✘' : ' ✔') : ''))(all.filter((x) => x.kind === 'commit-evaluated' && x.task === r.id))}` : r.outcome?.userOwned ? ownedCell(r.outcome.userOwned) : cell((r.cierre || '').match(/Resultado:[ \t]*([^·\n]*)/i)?.[1] || '?') + (r.unresolved?.length && stillOpen(r, later) ? ` · ${r.unresolved.length} sin resolver` : '') + (r.subtasks?.length ? ` · ${r.subtasks.filter((x) => x.state === 'done').length}/${r.subtasks.length} subtareas` : ''));
   const all = readTaskRecords(home), records = all.filter((r) => r.id), lastRec = records[records.length - 1]; // the rows shown
   const started = Object.values(readOpen(home)).sort((a, b) => String(a.at).localeCompare(String(b.at)))
-    .map((o) => clip(`- ${o.next}${o.followUp ? ` (or follow-up ${o.followUp})` : ''} · started${o.agent ? ` in ${cell(o.agent)}` : ''} ${new Date(o.at).toLocaleString('sv').slice(0, 16)} · "${o.prompt}"`, TASK_CHARS)).concat(unjudgedRows(all, { cell, clip })); // the open turns, then the turns nobody judged
+    .map((o) => clip(`- ${o.next}${o.followUp ? ` (or follow-up ${o.followUp})` : ''} · started${o.agent ? ` in ${cell(o.agent)}` : ''} ${new Date(o.at).toLocaleString('sv').slice(0, 16)} · "${titleOf(o)}"`, TASK_CHARS)).concat(unjudgedRows(all, { cell, clip })); // the open turns, then the turns nobody judged
   // the questions since the last close, the newest QUESTIONS_SHOWN as one line each: when, department, skills, the
   // question and what it answered (older records have no skills or answer)
-  const asked = all.slice(all.lastIndexOf(lastRec) + 1).filter((r) => r.kind === 'Q'), questions = asked.length;
+  const asked = all.slice(all.lastIndexOf(lastRec) + 1).filter((r) => r.kind === 'Q' && !appNotice(r.prompt)), questions = asked.length;
   const today = now.toLocaleDateString('sv');
   const when = (at) => { const t = new Date(at).toLocaleString('sv'); return t.slice(0, 10) === today ? t.slice(11, 16) : t.slice(5, 16); };
   const qRows = asked.slice(-QUESTIONS_SHOWN).map((r) => clip(`- ${[when(r.at), r.department, r.skills?.join(', ')].filter(Boolean).map(cell).join(' · ')} · "${clip(cell(r.prompt), 80)}"${r.answer ? ` → ${cell(r.answer)}` : ''}`, TASK_CHARS));
@@ -293,7 +269,7 @@ export function tasksMarkdown(home, now = new Date()) {
     return again.length || r.reworks?.length ? [clip(`- ${cell(r.id)}${again.length ? ` · redone as ${again.map((x) => cell(x).split(' · ')[1] || cell(x)).join(', ')}` : ''}${r.reworks?.length ? ` · changes the files of ${r.reworks.slice(0, 3).map((x) => cell(x).split(' · ')[1] || cell(x)).join(', ')}${files.length ? ` (${files.join(', ')})` : ''}` : ''}`, 140)] : [];
   }).slice(0, 4);
   const rows = shown
-    .map((r) => `| ${cell(r.id)}${who(r)} | ${clip(result(r, records.slice(records.indexOf(r) + 1)), 60)} | ${cell(r.evaluation?.score || '—')} | ${backed(r)} | ${clip(cell(r.prompt), 60)} |`);
+    .map((r) => `| ${cell(r.id)}${who(r)} | ${clip(result(r, records.slice(records.indexOf(r) + 1)), 60)} | ${cell(r.evaluation?.score || '—')} | ${backed(r)} | ${clip(cell(titleOf(r)), 60)} |`);
   const render = () => [`# Tasks · ${home.slug}`, '',
     `Generated at each task close (${now.toISOString()}); do not edit. Detail: \`memory.md\` (*Work in progress*) and the records (the \`tasks [<task ID>]\` command: git notes ${NOTES_REF} + \`provenance.jsonl\`).`, '',
     '## In progress / pending', ...(tasks.length ? tasks : ['- none']), ...planRows(home.dir), ...(hidden ? [`- (+${hidden} more tasks in memory.md)`] : []), ...(notes > 0 ? [`- (${notes} more notes in memory.md, not tasks)`] : []), '',

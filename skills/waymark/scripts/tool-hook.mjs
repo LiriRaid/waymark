@@ -753,8 +753,8 @@ function handOnLoad(dept, session, since, file) {
 // The plan is written in the task's work order before the first change, and the hook shows it to the user (docs/adr/0099): the long text an agent writes between two calls may reach
 // neither the user nor the transcript (the 5.6 models leave a one-line summary of it). Said when the department loads, and again at the first change of a task that has none.
 const planForm = (level, t) => (Number(level) >= 2
-  ? `# ${t} · <title>\n**Lo que se pide:** <…>\n**Objetivo:** <…>\n**No cambia:** <…>\n**Riesgo:** <data, security, a contract others use, concurrency, deploy, payments or untested behavior: which, for whom | ninguno ← why>\n\n**Tareas**\n- [ ] **${t}.1 · <title>**\n  - Dónde: <files>\n  - Listo cuando: <what can be checked>\n- [ ] **${t}.2 · <title>**\n  - …`
-  : `# ${t} · <title>\n**Objetivo:** <…>\n- Qué se hace: <…>\n- Dónde: <files>\n- Listo cuando: <what can be checked>\n- Riesgo: <only if there is one: which, for whom>`);
+  ? `# ${t} · <title>\n\n**Lo que se pide:** <…>\n\n**Objetivo:** <…>\n\n**No cambia:** <…>\n\n**Riesgo:** <data, security, a contract others use, concurrency, deploy, payments or untested behavior: which, for whom | ninguno ← why>\n\n**Tareas**\n- [ ] **${t}.1 · <title>**\n  - Dónde: <files>\n  - Listo cuando: <what can be checked>\n- [ ] **${t}.2 · <title>**\n  - …`
+  : `# ${t} · <title>\n\n**Objetivo:** <…>\n\n- Qué se hace: <…>\n- Dónde: <files>\n- Listo cuando: <what can be checked>\n- Riesgo: <only if there is one: which, for whom>`);
 // The order this turn's task writes in, and whether it has its plan. → { file, t, planned } or null
 function orderOfTurn(cwd, session) {
   const home = projectHome(cwd);

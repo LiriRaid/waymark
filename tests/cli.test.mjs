@@ -48,6 +48,8 @@ test('install: the skills, the hooks and the rules of every agent; what was the 
   assert.match(text('.codex', 'AGENTS.md'), /waymark:begin/);
   assert.match(text('.codex', 'hooks.json'), /--agent codex/);
   assert.ok(fs.existsSync(at('.waymark', 'preferences.md')));
+  const seen = () => JSON.parse(text('.waymark', '.skills-signature.json'))['*'].map((n) => n.split('/').pop());
+  assert.ok(seen().includes('judgement'), 'the install leaves the list of skills seen, so nobody is told to sync');
   // the user's own marks on the installed skills
   const dept = at('.agents', 'skills', 'dept-qa', 'SKILL.md'), map = at('.agents', 'skills', 'waymark', 'skill-map.json');
   fs.writeFileSync(dept, `${fs.readFileSync(dept, 'utf8').trimEnd()}\n- [2026-12-01] a lesson of mine\n- Build: run it once at the end (2026-12-18)\n`);
@@ -101,13 +103,30 @@ test('reinstall: cleans what Waymark wrote and puts back by itself what the user
   const now = text('.claude', 'settings.json');
   assert.doesNotMatch(now, /retired-hook/); assert.match(now, /echo mine/); assert.match(now, /stop-hook\.mjs/);
   assert.match(text('.agents', 'skills', 'dept-qa', 'SKILL.md'), /a lesson of mine/); assert.equal(text('.agents', 'skills', 'dept-qa', 'mine.md'), 'mine');
-  assert.equal(fs.existsSync(at('.agents', 'skills', 'retired-skill')), false, 'a skill this version no longer has'); assert.ok(fs.existsSync(path.join(r.backup, 'skills', 'retired-skill', 'SKILL.md')));
+  assert.equal(fs.existsSync(at('.agents', 'skills', 'retired-skill')), false, 'a skill this version no longer has'); assert.doesNotMatch(text('.waymark', '.skills-signature.json'), /retired-skill/, 'nor in the list of skills seen'); assert.ok(fs.existsSync(path.join(r.backup, 'skills', 'retired-skill', 'SKILL.md')));
   assert.ok(fs.existsSync(at('.agents', 'skills', 'my-skill', 'SKILL.md')));
   assert.match(fs.readFileSync(path.join(proj, '.kiro', 'steering', 'waymark.md'), 'utf8'), /waymark:begin/); assert.ok(fs.existsSync(path.join(proj, '.kiro', 'hooks', 'waymark-stop.kiro.hook')));
   assert.match(fs.readFileSync(path.join(proj, '.git', 'info', 'exclude'), 'utf8'), /\/\.kiro\//); assert.equal(fs.existsSync(path.join(gone, '.kiro')), false);
   assert.match(text('.codex', 'hooks.json'), /stop-hook/); assert.doesNotMatch(fs.existsSync(at('.gemini', 'settings.json')) ? text('.gemini', 'settings.json') : '', /waymark/, 'an agent that did not have it is not given it');
   assert.ok(fs.existsSync(at('.waymark', 'skill-fit.json')) && text('.waymark', 'skill-fit.json').includes('"x"'), 'what the user hid stays hidden');
   fs.rmSync(at('.waymark', 'skill-fit.json')); fs.rmSync(at('.gemini'), { recursive: true }); fs.writeFileSync(claude, was);
+});
+
+test('update does it all: installing over another version cleans what that one left, in every agent, and keeps what is the user\'s; with named agents, only theirs is cleaned', async () => {
+  const claude = at('.claude', 'CLAUDE.md'), was = fs.readFileSync(claude, 'utf8'), settings = at('.claude', 'settings.json'), manifest = at('.agents', 'skills', 'waymark', 'MANIFEST.json'), version = at('.agents', 'skills', 'waymark', 'VERSION'), old = at('.agents', 'skills', 'retired-skill');
+  const older = () => { // as the version before left it: a hook and a skill this one no longer has
+    fs.writeFileSync(version, '2.0.1\n');
+    const s = JSON.parse(fs.readFileSync(settings, 'utf8')); s.hooks.Notification = [{ hooks: [{ type: 'command', command: 'node "/old/waymark/scripts/retired-hook.mjs"' }] }]; fs.writeFileSync(settings, JSON.stringify(s));
+    const m = JSON.parse(fs.readFileSync(manifest, 'utf8')); m.files['retired-skill/SKILL.md'] = 'x'; fs.writeFileSync(manifest, JSON.stringify(m)); fs.mkdirSync(old, { recursive: true }); fs.writeFileSync(path.join(old, 'SKILL.md'), 'old');
+  };
+  let clock = 300000; const go = async (o = {}) => { const steps = [], r = await S.install(await S.plan({ pick: o.pick }), { ...o, say: (s) => steps.push(s), now: new Date(Date.now() + (clock += 60000)) }); assert.deepEqual(r.failed, []); return steps; };
+  const codex = text('.codex', 'hooks.json'); older();
+  assert.ok((await go({ pick: ['claude'] })).includes('clean')); assert.doesNotMatch(text('.claude', 'settings.json'), /retired-hook/); assert.equal(text('.codex', 'hooks.json'), codex, 'an agent nobody named keeps its hooks');
+  older();
+  assert.ok((await go()).includes('clean'), 'what waymark update runs, from the new package');
+  assert.equal(fs.existsSync(old), false); assert.doesNotMatch(text('.claude', 'settings.json'), /retired-hook/); assert.match(text('.claude', 'settings.json'), /echo mine[^]*stop-hook\.mjs/); assert.match(text('.codex', 'hooks.json'), /stop-hook/);
+  assert.equal(fs.readFileSync(claude, 'utf8'), was); assert.match(text('.agents', 'skills', 'dept-qa', 'SKILL.md'), /a lesson of mine/); assert.ok(fs.existsSync(at('.agents', 'skills', 'my-skill', 'SKILL.md'))); assert.equal(text('.waymark', 'preferences.md'), 'my preferences');
+  assert.ok(!(await go()).includes('clean'), 'the same version over itself cleans nothing: that is waymark reinstall');
 });
 
 test('a framework that already governs an agent stops the install until the user says who leads', async () => {

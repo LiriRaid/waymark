@@ -406,3 +406,16 @@ test('16: the order an agent opened with the number of a correction joins the on
   assert.ok(o.text.includes('que la cantidad ausente sea 1'), o.text);
   assert.ok(o.text.includes('valor por defecto en `total`'), o.text);
 });
+
+test('2.0.26: each field of the order is a paragraph of its own, so a viewer never joins two in one line; the order reads the same, and one written before is put so', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-fields-')), id = '2026-12-30 · T5', joined = /^\*\*[^*\n]+:\*\*[^\n]*\n(?=\S)/m;
+  const { text, file } = writeOrder(dir, { id, level: 2, prompts: ['que el total aplique el 10 %'], texts: [PLAN], reply: CLOSE, result: 'hecho', by: 'claude · opus' });
+  assert.doesNotMatch(text, joined); assert.match(text, /\*\*Por:\*\* claude · opus\n\n\*\*Lo que se pide:\*\* /); assert.match(text, /\*\*Resultado:\*\* ✔ hecho\n\n\*\*Qué cambió:\*\* /); assert.doesNotMatch(text, /\n{3,}/);
+  const tight = text.replace(/\n{2,}(?=\*\*[^*\n]+:\*\*)/g, '\n'), a = readPlan(text, 5), b = readPlan(tight, 5);
+  assert.match(tight, joined); assert.deepEqual(a, b, 'the spaces change nothing of what is read');
+  fs.writeFileSync(file, tight); assert.equal(writeOrder(dir, { id, level: 2, prompts: [], texts: [], result: 'hecho' }).text, text);
+  const small = writeOrder(dir, { id: '2026-12-30 · T6', texts: ['# T6 · x\n**Objetivo:** que diga Pedidos\n- Qué se hace: cambiar el texto\n- Dónde: src/a.html\n- Listo cuando: se lee'] }).text;
+  assert.match(small, /\*\*Objetivo:\*\* que diga Pedidos\n\n- Qué se hace: cambiar el texto\n- Dónde: src\/a\.html\n- Listo cuando: se lee/);
+  for (const f of ['plan.template.md', 'instructions.md']) { const forms = [...fs.readFileSync(path.join(SCRIPTS, '..', 'templates', f), 'utf8').matchAll(/```\n(#[\s\S]*?)```/g)].map((m) => m[1]); assert.ok(forms.length, f); for (const x of forms) assert.doesNotMatch(x, joined, f); }
+  fs.rmSync(dir, { recursive: true, force: true });
+});

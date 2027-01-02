@@ -67,7 +67,7 @@ A software supply chain tracks how an artifact was built: its inputs, the steps 
 
 How good is it, in numbers: `node "<skills-dir>/waymark/scripts/waymark.mjs" scorecard` (from this repository's root) scores Waymark against 13 weighted criteria, from the provenance and tamper evidence of the chain to token cost, agnosticism, reuse of earlier evidence and tasks done as asked. Every check is a file, a pattern, a command's exit or a number measured from the records; what is not built scores 0 and names the plan point that adds it, and the total is never rounded up. The weights, checks and thresholds are locked by a hash in [`docs/adr/0028-scorecard.md`](docs/adr/0028-scorecard.md), so the target cannot move without a new decision record.
 
-Where it stands for the 2.0.25 build (2027-01-01, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 5.1, 8.9, 9.9, 11.1, 11.2, 13.1 and 13.6). The total is never rounded up.
+Where it stands for the 2.0.26 build (2027-01-02, measured on this repository before its first real tasks): **82 %**. Every red check is one that counts recent tasks and has none of this version yet (among them 5.1, 8.9, 9.9, 11.1, 11.2, 13.1 and 13.6); the 2.0.25 build measured 97.6 % with its first tasks. The total is never rounded up.
 
 What it is not: an SBOM or a dependency audit. A package a task adds is looked at once (`waymark deps`), and the rest is `dept-security`'s job; this chain covers the work the agent does on your code. Decisions: [`docs/adr/`](docs/adr).
 
@@ -156,7 +156,7 @@ It works the same on Windows, macOS and Linux, with Node 18 or newer ([what chan
 After that, from any terminal:
 
 ```bash
-waymark update       # the latest version, in every agent and in the global command
+waymark update       # the latest version, clean, in every agent and in the global command
 waymark doctor       # checks the install
 waymark uninstall    # takes it out; your memory stays
 waymark tasks        # and every other Waymark command
@@ -192,7 +192,7 @@ Run the same command over it: no need to uninstall first. It replaces the old sk
 | | Up to 2.0.22 | From 2.0.23 |
 |---|---|---|
 | Install | ask an agent to follow `INSTALL.md` | one command, for every agent at once |
-| Update | a reinstall made by the agent, step by step | `waymark update`; `waymark reinstall` cleans and leaves the same version anew |
+| Update | a reinstall made by the agent, step by step | `waymark update` cleans the old version and leaves the new one; `waymark reinstall` does the same with the one you have |
 | New version | a line for the agent, which could leave it out | shown to you in Claude Code and in the terminal; said by the agent in the others; from 2.0.25, again every two hours until you update |
 | A file with secrets, another repository, a push | an error, and the command was lost | a question with buttons in Claude Code and Antigravity: you accept and the same command goes on |
 | Decisions | a window before every change | the agent takes the one it recommends and tells you, `Decidí: X ← Y`; it asks only what is yours |
@@ -525,6 +525,8 @@ Every design decision is written down in [`docs/adr`](docs/adr), numbered; an ac
 - [0115 · A small task shows its test failing, and leaves its commands](docs/adr/0115-a-small-task-shows-its-test-failing-and-leaves-its-commands.md)
 - [0116 · The pasted image is seen before it is sent](docs/adr/0116-the-pasted-image-is-seen-before-it-is-sent.md)
 - [0117 · The same on Windows, macOS and Ubuntu](docs/adr/0117-the-same-on-windows-macos-and-ubuntu.md)
+- [0118 · No close is lost, and a mark is what the task did not do](docs/adr/0118-no-close-is-lost-and-a-mark-is-what-the-task-did-not-do.md)
+- [0119 · What is shown as pending is pending, and a task is named by what it did](docs/adr/0119-what-is-shown-as-pending-is-pending.md)
 <!-- adr-index:end -->
 
 ## Contributing back

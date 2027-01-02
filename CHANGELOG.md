@@ -14,6 +14,7 @@ What the first real tasks of 2.0.25 showed, put right. Each fix has a test that 
 - **"¿Por dónde voy?" shows only what is pending (ADR 0119).** An open task that only waited for its release leaves when a release holds it, and one that another task took up leaves for it; the next session says so in a line. Their records stay whole.
 - **Tasks are named by what they did (ADR 0119).** The lists show the title of the close instead of a long context, a task left open for several turns is one line, and the app's own notices are not recorded as questions of yours.
 - **`waymark update` does it all.** It gets the new version, cleans what the old one left (a skill or a hook the new one no longer has) and installs it in every agent, with the global command. `waymark reinstall` is now only for the version you already have, and with `--agents` it cleans only the agents you name.
+- **`waymark look --timeout` is the limit of the page.** It also counted the start of the browser, so on a busy machine a short limit ended before the page was opened.
 - **Plans and closes show one thing a line.** "Lo que se pide", "Objetivo", "Riesgo", "Resultado" and the rest were joined in one paragraph by the viewers of Markdown. Each is its own now; the plans already written read the same.
 - **Changes made from the terminal are seen on any line of the command,** and also when the same command writes Waymark's own memory.
 

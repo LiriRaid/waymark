@@ -210,7 +210,7 @@
   "waymark/scripts/lib/unversioned.mjs": "37cfd2f4676b36051964128a54e49b0f66bc219620472c86aa46002fa027c438",
   "waymark/scripts/lib/version.mjs": "7eef17cf5b118ad427b2aae4546bd78c4a91ae051730ef5b63ba7aac52d9b427",
   "waymark/scripts/lib/withdraw.mjs": "9e9ca0a9964884061325ef03f27f731ccd635f4daeff02826c27b927c8dbf6ed",
-  "waymark/scripts/look.mjs": "2ee75ec10d55b534283205f1dba2e79bd3c07903e081a0db2034534031a9a176",
+  "waymark/scripts/look.mjs": "4db9306095d156bd62da4b8bdb90b573796a4a611ba38a9cda9b670041d90a29",
   "waymark/scripts/manifest.mjs": "278fef2b95d24c04bf054289d5047c23d63fc5ac414dd61a6ddb54b7e09207a2",
   "waymark/scripts/matrix.mjs": "229cb4c064eae9091f46dc8a497ada3c13d833bee36d78b4e4550b533eb48ede",
   "waymark/scripts/mcp-fit.mjs": "c57032ae1e6f59888e23e973f444537c7630003f496d7835309d548c56b08dd6",

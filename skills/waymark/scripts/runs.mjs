@@ -6,7 +6,7 @@ import path from 'node:path';
 // Shell commands that change files in place (the decision gate treats them like edits). Redirects count unless they go
 // to /dev/null, $null, NUL or a temp/scratch folder.
 // Temp/scratch locations: a whole path segment, so project paths such as src/templates/ are not mistaken for temp.
-const TEMP = /(^|[\s"'=\\/])(tmp|temp|scratchpad)[\\/]|AppData[\\/]Local[\\/]Temp|\$\{?TMP|\$\{?TEMP|\$env:(?:TEMP|TMP)|%TEMP%|\$T\b|mktemp/i;
+const TEMP = /(^|[\s"'=\\/])(tmp|temp|scratchpad)[\\/]|\/var\/folders\/|AppData[\\/]Local[\\/]Temp|\$\{?TMP|\$\{?TEMP|\$env:(?:TEMP|TMP)|%TEMP%|\$T\b|mktemp/i;
 const MUTATING = /(?:^|[;&|(]\s*)(?:(?:do|then|else)\s+)?(?:git\s+(?:checkout\s+(?:\S+\s+)*--(?:\s|$)|(?:restore|reset\s+--hard|apply|rm|mv|clean)\b)|sed\s+(?:-\w+\s+)*-i|perl\s+(?:-\w+\s+)*-\w*i\w*(?:\s|$)|rm\s|mv\s|cp\s|tee\s|(?:del|erase|ren|rename|move|copy|xcopy|robocopy)\s|(?:Set|Add)-Content|Out-File|(?:Remove|Move|Copy|New|Rename)-Item)/i;
 // The command with the text inside quotes, heredoc bodies and PowerShell here-strings blanked (same length, so an index
 // in it is an index in the command): a ">" there is code or text, not a redirect (`node -e "…x=>{…}"`).
@@ -303,7 +303,7 @@ export const inCopy = (command, copies = []) => WORKTREE_ADD.test(command) || OW
 // or a plain path.
 // A scratch place for a folder: an absolute temp path, the system temp variables or the `$T` convention. A relative
 // `temp/` or a variable such as $TEMPLATE_DIR is the project's.
-const tempPlace = (p) => /^["']?\$T(?![\w])|^["']?\$\{?(?:env:)?(?:TEMP|TMP|TMPDIR)\}?(?![\w])|^%TEMP%|AppData[\\/]Local[\\/]Temp|^["']?(?:[A-Za-z]:)?[\\/](?:tmp|temp|var[\\/]folders)[\\/]|[\\/]scratchpad[\\/]/i.test(String(p).trim());
+const tempPlace = (p) => /^["']?\$T(?![\w])|^["']?\$\{?(?:env:)?(?:TEMP|TMP|TMPDIR)\}?(?![\w])|^%TEMP%|AppData[\\/]Local[\\/]Temp|^["']?(?:[A-Za-z]:|\/private)?[\\/](?:tmp|temp|var[\\/]folders)[\\/]|[\\/]scratchpad[\\/]/i.test(String(p).trim());
 const assigned = (command, name) => command.match(new RegExp(`(?:^|[\\s;&(])\\$?${name}\\s*=\\s*["']?([^"';&|\\n]+)`))?.[1];
 export function runPlace(command, run) {
   const cd = String(run.cd || '').replace(/^["']|["']$/g, '');

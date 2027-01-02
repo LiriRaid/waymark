@@ -106,8 +106,8 @@ export const note = (skillsDir) => ` In Gemini CLI: "invoke the skill <name>" = 
 
 // Chats of the sessions opened in cwd, newest first (~/.gemini/projects.json maps the folder to its project id).
 export function sessions(cwd) {
-  let id = null;
-  try { id = JSON.parse(fs.readFileSync(path.join(HOME(), 'projects.json'), 'utf8')).projects?.[String(cwd).toLowerCase()]; } catch {}
+  let id = null; // a folder is written in lower case on Windows, and as it is elsewhere
+  try { const all = JSON.parse(fs.readFileSync(path.join(HOME(), 'projects.json'), 'utf8')).projects; id = all?.[String(cwd)] || all?.[String(cwd).toLowerCase()]; } catch {}
   if (!id) return [];
   const dir = path.join(HOME(), 'tmp', id, 'chats');
   try {

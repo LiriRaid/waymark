@@ -210,12 +210,13 @@ export function registered() {
 }
 
 // The Node that registered the hooks, written to ~/.waymark/node, is the one hook-run.cjs hands a hook to when the active Node
-// is too old. The real path, not the version manager's link, which moves with `nvm use`. → the path, or null (too old to pin).
+// is too old. The real path, not the version manager's link, which moves with `nvm use`; Homebrew's is its link in `opt`, because an upgrade deletes the
+// folder of the version. → the path, or null (too old to pin).
 export const MIN_NODE = 18; // hook-run.cjs holds the same number (it is plain CommonJS and cannot import this)
 export function pinNode(exec = process.execPath) {
   if (Number(process.versions.node.split('.')[0]) < MIN_NODE) return null;
   try {
-    const real = fs.realpathSync(exec).replace(/\\/g, '/');
+    const real = fs.realpathSync(exec).replace(/\\/g, '/').replace(/\/Cellar\/([^/]+)\/[^/]+\/(?=bin\/)/, '/opt/$1/');
     const home = process.env.WAYMARK_HOME || path.join(os.homedir(), '.waymark');
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'node'), real);

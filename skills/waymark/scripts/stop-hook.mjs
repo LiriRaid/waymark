@@ -208,6 +208,7 @@ const commitRepos = (tools, cwd) => new Set(gitRuns(tools, cwd, 'commit').map((r
 const gitRoot = (dir) => topOf(dir); // asked once per folder in a run (lib/git.mjs)
 // one folder however it is spelled: git's long name, an 8.3 short name or a link (lib/paths real)
 const sameDir = (a, b) => norm(real(a)) === norm(real(b));
+const inside = (f, dir) => [(p) => p, real].some((as) => norm(as(f)).startsWith(`${norm(as(dir)).replace(/\/$/, '')}/`));
 
 // The other repos the task committed in with its ID (its tool calls' `cd <repo> && git commit`, `git -C <repo> commit`).
 // → [{ root, commits }] (commits newest first), the session's repo left out.
@@ -653,7 +654,7 @@ function observeTurn(S) {
   const taskLeft = turnLeft.length ? unreviewed(ctx.taskTools || [], codeTask) : [];
   const reviewLeft = turnLeft.filter((f) => taskLeft.includes(f));
   // "build | none" holds for the project that declares it: code changed in another repo still needs its build
-  const noBuild = !!ctx.noBuild && (!ctx.root || code.every((f) => norm(f).startsWith(norm(ctx.root).replace(/\/$/, '') + '/')));
+  const noBuild = !!ctx.noBuild && (!ctx.root || code.every((f) => inside(f, ctx.root)));
   // The choice window waiting for the user is the user's time, not the agent's (a question left open overnight would
   // make a 2-minute turn read hours): kept apart as userWait, out of minutes and the slowest step.
   const ASK = (t) => t.name === 'AskUserQuestion';

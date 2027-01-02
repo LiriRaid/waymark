@@ -79,6 +79,11 @@ Faster releases, a routine that closes in ✔, plans and closes that are read at
 - A project whose manifest has no build was asked for one.
 - A department's procedures reached the model cut to 2 KB when what the hook handed over passed 10,000 characters (68 of 371 deliveries on one machine), and counted as read. They fit now, and the sections left out are named with their lines.
 - The list written under "Qué cambió" did not reach the work order, a subtask closed as `- ✔ T1.1 · title` kept a loose dot, and an `Evidencia:` in one line after the tasks was read as missing.
+- On a Mac, an upgrade of Homebrew's Node left the hooks without the one they had kept, and the Node, Python, Java, PHP, Ruby or Go an old project needs was not found when Homebrew or python.org had installed it (ADR 0117).
+- On macOS and Linux, a signing key with a passphrase made `ssh-keygen` ask for it in your terminal at each close, and hold the keyboard for ten seconds (ADR 0117).
+- On Ubuntu, `waymark look` never started the Chromium of the system, which is a snap and cannot see `/tmp` (ADR 0117).
+- On a Mac, a file written in `/private/tmp` or `/var/folders` counted as a change of the project (ADR 0117).
+- On macOS and Linux, the sessions of Gemini CLI were not found in a folder with capital letters.
 
 ## 2.0.24 — One department that judges, testigos that see the work done, and eyes for everyone
 The tasks of 2.0.22's real use were judged again from their transcripts: most of the unfinished marks of the suite, the build and the evidence were the hook's own mistakes. This release fixes them, puts every review in one place, and lets the eyes work without ego. Design/UI and the machine learning moved to 2.0.25.

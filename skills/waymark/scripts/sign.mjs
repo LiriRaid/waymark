@@ -67,6 +67,8 @@ export function recordsKey({ make = true } = {}) {
 export const home = (p) => (String(p).startsWith('~/') ? path.join(os.homedir(), String(p).slice(2)) : p);
 
 // ---- signing ----
+// With no terminal of its own to ask in: on macOS and Linux ssh-keygen opens the user's (/dev/tty) for the passphrase, whatever its stdin is.
+const OWN_SESSION = process.platform === 'win32' ? {} : { detached: true };
 // → { ok: true, sig } | { ok: false, state: 'nokey' | 'locked' | 'error', error }
 // interactive: the user is at a terminal, so ssh-keygen may ask for the passphrase; the hook is never interactive.
 export function signData(data, ns, keyFile, { interactive = false } = {}) {
@@ -76,7 +78,7 @@ export function signData(data, ns, keyFile, { interactive = false } = {}) {
   const args = ['-Y', 'sign', '-f', file, '-n', ns, ...(file.endsWith('.pub') ? ['-U'] : [])];
   const r = interactive
     ? keygen(args, { input: data, timeout: 120000, stdio: ['pipe', 'pipe', 'inherit'] })
-    : keygen(args, { input: data, env: { ...process.env, SSH_ASKPASS_REQUIRE: 'never', DISPLAY: '' } });
+    : keygen(args, { input: data, ...OWN_SESSION, env: { ...process.env, SSH_ASKPASS_REQUIRE: 'never', DISPLAY: '' } });
   if (r.status === 0 && String(r.stdout).includes('BEGIN SSH SIGNATURE')) return { ok: true, sig: r.stdout };
   const why = `${r.stderr || ''} ${r.error?.message || ''}`;
   return { ok: false, state: /passphrase|incorrect|decrypt|agent|communication/i.test(why) || r.error?.code === 'ETIMEDOUT' ? 'locked' : 'error', error: why.trim().slice(0, 200) };

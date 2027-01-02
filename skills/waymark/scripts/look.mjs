@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { whereTo } from './eyes.mjs';
-import { chromiumPath } from './lib/chromium.mjs';
+import { chromiumPath, profileBase } from './lib/chromium.mjs';
 
 export function parseLook(args) {
   const o = { url: null, select: [], click: null, width: 1280, height: 800, shot: null, timeout: 30000 };
@@ -74,7 +74,7 @@ export async function removeProfile(dir, limit = 60000) {
 
 // → { url, elements, clicked, errors, shot }
 export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {}) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-look-'));
+  const profile = fs.mkdtempSync(path.join(profileBase(chrome), 'wm-look-'));
   const child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore', windowsHide: true, env: { ...process.env, TEMP: profile, TMP: profile } }); // what it downloads to the temp folder of Windows goes with the profile
   const until = Date.now() + timeout;
   let page = null;

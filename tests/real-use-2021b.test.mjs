@@ -148,7 +148,7 @@ test("6: a hook of the IDE carries no JSON: the prompt comes from USER_PROMPT an
   ev('stop-hook.mjs', 'Stop', {});
   const journals = path.join(home, 'kiro');
   const rows = fs.readdirSync(journals).flatMap((f) => fs.readFileSync(path.join(journals, f), 'utf8').split('\n').filter(Boolean).map((l) => ({ f, ...JSON.parse(l) })));
-  const prompt = rows.find((r) => r.event === 'prompt' && /typo en README/.test(r.prompt)), stop = rows.find((r) => r.event === 'stop' && String(r.cwd).toLowerCase() === path.resolve(dir).toLowerCase());
+  const prompt = rows.find((r) => r.event === 'prompt' && /typo en README/.test(r.prompt)), stop = rows.find((r) => r.event === 'stop' && path.basename(r.cwd) === path.basename(dir));
   assert.ok(prompt, 'the prompt is journaled from the environment: ' + JSON.stringify(rows));
   assert.ok(stop, 'the Stop is journaled');
   assert.equal(prompt.f, stop.f, 'one session for both');

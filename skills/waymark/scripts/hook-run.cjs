@@ -6,7 +6,7 @@
 // can start it, and it does one thing: run the hook with a Node that can run it.
 //   - the active Node is new enough → the hook runs in this process (no second process per call);
 //   - else the first of: WAYMARK_NODE, the Node pinned by install-hooks (~/.waymark/node), the newest nvm version ≥ MIN
-//     (nvm for Windows, nvm for Unix) runs it, with the same stdin, stdout and exit code;
+//     (nvm for Windows, nvm for Unix), or Homebrew's runs it, with the same stdin, stdout and exit code;
 //   - else it says so in a message the agent shows, and exits 0: the hook did not run, and the user is told.
 'use strict';
 var fs = require('fs');
@@ -59,6 +59,11 @@ function findNode() {
       var file = path.join(roots[j][0], names[k], roots[j][1], exe);
       if (isFile(file)) return file;
     }
+  }
+  var brews = [process.env.HOMEBREW_PREFIX, '/opt/homebrew', '/usr/local', '/home/linuxbrew/.linuxbrew'];
+  for (var b = 0; b < brews.length; b++) {
+    var own = brews[b] && path.join(brews[b], 'bin', exe);
+    if (own && isFile(own) && major(versionOf(own)) >= MIN) return own;
   }
   return null;
 }

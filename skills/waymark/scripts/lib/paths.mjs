@@ -50,15 +50,17 @@ const realOf = (p) => (path.isAbsolute(String(p)) ? norm(real(p)) : norm(p));
 // never a change of the project: denying its write sent the agent to a heredoc, and counting it made a turn of only ego calls a task. A repository whose name merely
 // starts with ego (ego-web) is a project and stays one.
 const EGO_SCRIPT = /(?:^|\/)\.?ego(?:-(?:scripts?|rounds?|tmp))?\/(?:[^/]+\/)*[^/]+\.(?:mjs|cjs|js)$/;
+// macOS's: /tmp is a link to /private/tmp, and each user's own is /var/folders/<x>/<y>/T, a link to /private/var/folders.
+const MAC_TEMP = /^(?:\/private\/tmp|(?:\/private)?\/var\/folders)\//;
 export const exemptPath = (file, root = '') => {
   const f = norm(file), F = realOf(file), home = norm(os.homedir()), tmp = norm(os.tmpdir()), TMP = tmpReal();
   if (EGO_SCRIPT.test(f) && !(root && (f.startsWith(`${norm(root)}/`) || F.startsWith(`${realOf(root)}/`)))) return true;
   // a directory entry (git lists an untracked folder alone) is matched like the files in it
   if ([`${f}/`, `${F}/`].some((d) => d.startsWith(`${home}/.waymark/`) || d.includes('/.waymark/') || d.includes('/.claude/projects/'))) return true;
-  const scratch = (x) => x.includes('/appdata/local/temp/') || x.startsWith('/tmp/') || (tmp && x.startsWith(`${tmp}/`)) || (TMP && x.startsWith(`${TMP}/`)) || x.includes('/scratchpad/');
+  const scratch = (x) => x.includes('/appdata/local/temp/') || MAC_TEMP.test(x) || x.startsWith('/tmp/') || (tmp && x.startsWith(`${tmp}/`)) || (TMP && x.startsWith(`${TMP}/`)) || x.includes('/scratchpad/');
   if (!scratch(f) && !scratch(F)) return false;
   if (!root) return true;
-  const r = norm(root), R = realOf(root), isTmp = (x) => x === tmp || x === TMP || x === '/tmp';
+  const r = norm(root), R = realOf(root), isTmp = (x) => x === tmp || x === TMP || /^(?:\/private)?\/tmp$/.test(x);
   return !(!isTmp(r) && !isTmp(R) && (f.startsWith(`${r}/`) || F.startsWith(`${R}/`)));
 };
 

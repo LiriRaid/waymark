@@ -185,6 +185,7 @@ export async function reinstall({ say = () => {}, now = new Date(), pick = null 
   say('clean', true);
   const r = await apply(p, { say, now });
   for (const n of retired) { fs.cpSync(path.join(dest, n), path.join(r.backup, 'skills', n), { recursive: true }); fs.rmSync(path.join(dest, n), { recursive: true, force: true }); say(`retired skill: ${n}`, true); }
+  if (retired.length) run(dest, 'sync.mjs'); // the registry and the list of skills seen, without them
   for (const root of kiro) try { K.applyWorkspace(K.planWorkspace(root, { scripts })); say(`Kiro: ${path.basename(root)}`, true); } catch (e) { say(`Kiro: ${root}`, false); r.failed.push({ step: `Kiro: ${root}`, out: e.message }); }
   return { ...r, ok: !r.failed.length };
 }

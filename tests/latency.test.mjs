@@ -217,3 +217,20 @@ test('latency: runs from before the installed copy was made are another version\
     assert.match(W.latencyLine(now, installed), /Stop p95 5\.0 s > 2\.3 s \(20 runs\)/, 'a slow install is still named');
   } finally { delete process.env.WAYMARK_HOME; }
 });
+
+// ---- 2.0.26 point 1: what check itself runs to see whether a hook answers is no use of the hook ----
+test('latency: a hook run by check to see whether it answers writes no line, and the ones an older version left do not hide a slow hook', async () => {
+  const p = project('probe');
+  const W = await import(`file://${SCRIPTS}/waymark.mjs`), I = await import(`file://${SCRIPTS}/install-hooks.mjs`);
+  const list = [{ agent: 'claude', commands: ['stop-hook.mjs', 'session-hook.mjs', 'rule0-hook.mjs', 'tool-hook.mjs', 'output-hook.mjs'].map((h) => I.hookCommand(SCRIPTS, h)) }];
+  const now = Date.now(), at = new Date(now - 60000).toISOString(), file = path.join(p.home, 'latency.log');
+  process.env.WAYMARK_HOME = p.home;
+  try {
+    assert.equal(await W.hooksHealthy(list), '', 'they all answer'); assert.equal(W.hooksHealth(list), '');
+    assert.ok(!fs.existsSync(file), fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+    const rows = [...Array(12).fill(`${at}\tstop-hook\t7000\tapp:abcd1234:900`), ...Array(300).fill(`${at}\tstop-hook\t150\t::0`), ...Array(12).fill(`${at}\toutput-hook\t900\tapp:abcd1234:900`), ...Array(300).fill(`${at}\toutput-hook\t50`)];
+    fs.writeFileSync(file, rows.join('\n') + '\n');
+    assert.match(W.latencyLine(now, 0), /Stop p95 7\.0 s > 2\.3 s \(12 runs\)/);
+    assert.match(W.latencyLine(now, 0), /PostToolUse p95 0\.9 s > 0\.3 s \(12 runs\)/);
+  } finally { delete process.env.WAYMARK_HOME; }
+});

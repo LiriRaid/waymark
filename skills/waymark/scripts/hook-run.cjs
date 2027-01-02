@@ -119,7 +119,7 @@ if (!script) {
   tell('Waymark: hook-run.cjs was started with no hook script to run.');
   process.exit(0);
 } else if (major(active) >= MIN) {
-  process.on('exit', function () { logSlow(); logLatency(); });
+  process.on('exit', function () { if (!process.env.WAYMARK_PROBE) { logSlow(); logLatency(); } }); // a probe of `waymark.mjs check` is no use of the hook
   watch();
   process.argv.splice(1, 1); // the hook sees itself as the script: [node, <hook>, ...args], as when it is started directly
   import(url.pathToFileURL(path.resolve(script)).href).catch(function (e) {
@@ -134,7 +134,7 @@ if (!script) {
       ' did not run: this task is not recorded and its Cierre is not checked. Switch to a newer Node (nvm use <version>), or set WAYMARK_NODE to a node executable, or run install-hooks with a newer Node to pin one.');
     process.exit(0);
   }
-  process.on('exit', logLatency);
+  if (!process.env.WAYMARK_PROBE) process.on('exit', logLatency);
   var r = cp.spawnSync(other, [path.resolve(script)].concat(rest), { stdio: 'inherit' });
   if (r.error) {
     tell('Waymark: ' + name + ' could not run with ' + other + ' (' + r.error.message + ').');

@@ -8,6 +8,8 @@ What the real use of 2.0.25 showed, put right.
 **Fixes**
 - **No close is lost (ADR 0118).** A task whose first line came between backticks, in bold or as a quote left no record when it had changed no file of the project, and the next one got its number. It is read now, a close with its number is always a task, and one that is not recorded is told to you.
 - **A ⚠ only for what the task did not do (ADR 0118).** When a script changed the files out of the hook's sight, the task closed with "the department was not loaded" though it was. That mark is gone, and a real one says which of the two is missing: the department, or its procedures.
+- **`waymark doctor` measures your hooks only with your own use.** Each time it ran it wrote its own quick tests beside the real runs, and they hid the slow ones. It writes them no more, and passes over the ones already there.
+- **`waymark doctor` asks for `waymark sync` only when a skill came or went.** It asked right after an install, in every project.
 - **Changes made from the terminal are seen on any line of the command,** and also when the same command writes Waymark's own memory.
 
 ## 2.0.25 — A work order per task, a routine that closes in ✔, and the same on Windows, macOS and Ubuntu

@@ -72,6 +72,7 @@ import { waymarkHome as HOME, norm } from './lib/paths.mjs';
 import { makeCopy, removeCopy, orphans, cleanOrphans, copyRoot } from './copy.mjs';
 import { eyesLine, egoOffPath } from './eyes.mjs';
 import { read, readJson } from './lib/fs.mjs';
+import { skillNames, skillsChanged } from './lib/skills-seen.mjs';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 const script = (name) => path.join(SCRIPTS, name).replace(/\\/g, '/');
@@ -83,7 +84,7 @@ const section = (text, title) => {
 const RESUME_TOKENS = 150000, CACHE_MINUTES = 60; // above this context, a resume after the prompt cache expired re-writes it all
 export const COMMANDS = { sync: 'sync.mjs', 'mcp-fit': 'mcp-fit.mjs', 'skill-fit': 'skill-fit.mjs', migrate: 'migrate-memory.mjs', connect: 'connect-agents.mjs', 'install-hooks': 'install-hooks.mjs', testigos: 'testigos.mjs', size: 'size.mjs', learned: 'learned.mjs', cost: 'cost.mjs', report: 'report.mjs', share: 'share.mjs', issues: 'issues.mjs', trace: 'trace.mjs', recall: 'recall.mjs', deps: 'deps.mjs', precedent: 'precedent.mjs', recipes: 'recipes.mjs', sign: 'sign.mjs', scorecard: 'scorecard.mjs', 'stack-new': 'stack-new.mjs', 'adapter-new': 'adapter-new.mjs', convention: 'convention.mjs', uninstall: 'uninstall.mjs' };
 
-export { newer };
+export { newer, skillNames };
 
 export async function update() {
   const repo = process.env.WAYMARK_REPO || 'LiriRaid/waymark';
@@ -95,18 +96,10 @@ export async function update() {
   return '';
 }
 
-// Skill folders sync.mjs indexes: Waymark's own, other agents', the project's.
-export function skillNames(cwd) {
-  const roots = [path.resolve(SCRIPTS, '..', '..'), ...['.claude', '.agents', '.codex', '.cursor', '.gemini', '.config/opencode'].map((d) => path.join(os.homedir(), ...d.split('/'), 'skills')),
-    ...['.claude', '.agents', '.codex', '.cursor', '.gemini', '.opencode'].map((d) => path.join(cwd, d, 'skills'))];
-  return [...new Set(roots)].flatMap((r) => { try { return fs.readdirSync(r).filter((n) => !/^[._]/.test(n) && fs.existsSync(path.join(r, n, 'SKILL.md'))).map((n) => `${norm(r)}/${n}`); } catch { return []; } }).sort();
-}
-const sigFile = () => path.join(HOME(), '.skills-signature.json');
-
 function skills(cwd) {
-  const names = skillNames(cwd), before = readJson(sigFile())?.[norm(cwd)];
-  if (!before) return `skills: never indexed from this folder. Run node "${script('waymark.mjs')}" sync (refreshes skill-registry.md; third-party skills listed there with their path).`;
-  const added = names.filter((n) => !before.includes(n)), removed = before.filter((n) => !names.includes(n));
+  const diff = skillsChanged(cwd);
+  if (!diff) return `skills: never indexed from this folder. Run node "${script('waymark.mjs')}" sync (refreshes skill-registry.md; third-party skills listed there with their path).`;
+  const { added, removed } = diff;
   if (!added.length && !removed.length) return '';
   const short = (l) => l.map((n) => n.split('/').pop()).join(', ');
   return `skills: changed since the last sync (${[added.length && '+' + short(added), removed.length && '-' + short(removed)].filter(Boolean).join(' · ')}). Run node "${script('waymark.mjs')}" sync.`;
@@ -174,17 +167,17 @@ function learnedLayer(cwd) {
 // the launcher and the hook script it runs are both quoted paths: everything after `node` is the argument list
 const probeArgs = (c) => [...c.replace(/^\s*node\s+/, '').matchAll(/"([^"]*)"|(\S+)/g)].map((t) => t[1] ?? t[2]);
 const probesOf = (list) => list.flatMap(({ agent, commands }) => commands.filter((c) => /^\s*node\s/.test(c)).map((c) => ({ agent, args: probeArgs(c) })));
-const PROBE = { input: '{"waymark_probe":true}', ok: '"waymark_probe":"ok"' };
+const PROBE = { input: '{"waymark_probe":true}', ok: '"waymark_probe":"ok"', env: () => ({ ...process.env, WAYMARK_PROBE: '1' }) }; // the variable keeps the run out of latency.log: it is no use of the hook
 const deadLine = (dead) => (dead.length ? `hooks: not answering: ${[...new Set(dead.map(({ agent, args }) => `${agent} ${path.basename(args.find((t) => /-hook\.mjs$/.test(t)) || args[0])}`))].join(', ')} — tasks there are not recorded. Re-register them: node "${script('install-hooks.mjs')}" --agent <agent> (plan), then --apply.` : '');
 export function hooksHealth(list = registered()) {
-  return deadLine(probesOf(list).filter(({ args }) => !String(spawnSync(process.execPath, args, { input: PROBE.input, cwd: os.tmpdir(), encoding: 'utf8', timeout: 50000 }).stdout || '').includes(PROBE.ok)));
+  return deadLine(probesOf(list).filter(({ args }) => !String(spawnSync(process.execPath, args, { input: PROBE.input, env: PROBE.env(), cwd: os.tmpdir(), encoding: 'utf8', timeout: 50000 }).stdout || '').includes(PROBE.ok)));
 }
 // The same, four hooks at a time: a machine with several agents has more than a dozen.
 export async function hooksHealthy(list = registered()) {
   const all = probesOf(list), dead = [];
   const one = (p) => new Promise((resolve) => {
     let out = '';
-    const c = spawn(process.execPath, p.args, { cwd: os.tmpdir(), timeout: 50000, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const c = spawn(process.execPath, p.args, { env: PROBE.env(), cwd: os.tmpdir(), timeout: 50000, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     c.on('error', () => resolve(false)); c.stdin.on('error', () => {}); c.stdout.on('data', (d) => { out += d; });
     c.on('close', () => resolve(out.includes(PROBE.ok)));
     c.stdin.end(PROBE.input);
@@ -435,6 +428,7 @@ const installedSince = () => { try { return fs.statSync(path.join(SCRIPTS, '..',
 export function latencyLine(now = Date.now(), since = installedSince()) {
   let rows = [];
   try { rows = fs.readFileSync(path.join(HOME(), 'latency.log'), 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t')); } catch { return ''; }
+  rows = rows.filter(([, hook, , tag]) => tag !== '::0' && !(hook === 'output-hook' && !tag)); // the probes that check left there before 2.0.26: no project, no session
   // where the runs over 5 s spent their time (slow.log, hook-run.cjs): the piece that comes first in most of them
   const why = (hook) => {
     const first = {};
@@ -716,11 +710,6 @@ A clean copy of ${rest[0] || 'HEAD'} (a short folder Waymark owns).${r.install ?
     }
   } else if (COMMANDS[sub]) {
     const r = spawnSync(process.execPath, [path.join(SCRIPTS, COMMANDS[sub]), ...rest], { stdio: 'inherit' });
-    if (sub === 'sync' && r.status === 0 && !rest.includes('--dry-run')) { // remember the skills seen from this folder
-      const all = readJson(sigFile()) || {};
-      fs.mkdirSync(HOME(), { recursive: true });
-      fs.writeFileSync(sigFile(), JSON.stringify({ ...all, [norm(process.cwd())]: skillNames(process.cwd()) }));
-    }
     process.exitCode = r.status ?? 1;
   } else {
     console.log(`Usage: ${W} [check | doctor [--full] | tasks [<task ID>] | verify [--install] [--require-signature | --require-signed] [--remote [<remote>]] [--manifest <file>] [--attestation <file>] [<task ID>] | attest <task ID> [--out <file>] | notes push [--always|--never] | notes setup [<remote>] | tidy | done <task ID…> | forget <task ID> --reason "…" [--apply] | pack <file…> | review <file…> | look <http://localhost:…> --select "<css>" | memory [<section>] | incidents | localize [--apply] | orders [share "<task ID>" [--write] | share yes|no] | prepare [--no-run] [--again] | affected [<file>…] | gates [--apply] | copy [<ref>] [--remove <path> | --clean [--apply]] |${Object.keys(COMMANDS).join(' | ')}] [args]`);

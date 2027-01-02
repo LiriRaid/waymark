@@ -48,6 +48,8 @@ test('install: the skills, the hooks and the rules of every agent; what was the 
   assert.match(text('.codex', 'AGENTS.md'), /waymark:begin/);
   assert.match(text('.codex', 'hooks.json'), /--agent codex/);
   assert.ok(fs.existsSync(at('.waymark', 'preferences.md')));
+  const seen = () => JSON.parse(text('.waymark', '.skills-signature.json'))['*'].map((n) => n.split('/').pop());
+  assert.ok(seen().includes('judgement'), 'the install leaves the list of skills seen, so nobody is told to sync');
   // the user's own marks on the installed skills
   const dept = at('.agents', 'skills', 'dept-qa', 'SKILL.md'), map = at('.agents', 'skills', 'waymark', 'skill-map.json');
   fs.writeFileSync(dept, `${fs.readFileSync(dept, 'utf8').trimEnd()}\n- [2026-12-01] a lesson of mine\n- Build: run it once at the end (2026-12-18)\n`);
@@ -101,7 +103,7 @@ test('reinstall: cleans what Waymark wrote and puts back by itself what the user
   const now = text('.claude', 'settings.json');
   assert.doesNotMatch(now, /retired-hook/); assert.match(now, /echo mine/); assert.match(now, /stop-hook\.mjs/);
   assert.match(text('.agents', 'skills', 'dept-qa', 'SKILL.md'), /a lesson of mine/); assert.equal(text('.agents', 'skills', 'dept-qa', 'mine.md'), 'mine');
-  assert.equal(fs.existsSync(at('.agents', 'skills', 'retired-skill')), false, 'a skill this version no longer has'); assert.ok(fs.existsSync(path.join(r.backup, 'skills', 'retired-skill', 'SKILL.md')));
+  assert.equal(fs.existsSync(at('.agents', 'skills', 'retired-skill')), false, 'a skill this version no longer has'); assert.doesNotMatch(text('.waymark', '.skills-signature.json'), /retired-skill/, 'nor in the list of skills seen'); assert.ok(fs.existsSync(path.join(r.backup, 'skills', 'retired-skill', 'SKILL.md')));
   assert.ok(fs.existsSync(at('.agents', 'skills', 'my-skill', 'SKILL.md')));
   assert.match(fs.readFileSync(path.join(proj, '.kiro', 'steering', 'waymark.md'), 'utf8'), /waymark:begin/); assert.ok(fs.existsSync(path.join(proj, '.kiro', 'hooks', 'waymark-stop.kiro.hook')));
   assert.match(fs.readFileSync(path.join(proj, '.git', 'info', 'exclude'), 'utf8'), /\/\.kiro\//); assert.equal(fs.existsSync(path.join(gone, '.kiro')), false);

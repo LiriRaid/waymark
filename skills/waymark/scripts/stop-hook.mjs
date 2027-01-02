@@ -26,7 +26,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, topOf, addedPaths } from './lib/git.mjs';
-import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, imagesIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState } from './transcript.mjs';
+import { CIERRE, sessionStart, unclosedDeferral, taskNotifications, taskLevel, contextSpan, externalStop, modelsOf, pendingBackground, subagentUsage, withSubagents, currentTurn, routedLevel, ownerCall, routedDept, inheritedRoute, openTaskRoute, caminoSaid, decidedIn, readTurns, isPrompt, closingQuestions, promptText, asksIn, imagesIn, sessionTools, readSomething, turnUsage, turnLinks, costByCall, sessionState, plainRoute } from './transcript.mjs';
+import { forCommit } from './lib/unversioned.mjs';
+import { appNotice } from './provenance/title.mjs';
 import { estimate, appendPair } from './calibrate.mjs';
 import { takePrecedent, keepPrecedent, usedOf } from './precedent.mjs';
 import { measure, clearStart, recordSpend, watched } from './statusline.mjs';
@@ -1049,13 +1051,18 @@ export const taskOpen = (reply) => CIERRE.test(String(reply || '')) && (/^\s*(?:
 function procedureWitness(S) {
   const { ctx, dept, observed, procRe, routed } = S;
   const procedure = [];
+  let unhanded = false;
   if (routed === 'Q') procedure.push('routed as a question (Q) but changed project files');
   if (!dept.declared) procedure.push('no owner department was invoked: invoke the owner dept-* skill (its SKILL.md) first');
   else if (!dept.invoked.includes(dept.declared)) procedure.push(`${dept.declared} owns the open task but was never invoked`);
-  else if (!observed.procedure.read.some((p) => procRe.test(p))) procedure.push(`${dept.declared}/procedures.md never read (a search with no match does not count)`);
+  else if (!observed.procedure.read.some((p) => procRe.test(p))) {
+    // no call of the task was a change the pre-tool hook could see (a script wrote the files): it handed nothing, and that is the hook's, not the task's
+    unhanded = !procedure.length && S.changed.length > 0 && !S.agentFiles.size;
+    if (!unhanded) procedure.push(`${dept.declared}/procedures.md never read (a search with no match does not count)`);
+  }
   // a Node repo's clean copy installs its own modules from the store (copyInstall, stack.mjs), never through a link
   const copyStep = ctx.copyInstall ? ` → in the copy: ${ctx.copyInstall}, with CI=true in its environment (from the store, no network, no prompt; never a junction to the repo's node_modules: the package manager can purge it through the link)` : '';
-  return { procedure, copyStep };
+  return { procedure, copyStep, unhanded };
 }
 
 // The parent task's number, from the Cierre's heading or the ID the hook handed.
@@ -1217,7 +1224,7 @@ function composeSteps(S) {
     // a task that changed no project file (a push, a commit, an install the user asked for): the user's order is the
     // decision, so the choice window does not apply, and with no first edit there is no pack to hand over (docs/adr/0017);
     // the pre-tool gate still stops file changes first
-    const ordered = (s.id === 'decision' || s.id === 'memory' || s.id === 'procedure') && !changed.length && !(s.id === 'decision' && outsideL2); // nothing was changed: the procedure guides no change, so none is owed (a task with no file never got one handed)
+    const ordered = (s.id === 'decision' || s.id === 'memory' || s.id === 'procedure') && !changed.length && !(s.id === 'decision' && outsideL2) || (s.id === 'procedure' && S.unhanded); // nothing was changed: the procedure guides no change, so none is owed (a task with no file never got one handed)
     const applies = s.levels.includes(level) && (!s.when || when[s.when]) && !lacked && !ordered;
     const why = applies ? fails[s.id] || [] : [];
     return { id: s.id, label: s.label, enforce: s.enforce, owed: !!s.owed, applies, pass: applies ? !why.length : null, why, baseWhy: why.length, ...(applies && !why.length && excepted[s.id] ? { exception: excepted[s.id] } : {}), ...(applies && !why.length && leftOut(s.id) ? { omitted: true } : {}), ...(lacked ? { na: ctx.agent || 'agent' } : {}) };
@@ -1238,11 +1245,13 @@ function composeSteps(S) {
     if (!blind.every((r) => r.fixed)) { docsStep.pass = false; docsStep.unfinished = true; docsStep.why = [...docsStep.why, ...why]; } // ADR 0074: ✔ when the task got it passing, ⚠ when it ended without passing, never ✘
   }
   if (changed.length && !observed.memory.searched) findings.push('the hook handed no project memory for this change: it named no file the hook could find (recorded, not the task\'s)');
+  if (S.unhanded) findings.push(`the hook handed no ${dept.declared}/procedures.md: a script changed the files out of its sight (recorded, not the task's)`);
   const launched = (S.turn?.tools || []).filter((t) => t.name === 'Agent' || t.name === 'Task');
   const judged = [...(S.turn?.tools || []), ...(ctx.stretchTools || [])].some((t) => t.name === 'Skill' && /(?:^|:)judgement$/.test(String(t.input?.skill || ''))); // the skill that asks for its two agents is their permission (docs/adr/0081)
   if (launched.length && !ctx.subagents && !judged) findings.push(`a sub-agent was launched (${launched.length}) and the user wrote no "Subagents: yes" line (memory.md Conventions or preferences.md): the model works alone by default (recorded, not blocked)`);
-  if (changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !ctx.commits?.length && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
-  const loose = changed.length && !taskOpen(reply) && !ctx.commits?.length ? outsideCommits(changed, commitsSuggested(reply)) : [];
+  const due = changed.length && CIERRE.test(String(reply || '')) && !taskOpen(reply) && !ctx.commits?.length ? (ctx.forCommit ? ctx.forCommit(changed, S.full) : changed) : []; // what the user keeps out of git is not asked for
+  if (due.length && !commitsSuggested(reply).length) findings.push('no commits suggested in the Cierre (a "Commits sugeridos:" list): list the commits the finished functions call for, each with its files and message, and ask the user which to make (recorded, not blocked)');
+  const loose = outsideCommits(due, commitsSuggested(reply));
   if (loose.length) findings.push(`${loose.length} changed file(s) in no suggested commit (${loose.slice(0, 5).map((f) => path.basename(f)).join(', ')}): add them to the commit of their function, or give them their own (recorded, not blocked)`);
   for (const c of bangShell(reply, ctx.shell)) findings.push(`a command handed with "!" is written for the other shell (this session's is ${ctx.shell}): "${c}"`);
   if (observed.eyes?.offHost) findings.push(`an eyes call opened a page that is not local nor the design link the user wrote (${observed.eyes.offHost}): it does not count as the look of the change`);
@@ -1338,7 +1347,7 @@ function judgedPlan(S) {
   const found = judgementOf({ tools, texts, reply, subtasks: subtasksOf(texts.join('\n'), taskNumber(S)).length, isCode, sees: SEES_AGENTS.has(ctx.agent), planText });
   // the plan itself, for whoever goes on with the task: its file, or what the chat said that holds its parts
   const file = tools.map((t) => String(t.input?.file_path || t.input?.command || '').match(PLAN_FILE)?.[1]).filter(Boolean).map(planText).filter(Boolean).pop();
-  const plan = maskSecrets((file || texts.filter((t) => /^[ \t#*]*(?:Subtareas|Plan|Tareas|Encontrado|Juicio)\b/im.test(t)).join('\n')).replace(/<!--[\s\S]*?-->|^Waymark →.*$/gm, '').trim()).slice(0, 3000);
+  const plan = maskSecrets((file || texts.map(plainRoute).filter((t) => /^[ \t#*]*(?:Subtareas|Plan|Tareas|Encontrado|Juicio)\b/im.test(t)).join('\n')).replace(/<!--[\s\S]*?-->|^Waymark →.*$/gm, '').trim()).slice(0, 3000);
   const judgement = Number(S.level) >= 2 || found?.risk ? found : null;
   if (Number(S.level) < 2 && !judgement) return { judgement: null };
   if (judgement) observed.judgement = judgement;
@@ -1368,6 +1377,8 @@ function driftWitness(S) {
 // The level said in the middle of the task, with its reason: "Sube a L3: hay que migrar datos", "Baja a L1: solo era un texto". The last one counts. → 1..3 or 0
 const LEVEL_SAID = /(?:^|\n|[.:;]\s)[ \t]*(?:[-*>][ \t]*)?(?:\*\*)?(?:sube|subo|baja|bajo|raise[ds]?|lower(?:s|ed)?)(?: \w+){0,3}? (?:a|to) L([1-3])\b(?:\*\*)?[ \t]*(?::|←|—|-|\()[ \t]*\S/gi;
 export const saidLevel = (texts) => Number([...texts.filter((t) => !CIERRE_HEAD.test(String(t).replace(/\*\*|__/g, ''))).join('\n').matchAll(LEVEL_SAID)].at(-1)?.[1]) || 0;
+// The task's number in the heading of a close, or undefined.
+const closeId = (text) => text.match(/^[ \t]*##\s*Cierre\s*·\s*(.+)/m)?.[1]?.match(ID)?.[0];
 export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.prompt], ctx = {}) {
   const sameTools = allTools === turn.tools;
   last = canon(last); // the close as the fields below read it, whatever form it was written in (lib/order.mjs)
@@ -1389,7 +1400,9 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
   // its Cierre would be a ghost row (the notification's turn carries the original prompt).
   // A courtesy ("gracias", "ok") or a turn that only wrote the routine's own files (memory, notes) with no command that acts, is none either.
   if (!changed.length && (ctx.resumed || !String(turn.prompt || '').trim() || (COURTESY.test(String(turn.prompt)) && !turn.tools.some(acting)) || (turn.tools.some((t) => EDITS.test(t.name)) && !turn.tools.some(acting)))) return null;
-  if (!changed.length && !(ctx.outside && CIERRE.test(lastText) && typeof earlyLevel === 'number' && earlyLevel > 0)) return null;
+  // A close that carries its task's number is a task even when its routing line was missing or not read.
+  const numbered = !!closeId(lastText);
+  if (!changed.length && !(ctx.outside && CIERRE.test(lastText) && typeof earlyLevel === 'number' && (earlyLevel > 0 || numbered))) return null;
   const full = String(last || turn.texts[turn.texts.length - 1] || '').replace(/\*\*|__/g, ''); // **Campo:** reads as Campo:
   // Fields and claims are read from the Cierre block only: the prose above it ("la decisión: tuya…", "fallos previos")
   // is not a field (found when the hook read a bullet of the reply as Decisión).
@@ -1400,7 +1413,7 @@ export function cierreGaps(turn, last, allTools = turn.tools, prompts = [turn.pr
   // single file; a Q turn that changed files is the smallest task, or the open one it continues.
   const agentFiles = new Set(turn.tools.filter((t) => EDITS.test(t.name) && !denied(t) && !exempt(fileOf(t))).map((t) => norm(fileOf(t))));
   if (turn.tools.some((t) => shell(t) && changesProject(t.input.command))) for (const f of ctx.gitChanged || []) if (!exempt(f)) agentFiles.add(norm(f));
-  const explicitL0 = /^[ \t]*Waymark →\s*L0\b(?!\s*(?:\||or)\s*Q)/m.test([...turn.texts, full].join('\n'));
+  const explicitL0 = /^[ \t]*Waymark →\s*L0\b(?!\s*(?:\||or)\s*Q)/m.test([...turn.texts, full].map(plainRoute).join('\n'));
   const declared = routed === 'Q' ? Math.max(1, Number(ctx.taskRoute?.level) || 0) : routed || (CIERRE.test(reply) ? 1 : 0);
   // a short turn that continues the open task keeps the highest level the task reached: "do the migrate" after an L2 build is judged L2, not an L1 with fewer testigos
   const floor = declared === 3 ? 3 : explicitL0 && agentFiles.size <= 1 ? 0 : Math.max(declared, agentFiles.size ? 1 : 0, Number(ctx.taskLevel) || 0);
@@ -1561,7 +1574,7 @@ export function provenanceRecord(turn, gaps, ctx, meta = {}) {
 export function questionRecord(turn, meta = {}) {
   // `meta.unrouted`: the agent wrote no routing line at all and the turn changed nothing and acted on nothing: it is a question all the same (2 of 7 left no record)
   const routed = routedLevel(turn.texts, turn.tools);
-  if (!turn.found || (routed !== 'Q' && !(meta.unrouted && !routed))) return null;
+  if (!turn.found || appNotice(turn.prompt) || (routed !== 'Q' && !(meta.unrouted && !routed))) return null;
   // the agent's last message as the hook was given it: the transcript can lag the reply by a moment, and the answer is what the record keeps
   const texts = meta.last && turn.texts[turn.texts.length - 1] !== meta.last ? [...turn.texts, meta.last] : turn.texts;
   const tail = String(texts[texts.length - 1] || '').replace(/\*\*|__/g, '').trimEnd().split('\n').slice(-3).join('\n');
@@ -1613,7 +1626,7 @@ export function cutCierre(rec, changed, stopped) {
 // quick: with no git process (the pre-tool hook runs while the agent waits): what changed is read from the calls alone, and the commits are not asked.
 function turnContext({ h, agent, cwd, home, lines, since, claimed, records, quick = false }) {
   const stretch = taskLines(lines, { since: taskStart(records, h.session_id) }), task = taskLines(lines, { since: taskStart(records, h.session_id, claimed) });
-  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : handedIds(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
+  const turn = currentTurn(lines, since), ctx = { ids: quick ? { next: openTurn(cwd, h.session_id)?.id || '', followUp: null, known: new Set() } : handedIds(cwd, h.session_id), ...(quick ? { repoOf: nearestRepo } : {}), resumed: since > 0 && turn.startedAt <= since, decisions: decisionsIn(stretch), forCommit: (files, text) => forCommit(home, files, text), taskFiles: (id) => new Set(taskFiles(records, id).map(norm)), records, memoryFile: home.memory.replace(/\\/g, '/'), slug: home.slug, session: h.session_id, lacks: agent.lacks, agent: agent.name, outside: true, blocked: !!h.stop_hook_active, cwd };
   try { const o = openTurn(cwd, h.session_id); if (o && 'followUp' in o) ctx.offered = o.followUp || null; ctx.goesOn = !!o?.goesOn; } catch {} // the follow-up the per-prompt hook offered this ask
   ctx.commits = quick ? [] : commitsFor(cwd, claimed);
   if (!quick) try { ctx.trailered = turnCommits(turn.tools, cwd, claimed, ctx.ids, turn.startedAt || 0); } catch {} // another repo, an earlier task's ID
@@ -1776,7 +1789,7 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         return; // silent (ADR 0069): the record keeps it and the turn is judged when the background run's notice arrives
       }
       h.last_assistant_message = effectiveReply(currentTurn(lines, since).texts, h.last_assistant_message); // one Cierre per task
-      const claimed = String(h.last_assistant_message || '').replace(/\*\*|__/g, '').match(/^[ \t]*##\s*Cierre\s*·\s*(.+)/m)?.[1]?.match(ID)?.[0];
+      const claimed = closeId(String(h.last_assistant_message || '').replace(/\*\*|__/g, ''));
       // the stretch since this session's last close holds the decisions; a follow-up's task reaches back to its start
       const records = readRecords(home.log);
       const { turn, ctx, stretch, all } = turnContext({ h, agent, cwd, home, lines, since, claimed, records });
@@ -1807,7 +1820,8 @@ if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fileUR
         try { if (q) appendRecord(cwd, q); if (q || !(typeof lvl === 'number' && lvl > 0)) { clearStart(h.session_id); clearTaskStart(h.session_id); } } catch (e) { logHookError('stop-hook question', e); }
         try { if (q?.learned && home.dir && !home.legacy) saveQuestion(home, q); } catch (e) { logHookError('stop-hook engram', e); }
         try { refreshTasks(home, closeOpen(home, h.session_id) || !!q); } catch {}
-        try { const n = notesChecked(h.session_id); if (n) answer(agent, agent.out.notice(n)); } catch (e) { logHookError('stop-hook notes check', e); } // after a notes block
+        const unsaved = claimed && !records.some((r) => r.id === claimed) ? `Waymark: el cierre de ${claimed} no se registró: este turno no cambió ni ejecutó nada, así que no cuenta como tarea.` : ''; // never dropped without a word
+        try { const n = [unsaved, notesChecked(h.session_id)].filter(Boolean).join('\n'); if (n) answer(agent, agent.out.notice(n)); } catch (e) { logHookError('stop-hook notes check', e); } // after a notes block
         return;
       }
       // a reply with no Cierre that ends asking the user, with options: the task is in progress (a pause, not an end); the

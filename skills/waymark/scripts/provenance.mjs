@@ -38,21 +38,20 @@ export {
 } from './provenance/derive.mjs';
 export {
   INTERRUPTED_AFTER,
-  RELAY_MARK,
   aprendidoOf,
   closeOpen,
   confirmTasks,
   expireOpen,
   markOpen,
   rebuildFromGit,
-  readRelay,
   refreshTasks,
   taskSummary,
   tasksMarkdown,
   tidyWip,
-  writeRelay,
   writeTaskLine,
 } from './provenance/taskmd.mjs';
+export { RELAY_MARK, readRelay, writeRelay } from './provenance/relay.mjs';
+export { settle } from './provenance/settled.mjs';
 export {
   LOCAL_DIRS,
   PROBE_OK,

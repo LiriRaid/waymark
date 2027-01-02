@@ -18,6 +18,7 @@ function detail(k, cause) {
   const c = String(cause || '');
   if (k === 'Cierre') { const l = [/^the "## Cierre/.test(c) && 'no se escribió', /^Resultado: hecho \|/m.test(c) && 'falta Resultado', /^Evidencia:/m.test(c) && 'falta Evidencia', /^Aprendido:/m.test(c) && 'falta Aprendido', /answer each numbered item/.test(c) && 'hay puntos del pedido sin responder', /parcial leaves work undone|while item/.test(c) && 'queda trabajo por terminar'].filter(Boolean); return l.length ? `el cierre está incompleto: ${l.join(', ')}` : ''; }
   if (k === 'Ojos' && /sign-in page/.test(c)) return 'mirar la pantalla: la app pide iniciar sesión; inicia sesión en esa pestaña y avisa';
+  if (k === 'Enrutar') return /procedures\.md/.test(c) ? 'no se leyeron los procedimientos del departamento' : /as a question/.test(c) ? 'se trató como una pregunta y cambió ficheros' : '';
   const lost = k === 'Decision' && c.match(/reported (\d+) finding\(s\) and (\d+) never/);
   if (lost) return `la revisión dio ${lost[1]} hallazgos y ${lost[2]} no te llegaron: que el agente diga qué hizo con cada uno`;
   const at = k === 'Documentación' ? c.match(/[\w./\\-]+\.\w+:\d+/g) : k === 'Build' ? c.match(/that has none: ([^(]+)/)?.slice(1) : k === 'Tests' ? c.match(/[\w.-]+(?:[._](?:spec|test)|_spec|_test)\.\w+/g) : null;

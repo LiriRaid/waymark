@@ -14,8 +14,8 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | Command | What it does |
 |---|---|
 | `waymark install` | Finds your agents, shows the plan, asks, makes a backup and installs skills, hooks and rules in all of them. From `pnpm dlx` or `npx` it also leaves the global command |
-| `waymark update` | Gets the latest published version and installs it over yours, the global command included |
-| `waymark reinstall` | Cleans what Waymark wrote and installs the same version again. Your rules, learned lines, hidden skills and Kiro projects stay as they were |
+| `waymark update` | Does it all: gets the latest published version, cleans what yours left and installs the new one in every agent, the global command included. Your rules, learned lines, memory and sessions stay as they were |
+| `waymark reinstall` | The same clean install of the version you already have, when something is damaged. Your rules, learned lines, hidden skills and Kiro projects stay as they were |
 | `waymark doctor` | Tells you, in plain words, how the install and this project are: files, signature, hooks, open tasks, advice. It only looks. `--full` adds the detail your agent reads |
 | `waymark resume` | Where the work of this project stands: the exact point of a task that was cut (file, line, what is half done), the last ask, its plan with tasks and subtasks, the decisions, the context and the next step |
 | `waymark orders` | The work orders with something left. `share "<task ID>"` shows the clean copy of one for your project, `--write` writes it |
@@ -26,7 +26,7 @@ You can also do it in two steps: `pnpm add -g @liriraid/waymark` (or `npm instal
 | `waymark errand` | Whether the open session is working while you are away. `on` and `off` start and end it; your agent runs them when your words need it |
 | `waymark prepare` | Once per project: finds its typecheck, lint, tests and build, runs each and writes in its memory what works, how long it takes and what already fails. `--no-run` only writes them |
 | `waymark affected [<file>…]` | The tests of what changed and of what uses it, and whether the whole suite is due |
-| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits (30000) |
+| `waymark look <local page> --select "<css>"` | What an element of your local app measures, in the Chrome, Edge or Chromium you have. `--timeout <ms>` is how long it waits for the page, once the browser is open (30000) |
 | `waymark thumbnail on` | The image you paste in Claude Code, drawn above the prompt before you send it. Only on Windows (Windows Terminal). `off` takes it out; with nothing, says which |
 | `waymark uninstall` | Takes out the hooks, the rules and the skills. Your memory stays |
 | `waymark version` | The version of the program and the installed one |

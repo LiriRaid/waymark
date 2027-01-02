@@ -380,7 +380,7 @@ const LEFT = ['Verificar', 'Tests', 'Suite', 'Build', 'Review', 'Ojos'];
 export function leftLine(records, session, now = Date.now()) {
   const r = (records || []).filter((x) => x.session === session).pop(); // said once: a question or another task after it has its own record
   if (!r?.id || !r.evaluation?.steps || !(now - Date.parse(r.at) < 86400000)) return '';
-  const commits = !r.commits?.length && (r.findings || []).some((f) => /^no commits suggested|in no suggested commit/.test(f)) ? ` ${r.id} closed without a complete list of commits: in this reply suggest them by function, every changed file in one, and ask which to make.` : '';
+  const commits = !r.commits?.length && (r.findings || []).some((f) => /^no commits suggested|in no suggested commit/.test(f)) ? ` ${r.id} closed without a complete list of commits: in this reply suggest them by function, every changed file in one, and ask which to make. Files that stay out of git: write "<path> se queda fuera de git" in the reply and they are not asked for again.` : '';
   const left = LEFT.filter((k) => r.causes?.[k] && !/never ran before the code/.test(String(r.causes[k])) && r.evaluation.steps[k] !== true);
   return left.length ? ` Left undone by ${r.id}: ${left.join(', ')} (W tasks "${r.id}" says why). If this message goes on with that work, do them in it, once, at its end; if not, tell the user in one line.${commits}` : commits;
 }

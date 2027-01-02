@@ -7,7 +7,7 @@ import path from 'node:path';
 // to /dev/null, $null, NUL or a temp/scratch folder.
 // Temp/scratch locations: a whole path segment, so project paths such as src/templates/ are not mistaken for temp.
 const TEMP = /(^|[\s"'=\\/])(tmp|temp|scratchpad)[\\/]|\/var\/folders\/|AppData[\\/]Local[\\/]Temp|\$\{?TMP|\$\{?TEMP|\$env:(?:TEMP|TMP)|%TEMP%|\$T\b|mktemp/i;
-const MUTATING = /(?:^|[;&|(]\s*)(?:(?:do|then|else)\s+)?(?:git\s+(?:checkout\s+(?:\S+\s+)*--(?:\s|$)|(?:restore|reset\s+--hard|apply|rm|mv|clean)\b)|sed\s+(?:-\w+\s+)*-i|perl\s+(?:-\w+\s+)*-\w*i\w*(?:\s|$)|rm\s|mv\s|cp\s|tee\s|(?:del|erase|ren|rename|move|copy|xcopy|robocopy)\s|(?:Set|Add)-Content|Out-File|(?:Remove|Move|Copy|New|Rename)-Item)/i;
+const MUTATING = /(?:^|(?:[;&|(]|(?<!\\)\r?\n)\s*)(?:(?:do|then|else)\s+)?(?:git\s+(?:checkout\s+(?:\S+\s+)*--(?:\s|$)|(?:restore|reset\s+--hard|apply|rm|mv|clean)\b)|sed\s+(?:-\w+\s+)*-i|perl\s+(?:-\w+\s+)*-\w*i\w*(?:\s|$)|rm\s|mv\s|cp\s|tee\s|(?:del|erase|ren|rename|move|copy|xcopy|robocopy)\s|(?:Set|Add)-Content|Out-File|(?:Remove|Move|Copy|New|Rename)-Item)/i;
 // The command with the text inside quotes, heredoc bodies and PowerShell here-strings blanked (same length, so an index
 // in it is an index in the command): a ">" there is code or text, not a redirect (`node -e "…x=>{…}"`).
 // quotes: false keeps the quoted text — `bash -c "npm test"` still runs a test — and blanks only the bodies (a spec
@@ -214,7 +214,13 @@ const onlyEphemeral = (text, eph) => eph.size > 0 && [...String(text).matchAll(/
 // The user's tool folders (installed skills, an agent's settings, the backups): a copy into them is a reinstall, not an edit of the project's code.
 const TOOL_HOME = /(?:^|[\s"'=/\\])(?:~|\$\{?HOME\}?|[A-Za-z]:[\\/]Users[\\/][^\\/\s]+|[\\/][a-z][\\/]Users[\\/][^\\/\s]+)[\\/]\.(?:agents|claude|codex|gemini|opencode|cursor|copilot|kiro|waymark|waymark-backups)(?:[\\/]|\b)/i;
 // the variables the same command assigned (D=/c/Users/me/.agents/skills; cp x "${D:?}/y"), in the part's own text
-const withVars = (text, whole) => String(text).replace(/\$\{(\w+)(?::?[?=+-][^}]*)?\}|\$(\w+)/g, (m, a, b) => assignedIn(whole, a || b) || m);
+// up to three deep: R=$S/x, S=/tmp/y
+const withVars = (text, whole, deep = 3) => {
+  const out = String(text).replace(/\$\{(\w+)(?::?[?=+-][^}]*)?\}|\$(\w+)/g, (m, a, b) => assignedIn(whole, a || b) || loopedIn(whole, a || b) || m);
+  return deep > 1 && out !== text ? withVars(out, whole, deep - 1) : out;
+};
+// the value of a loop's variable when its list is one word (for d in "$TEMP"/wm-*; do rm -rf "$d")
+const loopedIn = (whole, name) => whole.match(new RegExp(String.raw`\bfor\s+${name}\s+in\s+([^\s;]+)\s*(?:;|\n)`))?.[1].replace(/["']/g, '');
 // only the destination counts (the last word that is no flag): `cp ~/.agents/x src/x` reads the tool folder and writes the project
 export const outsideProject = (c) => {
   const mut = shellRuns(c).filter((p) => mutatesFiles(p.text));
@@ -227,15 +233,25 @@ export const outsideProject = (c) => {
 // Where a part of the command writes: a temp or scratch place when every file it can be seen to write is there, by its own path or by the `cd` before it. The text a
 // `sed` replaces or a file it only reads says nothing of that; a part whose files cannot be read is judged by its whole text, as before.
 const inTemp = (p) => TEMP.test(`${String(p)}/`);
-function tempPart(p, whole) {
+// Waymark's own memory and the agent's stores: writing there changes no project.
+const OWN = /(?:\.waymark|\.claude[\\/]projects)(?=[\\/"'\s;&|]|$)/i, inOwn = (p) => OWN.test(`${String(p)}/`);
+function writesIn(place, p, whole) {
   const text = withVars(p.text, whole), cd = p.cd ? withVars(p.cd, whole) : '', named = shellTargets(text), targets = /^(?:cp|copy|xcopy|robocopy|copy-item)\s/i.test(text.trim()) ? named?.slice(-1) : named; // a copy reads its source and writes only its last word
-  if (!targets?.length) return inTemp(text) || inTemp(cd);
-  return targets.every((x) => inTemp(x) || (!!cd && inTemp(cd) && !/^(?:[A-Za-z]:|[\\/~$])/.test(x)));
+  if (!targets?.length) return place(text) || place(cd);
+  return targets.every((x) => place(x) || (!!cd && place(cd) && !/^(?:[A-Za-z]:|[\\/~$])/.test(x)));
+}
+// An inline script that names Waymark's memory somewhere: the files it opens say where it writes; with none to read, one that names a path inside that memory is taken as writing there.
+function scriptInProject(c) {
+  const files = scriptWriteTargets(c), inside = shellRuns(c).some((p) => p.cd && inOwn(p.cd));
+  if (files.length) return files.some((f) => !inOwn(f) && !(inside && !/^(?:[A-Za-z]:|[\\/~])/.test(f)));
+  return !inside && !/\.waymark[\\/]|\.claude[\\/]projects/i.test(c);
 }
 export function changesProject(command, eph = ephemeral(command)) {
   const c = String(command || '');
-  if (!mutatesFiles(c) || /(\.waymark[\\/]|\.claude[\\/]projects)/i.test(c)) return false;
-  if (TEMP.test(c)) return shellRuns(c).some((p) => mutatesFiles(p.text) && !tempPart(p, c) && !onlyEphemeral(p.text, eph)); // it names a temp place: each part is judged by where it writes
+  if (!mutatesFiles(c)) return false;
+  if (OWN.test(c) && scriptWrites(c) && scriptInProject(c)) return true;
+  // it names a temp place or Waymark's own memory: each part is judged by where it writes
+  if (TEMP.test(c) || OWN.test(c)) return shellRuns(c).some((p) => mutatesFiles(p.text) && !writesIn(inTemp, p, c) && !writesIn(inOwn, p, c) && !onlyEphemeral(p.text, eph));
   if (!onlyEphemeral(c, eph)) return true;
   // it names a file it makes and removes: a change only when one of its parts mutates something else
   const parts = shellRuns(c);

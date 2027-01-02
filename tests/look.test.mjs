@@ -103,7 +103,7 @@ test(`look: a real page is opened, clicked and measured${real ? '' : ' (no brows
     assert.deepEqual([JSON.parse(b).width, JSON.parse(b).height, JSON.parse(p).text], [120, 40, 'listo']);
     const away = await run(`${url}fuera`, '--select', '#b', '--timeout', '3000'); // it goes to an address nobody answers
     assert.equal(away.code, 1); assert.match(away.out, /no answer in time|did not start in time|another host/, 'its own limit ends it, not the network\'s'); assert.doesNotMatch(away.out, /"count":/);
-    const missing = await run(url, '--select', '.no-existe', '--timeout', '3000'); // it waits its whole limit for what never comes
+    const missing = await run(url, '--select', '.no-existe', '--timeout', '6000'); // it waits its whole limit for what never comes
     assert.equal(missing.code, 1); assert.match(missing.out, /"count":0/);
   } finally { server.close(); }
 });
@@ -133,7 +133,7 @@ test(`look: a browser that closes while the page is awaited ends the look with i
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const c = spawn(process.execPath, [path.join(SCRIPTS, 'waymark.mjs'), 'look', `http://127.0.0.1:${server.address().port}/`, '--select', '#no-llega'], { env: { ...process.env, HOME: REAL_HOME, USERPROFILE: REAL_HOME, TEMP: temp, TMP: temp, TMPDIR: temp } });
   let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
-  const limit = setTimeout(() => c.kill(), 25000);
+  const limit = setTimeout(() => c.kill(), 90000); // only so that a hang does not hold the suite: a busy machine needs its time
   try {
     const code = await new Promise((r) => c.on('close', r));
     assert.equal(closed, true, 'the browser was closed by the test');

@@ -2,6 +2,28 @@
 
 The installed version is in `<skills-dir>/waymark/VERSION`. When a newer version is published the agent offers the update; you can also say *"actualiza Waymark desde https://github.com/LiriRaid/waymark siguiendo su INSTALL.md"* (INSTALL §9).
 
+## 2.0.26 — No close is lost, no false mark, and what is shown as pending is pending
+What the first real tasks of 2.0.25 showed, put right. Each fix has a test that failed before it, and was tried on copies of real sessions and records.
+
+**Fixes**
+- **No close is lost (ADR 0118).** A task whose first line came between backticks, in bold or as a quote left no record when it had changed no file of the project, and the next one got its number. It is read now, a close with its number is always a task, and one that is not recorded is told to you.
+- **A ⚠ only for what the task did not do (ADR 0118).** When a script changed the files out of the hook's sight, the task closed with "the department was not loaded" though it was. That mark is gone, and a real one says which of the two is missing: the department, or its procedures.
+- **`waymark doctor` measures your hooks only with your own use.** Each time it ran it wrote its own quick tests beside the real runs, and they hid the slow ones. It writes them no more, and passes over the ones already there.
+- **`waymark doctor` asks for `waymark sync` only when a skill came or went.** It asked right after an install, in every project.
+- **What you keep out of git is not asked for again (ADR 0119).** Once a close says that a file or a folder stays out of git, no later task asks for its commit, until git follows it.
+- **"¿Por dónde voy?" shows only what is pending (ADR 0119).** An open task that only waited for its release leaves when a release holds it, and one that another task took up leaves for it; the next session says so in a line. Their records stay whole.
+- **Tasks are named by what they did (ADR 0119).** The lists show the title of the close instead of a long context, a task left open for several turns is one line, and the app's own notices are not recorded as questions of yours.
+- **`waymark update` does it all.** It gets the new version, cleans what the old one left (a skill or a hook the new one no longer has) and installs it in every agent, with the global command. `waymark reinstall` is now only for the version you already have, and with `--agents` it cleans only the agents you name.
+- **`waymark look --timeout` is the limit of the page.** It also counted the start of the browser, so on a busy machine a short limit ended before the page was opened.
+- **Plans and closes show one thing a line.** "Lo que se pide", "Objetivo", "Riesgo", "Resultado" and the rest were joined in one paragraph by the viewers of Markdown. Each is its own now; the plans already written read the same.
+- **Changes made from the terminal are seen on any line of the command,** and also when the same command writes Waymark's own memory.
+
+**Not proven yet**
+- These fixes in a session with this version installed: they were tried on copies of real sessions and records.
+- The cause of the slow hooks. They are measured right now, and not faster: on the machine where it was seen, one start of a session in twenty takes over 3 seconds.
+- After a command that deletes or edits and does not say which files, the close may ask again for the types and the lint.
+- A week of real use, and what 2.0.25 left to see: the notice of a new version in the desktop app and in VS Code, a Mac in daily use, and an errand on Codex.
+
 ## 2.0.25 — A work order per task, a routine that closes in ✔, and the same on Windows, macOS and Ubuntu
 Faster releases, plans and closes that are read at a glance, and work that goes on in another session, with another agent or while you are away. Every improvement was tried in real sessions, in projects made for it, before it was written here; what was not is in *Not proven yet*.
 

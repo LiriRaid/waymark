@@ -14,7 +14,7 @@ const t = (a, b) => (es ? a : b);
 const HELP = t(`Waymark ${VERSION} · la cadena de suministro del trabajo de tu agente
 
   waymark install      deja este comando global y configura todos los agentes de tu usuario
-  waymark update       baja la última versión publicada y la instala encima
+  waymark update       baja la última versión, limpia la que tienes y deja la nueva en todo, comando global incluido
   waymark reinstall    limpia lo que Waymark escribió y lo deja de nuevo, sin que tengas que devolver nada
   waymark doctor       comprueba la instalación: archivos, firma, hooks y versión
   waymark uninstall    quita hooks, reglas y skills; tu memoria (~/.waymark) se queda
@@ -29,7 +29,7 @@ Opciones de install y update:
 Los demás comandos van a la instalación: waymark resume (¿por dónde voy?), tasks, check, cost, verify…`, `Waymark ${VERSION} · the supply chain of your agent's work
 
   waymark install      leaves this command global and configures every agent of your user
-  waymark update       gets the latest published version and installs it over yours
+  waymark update       gets the latest version, cleans the one you have and leaves the new one everywhere, the global command included
   waymark reinstall    cleans what Waymark wrote and leaves it anew, with nothing for you to put back
   waymark doctor       checks the install: files, signature, hooks and version
   waymark uninstall    removes hooks, rules and skills; your memory (~/.waymark) stays
@@ -68,10 +68,11 @@ async function install(args, { clean = false } = {}) {
   say(t(`  Hooks y reglas: ${p.agents.map((a) => a.name).join(', ')}`, `  Hooks and rules: ${p.agents.map((a) => a.name).join(', ')}`));
   const from = S.origin(), command = from.once && !flag(args, '--no-global') ? S.globalCommand(from.manager, VERSION) : '';
   if (command) say(t(`  Comando global: ${command}`, `  Global command: ${command}`));
+  if (p.from && p.from !== p.to) say(t('  Se limpia lo que dejó la versión anterior.', '  What the previous version left is cleaned.'));
   say(t('  Antes se guarda una copia; tu memoria, tus sesiones y tus MCP no se tocan.', '  A backup is made first; your memory, sessions and MCP servers are not touched.'));
   if (flag(args, '--dry-run')) { say(t('Solo el plan: no se escribió nada.', 'Plan only: nothing was written.')); return 0; }
   if (!await confirm(t('¿Lo instalo?', 'Install it?'), args)) return 1;
-  const told = { say: (step, ok) => say(`  ${ok ? '✔' : '✘'} ${step}`) }, r = clean ? await S.reinstall({ ...told, pick }) : await S.apply(p, told);
+  const told = { say: (step, ok) => say(`  ${ok ? '✔' : '✘'} ${step}`) }, r = await S.install(p, { ...told, pick, clean });
   for (const f of r.failed) say(`\n✘ ${f.step}\n${f.out.split('\n').slice(-6).join('\n')}`);
   say(t(`Copia de seguridad: ${r.backup}`, `Backup: ${r.backup}`));
   if (!r.ok) return fail(t('Quedó incompleto: lo de arriba falló.', 'Incomplete: the steps above failed.'));

@@ -1076,6 +1076,20 @@ test('waymark check: skills never indexed or changed since the last sync, framew
   fs.mkdirSync(path.join(repo, '.claude', 'skills', 'mine'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.claude', 'skills', 'mine', 'SKILL.md'), '---\nname: mine\n---\n');
   assert.ok((await check(repo)).some((t) => /^skills: changed since the last sync \(\+mine\)/.test(t)));
+  // 2.0.26 point 2: the machine's skills are seen once for every project, each project's in its own folder
+  const { noteSkills } = await import(`file://${SCRIPTS}/lib/skills-seen.mjs`), other = tmpRepo('check-skills-other');
+  const line = async (d) => (await check(d)).find((t) => t.startsWith('skills:')) || '';
+  noteSkills(os.homedir());
+  assert.equal(await line(other), '', 'a project never synced, with no skills of its own, after an install');
+  assert.match(await line(repo), /changed since the last sync \(\+mine\)/, 'the list 2.0.25 left for a project still counts');
+  noteSkills(repo);
+  assert.equal(await line(repo), '');
+  fs.rmSync(path.join(repo, '.claude', 'skills', 'mine'), { recursive: true });
+  assert.match(await line(repo), /changed since the last sync \(-mine\)/);
+  fs.mkdirSync(path.join(other, '.agents', 'skills', 'own'), { recursive: true }); fs.writeFileSync(path.join(other, '.agents', 'skills', 'own', 'SKILL.md'), '---\nname: own\n---\n');
+  assert.match(await line(other), /\+own/, 'a skill of a project nobody synced');
+  const seen = JSON.parse(fs.readFileSync(sig, 'utf8')); seen['*'] = seen['*'].slice(1); fs.writeFileSync(sig, JSON.stringify(seen));
+  assert.match(await line(tmpRepo('check-skills-third')), /changed since the last sync \(\+/, 'a new skill of the machine is told in any project');
   const instr = path.join(home, 'instr-check.md');
   fs.writeFileSync(instr, '<!-- acme-orch:persona -->\nx\n');
   const agentMd = path.join(home, 'agent.md'), keep = fs.existsSync(agentMd) ? fs.readFileSync(agentMd, 'utf8') : null;

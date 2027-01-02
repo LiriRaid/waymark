@@ -8,6 +8,7 @@
 //   node precedent.mjs --eval [--json]   the held-out evaluation on this project's tasks
 import fs from 'node:fs';
 import path from 'node:path';
+import { titleOf } from './provenance/title.mjs';
 import { fileURLToPath } from 'node:url';
 import { projectHome, readTaskRecords, aprendidoOf } from './provenance.mjs';
 import { parseLines } from './transcript.mjs';
@@ -95,7 +96,7 @@ const names = (r) => [...new Set((r.files || []).map((f) => path.basename(String
 export function handover(r) {
   const files = names(r), shown = files.slice(0, 3).join(', ') + (files.length > 3 ? ` +${files.length - 3}` : '');
   const gates = gatesOf(r);
-  const head = `Precedent ${r.id}${r.level !== undefined && r.level !== null ? ` (L${r.level}${r.taskType ? ` ${r.taskType}` : ''})` : ''}: "${oneLine(r.prompt, 70)}"${shown ? ` → ${shown}` : ''}${gates.length ? ` · gates: ${gates.join('; ')}` : ''}`;
+  const head = `Precedent ${r.id}${r.level !== undefined && r.level !== null ? ` (L${r.level}${r.taskType ? ` ${r.taskType}` : ''})` : ''}: "${oneLine(titleOf(r), 70)}"${shown ? ` → ${shown}` : ''}${gates.length ? ` · gates: ${gates.join('; ')}` : ''}`;
   const tail = ' · earlier evidence, not fact: check it against the code.';
   const learned = oneLine(aprendidoOf(String(r.cierre || '')), Math.max(0, MAX_CHARS - head.length - tail.length - 12));
   const text = `${head}${learned ? ` · learned: ${learned}` : ''}${tail}`;

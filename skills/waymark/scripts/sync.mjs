@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { discoverMcp } from './agents/paths.mjs'; // every agent's MCP config, where its environment variables put it
 import { readJson } from './lib/fs.mjs';
 import { lockSkill } from './manifest.mjs';
+import { noteSkills } from './lib/skills-seen.mjs';
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOME = os.homedir();
@@ -331,6 +332,7 @@ if (!dryRun) {
   for (const f of fs.existsSync(tpl) ? fs.readdirSync(tpl).filter((n) => n.endsWith('.md') && n !== 'coexistence.md') : []) {
     if (!fs.existsSync(path.join(LOCAL, f))) { fs.copyFileSync(path.join(tpl, f), path.join(LOCAL, f)); evolved.push(`~/.waymark/${f} (created)`); }
   }
+  noteSkills(process.cwd()); // the skills seen now: `check` says when one comes or goes
 }
 if (!quiet) {
   const foreign = skills.filter(outsideAgent).length;

@@ -16,7 +16,7 @@ import { forgetOutputs } from './lib/outputs.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { excludeLocal, projectHome, readTaskRecords, readRecords, aprendidoOf, workspaceSiblings, expireOpen, refreshTasks, rebuildFromGit, readRelay, RELAY_MARK, logHookError, gitError, PROBE_OK } from './provenance.mjs';
+import { excludeLocal, projectHome, readTaskRecords, readRecords, aprendidoOf, workspaceSiblings, expireOpen, refreshTasks, rebuildFromGit, settle, readRelay, RELAY_MARK, logHookError, gitError, PROBE_OK } from './provenance.mjs';
 import { repairNotes, noteLateCommits, hasFetchSpec, mergeNotes, ensureFetchSpec, hasRemote, fetchNotes, defaultRemote } from './notes.mjs';
 import { learnedLines } from './engram.mjs';
 import { census, fillMemory } from './convention.mjs';
@@ -120,7 +120,12 @@ export function digest(cwd, agentName = 'claude') {
   const toConfirm = best.text.match(/^- Architecture:[^\n]*\(to confirm\)\s*$/m);
   if (toConfirm) out.push('Architecture is detected, not confirmed (memory.md → Identity): on the first task ask the user once to confirm it, then mark it "confirmed <date>". A move between layers is always its own window (W convention --move <from> <to>).');
   // The context card: what the next agent needs first, ~400 tokens; the rest is pulled on demand with short commands.
-  const all = readTaskRecords(home), last = all.filter((r) => r.id).pop(); // read once: the last close and the incidents
+  const all = readTaskRecords(home);
+  if (!home.legacy) try { // what is already published, or went on in another task, is not pending
+    const s = settle(home, all);
+    if (s.closed.length) { best.text = read(home.memory); refreshTasks(home, true); out.push(`Closed by themselves: ${s.closed.map((c) => `${c.id} (${c.why})`).join(', ')}. Tell the user in one line.`); }
+  } catch (e) { logHookError('session-hook settle', e); }
+  const last = all.filter((r) => r.id).pop(); // read once: the last close and the incidents
   const relay = home.legacy ? '' : readRelay(home); // what the last task left for whoever starts next (.waymark/next-prompt.md), any agent
   if (last) {
     // the Handoff of the same task carries its Aprendido whole: the line does not repeat it

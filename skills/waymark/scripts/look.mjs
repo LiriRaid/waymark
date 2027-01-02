@@ -72,23 +72,24 @@ export async function removeProfile(dir, limit = 60000) {
   }
 }
 
+const START = 20000; // what the browser has to start, whatever the page's limit
 // → { url, elements, clicked, errors, shot }
 export async function look(o, { chrome = chromiumPath(), timeout = 30000 } = {}) {
   const profile = fs.mkdtempSync(path.join(profileBase(chrome), 'wm-look-'));
   const child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore', windowsHide: true, env: { ...process.env, TEMP: profile, TMP: profile } }); // what it downloads to the temp folder of Windows goes with the profile
-  const until = Date.now() + timeout;
   let page = null;
   try {
     let ended = null;
     child.on('error', (e) => { ended = e.message; }); child.on('exit', (c) => { ended ??= `code ${c}`; });
     // the browser writes the port it took in its profile; on Windows its launcher prints nothing a pipe can read
     let endpoint = null;
-    for (const limit = Date.now() + Math.min(20000, timeout); !endpoint; await pause(50)) {
+    for (const limit = Date.now() + START; !endpoint; await pause(50)) {
       try { const [port, at] = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); if (port && at) { endpoint = `ws://127.0.0.1:${port.trim()}${at.trim()}`; break; } } catch {}
       if (ended !== null && process.platform !== 'win32') throw new Error(`the browser ended (${ended})`);
       if (Date.now() > limit) throw new Error(`the browser did not start in time${ended !== null ? ` (${ended})` : ''}`);
     }
     page = await connect(endpoint);
+    const until = Date.now() + timeout; // the limit is the page's: a busy machine may take seconds to start the browser
     const { targetId } = await page.send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await page.send('Target.attachToTarget', { targetId, flatten: true });
     const send = (m, p) => page.send(m, p, sessionId), run = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n')[0] || 'the page threw'); return r.result.value; };
